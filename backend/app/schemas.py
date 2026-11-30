@@ -2493,6 +2493,7 @@ class ColorCreate(BaseModel):
     colour_index: Optional[str] = None
     hex: Optional[str] = None
     substrate: Optional[str] = None
+    dye_category: Optional[Literal["ELASTIC", "YARN"]] = None
     l_star: Optional[float] = None
     a_star: Optional[float] = None
     b_star: Optional[float] = None
@@ -2513,6 +2514,7 @@ class ColorUpdate(BaseModel):
     colour_index: Optional[str] = None
     hex: Optional[str] = None
     substrate: Optional[str] = None
+    dye_category: Optional[Literal["ELASTIC", "YARN"]] = None
     l_star: Optional[float] = None
     a_star: Optional[float] = None
     b_star: Optional[float] = None
@@ -2533,6 +2535,7 @@ class ColorResponse(ORMResponse):
     colour_index: Optional[str] = None
     hex: Optional[str] = None
     substrate: Optional[str] = None
+    dye_category: Optional[Literal["ELASTIC", "YARN"]] = None
     l_star: Optional[float] = None
     a_star: Optional[float] = None
     b_star: Optional[float] = None

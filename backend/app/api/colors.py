@@ -97,6 +97,7 @@ async def list_colors(
     variant_attribute_value_id: str | None = Query(None),
     item_search: str | None = Query(None),
     source: str | None = Query(None),
+    dye_category: str | None = Query(None),
     include_meta: bool = Query(False),
     window: PageWindow = Depends(PageParams()),
     db: AsyncSession = Depends(get_async_db),
@@ -162,6 +163,15 @@ async def list_colors(
             )
         else:
             raise HTTPException(status_code=400, detail="source must be FG, YARN or MANUAL")
+        q = q.filter(cond)
+        count_q = count_q.filter(cond)
+
+    if dye_category:
+        # NONE = not categorised yet, so the backlog can be worked through one by one.
+        cat = dye_category.upper()
+        if cat not in ("ELASTIC", "YARN", "NONE"):
+            raise HTTPException(status_code=400, detail="dye_category must be ELASTIC, YARN or NONE")
+        cond = Color.dye_category.is_(None) if cat == "NONE" else Color.dye_category == cat
         q = q.filter(cond)
         count_q = count_q.filter(cond)
 
