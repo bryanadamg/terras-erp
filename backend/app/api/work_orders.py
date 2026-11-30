@@ -1424,9 +1424,27 @@ async def unstage_wo_materials(
                 status_code=400,
                 detail=f"Select which lot of {rr.item_code or line.item_id} to return — it is batch-tracked",
             )
-        dest = line.destination_location_id or rr.source_location_id
-        if not dest:
-            raise HTTPException(status_code=422, detail=f"No destination location for {rr.item_code or line.item_id}")
+        # A lot goes back to the store its own staging move took it from. The step's
+        # default source is only a fallback: it is often the input location itself
+        # (output of the previous step lands there), and returning "to" it posted a
+        # -qty/+qty pair at one location — a success toast that moved nothing.
+        dest = line.destination_location_id
+        if not dest and line.batch_id:
+            dest = (await db.execute(
+                select(StockLedger.location_id).where(
+                    StockLedger.reference_type == "Staging",
+                    StockLedger.reference_id == str(wo.id),
+                    StockLedger.batch_id == line.batch_id,
+                    StockLedger.qty_change < 0,
+                    StockLedger.location_id != wo.input_location_id,
+                ).order_by(StockLedger.created_at.desc()).limit(1)
+            )).scalar_one_or_none()
+        dest = dest or rr.source_location_id
+        if not dest or str(dest) == str(wo.input_location_id):
+            raise HTTPException(
+                status_code=422,
+                detail=f"No store to return {rr.item_code or line.item_id} to — it would stay at this step's input location",
+            )
 
         # Same variant-key rule as staging: a lot's stock sits under the key it was
         # produced with, and both sides of the transfer must re-post under it.
