@@ -202,6 +202,9 @@ export function buildDyeRecipeContext({
             lines: [...dyes, ...chems].map((l: any, i: number) => {
                 const rate = l.qty_per_liter ?? l.qty_per_100kg ?? null;
                 const dose = doseByLine.get(String(l.id));
+                // Per-100kg is % on weight of yarn: rate x kg / 100 is a dose in kg.
+                // The dye house weighs grams, so print it as g with 2 decimals.
+                const owf = l.qty_per_liter == null && l.qty_per_100kg != null;
                 return {
                     _key: l.id ?? i,
                     no: String(i + 1),
@@ -209,9 +212,11 @@ export function buildDyeRecipeContext({
                     bahan: l.item_name ?? null,
                     chemical_type: l.chemical_type,
                     rate: rate !== null ? String(rate) : '',
-                    satuan: l.uom_name ?? (l.qty_per_liter != null ? 'g/L' : l.qty_per_100kg != null ? 'g/100kg' : ''),
+                    satuan: owf ? '%' : (l.uom_name ?? (l.qty_per_liter != null ? 'g/L' : '')),
                     eq: '=',
-                    total: dose?.dose != null ? `${fmt(dose.dose)} ${dose.dose_unit || ''}`.trim() : '',
+                    total: dose?.dose == null ? ''
+                        : owf ? `${Number(dose.dose * 1000).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} g`
+                        : `${fmt(dose.dose)} ${dose.dose_unit || ''}`.trim(),
                 };
             }),
             washLines: (r.wash_baths || []).map((w: any) => `${w.bath_number} : ${w.description}`),
