@@ -233,7 +233,7 @@ export default function ColorLibraryView({
 
             {/* Toolbar */}
             <div style={xpToolbar({ padding: '4px 8px' })}>
-                <SearchField value={searchInput} onChange={setSearchInput} placeholder="Search code, name, Pantone, customer code…" width={260} />
+                <SearchField value={searchInput} onChange={setSearchInput} placeholder="Search code, name, Pantone, customer code…" width={220} />
                 <span style={lvSep()} />
                 <FilterChipBar
                     options={STATUS_FILTERS.map(s => ({ value: s, label: s === 'ALL' ? 'All' : s }))}
@@ -241,24 +241,24 @@ export default function ColorLibraryView({
                     onChange={onStatusChange}
                 />
                 <span style={lvSep()} />
-                <div style={{ width: 170 }}>
+                <div style={{ width: 145 }}>
                     <SearchableSelect options={variantFilterOptions} value={variantFilter || ''} onChange={v => onVariantFilterChange?.(v)} placeholder="All Color Variants" />
                 </div>
-                <div style={{ width: 170 }}>
+                <div style={{ width: 145 }}>
                     <SearchableSelect options={customerFilterOptions} value={customerFilter || ''} onChange={v => onCustomerFilterChange?.(v)} placeholder="All Customers" />
                 </div>
                 <input
-                    style={{ ...lvInput(), width: 170, flexBasis: 170 }}
+                    style={{ ...lvInput(), width: 145, flexBasis: 145 }}
                     placeholder="Search item…"
                     value={itemSearchInput}
                     onChange={e => setItemSearchInput(e.target.value)}
                 />
                 {/* Which lab dip book a shade came from. FG and yarn dips both mint into this
                     one library ('00005-A-2' next to 'Y00005-A-2'), so the two need separating. */}
-                <div style={{ width: 170 }}>
+                <div style={{ width: 145 }}>
                     <SearchableSelect options={SOURCE_FILTER_OPTIONS} value={sourceFilter || ''} onChange={v => onSourceFilterChange?.(v)} placeholder="All Sources" />
                 </div>
-                <div style={{ width: 150 }}>
+                <div style={{ width: 130 }}>
                     <SearchableSelect options={CATEGORY_FILTER_OPTIONS} value={categoryFilter || ''} onChange={v => onCategoryFilterChange?.(v)} placeholder="All Categories" />
                 </div>
                 <ToolbarCount right>
