@@ -55,6 +55,7 @@ export default function ColorsPage() {
     const [variantFilter, setVariantFilter] = useState('');
     const [itemSearch, setItemSearch] = useState('');
     const [sourceFilter, setSourceFilter] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState('');
 
     // Deep-link from LabDip approved-color button: /colors?search=<code> focuses the catalog on that code.
     useEffect(() => {
@@ -81,6 +82,7 @@ export default function ColorsPage() {
             variant_attribute_value_id: variantFilter,
             item_search: itemSearch,
             source: sourceFilter,
+            dye_category: categoryFilter,
         },
     });
 
@@ -193,6 +195,7 @@ export default function ColorsPage() {
                         variantFilter={variantFilter}
                         itemSearch={itemSearch}
                         sourceFilter={sourceFilter}
+                        categoryFilter={categoryFilter}
                         customers={customers}
                         loading={loading}
                         onSearchChange={handleSearchChange}
@@ -201,6 +204,7 @@ export default function ColorsPage() {
                         onVariantFilterChange={handleVariantFilterChange}
                         onItemSearchChange={handleItemSearchChange}
                         onSourceFilterChange={handleSourceFilterChange}
+                        onCategoryFilterChange={setCategoryFilter}
                         onPageChange={setPage}
                         onCreate={handleCreate}
                         onEdit={handleEdit}

@@ -31,6 +31,15 @@ const SOURCE_FILTER_OPTIONS = [
     { value: 'MANUAL', label: 'Manual Entry' },
 ];
 
+// Which dye house a shade belongs to — set by hand per colour (Color.dye_category).
+const DYE_CATEGORY_LABELS: Record<string, string> = { ELASTIC: 'Celup Elastic', YARN: 'Celup Benang' };
+const CATEGORY_FILTER_OPTIONS = [
+    { value: '', label: 'All Categories' },
+    { value: 'ELASTIC', label: 'Celup Elastic' },
+    { value: 'YARN', label: 'Celup Benang' },
+    { value: 'NONE', label: 'No Category Yet' },
+];
+
 interface Props {
     colors: any[];
     /** Every colour under the current filters — the Excel export. */
@@ -44,6 +53,7 @@ interface Props {
     variantFilter?: string;
     itemSearch?: string;
     sourceFilter?: string;   // '' | 'FG' | 'YARN' | 'MANUAL' — which lab dip book a shade came from
+    categoryFilter?: string; // '' | 'ELASTIC' | 'YARN' | 'NONE'
     customers: any[];
     loading?: boolean;
     onSearchChange: (s: string) => void;
@@ -52,6 +62,7 @@ interface Props {
     onVariantFilterChange?: (v: string) => void;
     onItemSearchChange?: (s: string) => void;
     onSourceFilterChange?: (v: string) => void;
+    onCategoryFilterChange?: (v: string) => void;
     onPageChange: (p: number) => void;
     onCreate: (payload: any) => Promise<{ ok: boolean; error?: string }>;
     onEdit: (id: string, payload: any) => Promise<{ ok: boolean; error?: string }>;
@@ -63,15 +74,15 @@ interface Props {
 
 const emptyForm = () => ({
     code: '', name: '', pantone_ref: '', colour_index: '', hex: '',
-    substrate: '', customer_id: '', customer_color_code: '',
+    substrate: '', dye_category: '', customer_id: '', customer_color_code: '',
     l_star: '', a_star: '', b_star: '', lab_illuminant: '',
     spectro_notes: '', notes: '', status: 'active', variant_attribute_value_id: '',
     item_id: '',
 });
 
 export default function ColorLibraryView({
-    colors, fetchAll, total, page, size, search, statusFilter, customerFilter, variantFilter, itemSearch, sourceFilter, customers, loading,
-    onSearchChange, onStatusChange, onCustomerFilterChange, onVariantFilterChange, onItemSearchChange, onSourceFilterChange,
+    colors, fetchAll, total, page, size, search, statusFilter, customerFilter, variantFilter, itemSearch, sourceFilter, categoryFilter, customers, loading,
+    onSearchChange, onStatusChange, onCustomerFilterChange, onVariantFilterChange, onItemSearchChange, onSourceFilterChange, onCategoryFilterChange,
     onPageChange, onCreate, onEdit, onDelete, prefill, embedded,
     colorVariantValues,
 }: Props) {
@@ -165,6 +176,7 @@ export default function ColorLibraryView({
         setForm({
             code: c.code || '', name: c.name || '', pantone_ref: c.pantone_ref || '',
             colour_index: c.colour_index || '', hex: c.hex || '', substrate: c.substrate || '',
+            dye_category: c.dye_category || '',
             customer_id: c.customer_id || '', customer_color_code: c.customer_color_code || '',
             l_star: c.l_star ?? '', a_star: c.a_star ?? '', b_star: c.b_star ?? '',
             lab_illuminant: c.lab_illuminant || '',
@@ -186,6 +198,7 @@ export default function ColorLibraryView({
             customer_id: form.customer_id || null,
             variant_attribute_value_id: form.variant_attribute_value_id || null,
             item_id: form.item_id || null,
+            dye_category: form.dye_category || null,
             l_star: num(form.l_star), a_star: num(form.a_star), b_star: num(form.b_star),
             lab_illuminant: form.lab_illuminant.trim() || null,
         };
@@ -220,7 +233,7 @@ export default function ColorLibraryView({
 
             {/* Toolbar */}
             <div style={xpToolbar({ padding: '4px 8px' })}>
-                <SearchField value={searchInput} onChange={setSearchInput} placeholder="Search code, name, Pantone, customer code…" width={260} />
+                <SearchField value={searchInput} onChange={setSearchInput} placeholder="Search code, name, Pantone, customer code…" width={220} />
                 <span style={lvSep()} />
                 <FilterChipBar
                     options={STATUS_FILTERS.map(s => ({ value: s, label: s === 'ALL' ? 'All' : s }))}
@@ -228,22 +241,25 @@ export default function ColorLibraryView({
                     onChange={onStatusChange}
                 />
                 <span style={lvSep()} />
-                <div style={{ width: 170 }}>
+                <div style={{ width: 145 }}>
                     <SearchableSelect options={variantFilterOptions} value={variantFilter || ''} onChange={v => onVariantFilterChange?.(v)} placeholder="All Color Variants" />
                 </div>
-                <div style={{ width: 170 }}>
+                <div style={{ width: 145 }}>
                     <SearchableSelect options={customerFilterOptions} value={customerFilter || ''} onChange={v => onCustomerFilterChange?.(v)} placeholder="All Customers" />
                 </div>
                 <input
-                    style={{ ...lvInput(), width: 170, flexBasis: 170 }}
+                    style={{ ...lvInput(), width: 145, flexBasis: 145 }}
                     placeholder="Search item…"
                     value={itemSearchInput}
                     onChange={e => setItemSearchInput(e.target.value)}
                 />
                 {/* Which lab dip book a shade came from. FG and yarn dips both mint into this
                     one library ('00005-A-2' next to 'Y00005-A-2'), so the two need separating. */}
-                <div style={{ width: 170 }}>
+                <div style={{ width: 145 }}>
                     <SearchableSelect options={SOURCE_FILTER_OPTIONS} value={sourceFilter || ''} onChange={v => onSourceFilterChange?.(v)} placeholder="All Sources" />
+                </div>
+                <div style={{ width: 130 }}>
+                    <SearchableSelect options={CATEGORY_FILTER_OPTIONS} value={categoryFilter || ''} onChange={v => onCategoryFilterChange?.(v)} placeholder="All Categories" />
                 </div>
                 <ToolbarCount right>
                     {total.toLocaleString()} color{total !== 1 ? 's' : ''}
@@ -252,6 +268,7 @@ export default function ColorLibraryView({
                     <ExportExcelButton grant="color_code.export" filename="color-codes" fetchRows={fetchAll} disabled={!total} columns={[
                         { label: 'Code', value: c => c.code },
                         { label: 'Name', value: c => c.name },
+                        { label: 'Category', value: c => DYE_CATEGORY_LABELS[c.dye_category] ?? '' },
                         { label: 'Color Variant', value: c => c.variant_attribute_value_label },
                         { label: 'Colour Index', value: c => c.colour_index },
                         { label: 'L*', value: c => c.l_star },
@@ -283,6 +300,7 @@ export default function ColorLibraryView({
                             <th style={{ ...lvTh(), width: 34 }}></th>
                             <th style={{ ...lvTh(), width: 130 }}>Code</th>
                             <th style={lvTh()}>Name</th>
+                            <th style={{ ...lvTh(), width: 100 }}>Category</th>
                             <th style={{ ...lvTh(), width: 130 }}>Color Variant</th>
                             <th style={{ ...lvTh(), width: 150 }}>Colour Index</th>
                             <th style={{ ...lvTh(), width: 130 }}>L*a*b*</th>
@@ -297,9 +315,9 @@ export default function ColorLibraryView({
                     </thead>
                     <tbody ref={listBodyRef}>
                         {colors.length === 0 && (loading ? (
-                            <TableSkeleton rows={SKEL_PAGE_ROWS} cols={skel.cols ?? 13} tdStyle={lvTd()} rowHeight={skel.rowHeight} fillHeight={skel.fillHeight} />
+                            <TableSkeleton rows={SKEL_PAGE_ROWS} cols={skel.cols ?? 14} tdStyle={lvTd()} rowHeight={skel.rowHeight} fillHeight={skel.fillHeight} />
                         ) : (
-                            <TableEmpty colSpan={13} tdStyle={lvTd()} message="No colors found." />
+                            <TableEmpty colSpan={14} tdStyle={lvTd()} message="No colors found." />
                         ))}
                         {colors.map((c, idx) => (
                             <tr key={c.id} style={lvRow(idx)}>
@@ -308,6 +326,7 @@ export default function ColorLibraryView({
                                     <CodeChip code={c.code} tone="accent" style={{ fontWeight: 'bold' }} />
                                 </td>
                                 <td style={lvTd()}>{c.name}</td>
+                                <td style={lvTd()}>{DYE_CATEGORY_LABELS[c.dye_category] || <span style={{ color: '#aaa' }}>—</span>}</td>
                                 <td style={lvTd()}>{c.variant_attribute_value_label
                                     ? <ColorSwatchChip label={c.variant_attribute_value_label} hex={variantHexByLabel[c.variant_attribute_value_label]} />
                                     : <span style={{ color: '#aaa' }}>—</span>}</td>
@@ -405,6 +424,14 @@ export default function ColorLibraryView({
                             <div>
                                 <label style={lvLabel()}>Name *</label>
                                 <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} style={lvInput()} required />
+                            </div>
+                            <div>
+                                <label style={lvLabel()}>Category</label>
+                                <select value={form.dye_category} onChange={e => setForm({ ...form, dye_category: e.target.value })} style={lvInput()}>
+                                    <option value="">— Not set —</option>
+                                    <option value="ELASTIC">Celup Elastic</option>
+                                    <option value="YARN">Celup Benang</option>
+                                </select>
                             </div>
                             <div>
                                 <label style={lvLabel()}>Color Variant</label>

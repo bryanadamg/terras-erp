@@ -1,0 +1,80 @@
+"""Return on the Stage Materials dialog sends a lot back to the store it was staged
+from — even when the step's default source is its own input location, which used
+to post -qty/+qty at one place and report "returned" while nothing moved."""
+import uuid
+
+
+def test_return_goes_back_to_the_store_the_lot_was_staged_from(client, auth_headers, async_db_session):
+    from app.models.batch import Batch
+    from app.models.location import Location
+    from app.models.routing import WorkCenter
+    from app.models.stock_balance import StockBalance
+
+    tag = str(uuid.uuid4())[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    store = Location(code=f"RM-{tag}", name="Raw store")
+    wip = Location(code=f"WIP-{tag}", name="Winding WIP")
+
+    async def _locs():
+        async_db_session.add_all([store, wip])
+        await async_db_session.flush()
+        wc = WorkCenter(code=f"WC-{tag}", name="Winder", center_type="GENERAL", node_type="MACHINE")
+        async_db_session.add(wc)
+        await async_db_session.flush()
+        return str(store.id), str(wip.id), str(wc.id)
+    store_id, wip_id, wc_id = client.portal.call(_locs)
+
+    client.post("/api/items", json={"code": f"FG-{tag}", "name": "Cone", "uom": "kg"}, headers=auth_headers)
+    rm = client.post("/api/items", json={"code": f"RM-{tag}", "name": "Cheese", "uom": "kg", "lot_tracked": True},
+                     headers=auth_headers).json()
+    bom = client.post("/api/boms", json={"code": f"BOM-{tag}", "item_code": f"FG-{tag}", "qty": 1,
+                                         "lines": [{"item_code": f"RM-{tag}", "qty": 1, "percentage": 100.0}]}, headers=auth_headers)
+    assert bom.status_code == 200, bom.text
+    bom = bom.json()
+    # The step's default source IS its input location — the prod shape.
+    mo = client.post("/api/manufacturing-orders", json={
+        "code": f"MO-{tag}", "bom_id": bom["id"], "location_code": f"WIP-{tag}",
+        "source_location_code": f"WIP-{tag}", "qty": 20,
+    }, headers=auth_headers)
+    assert mo.status_code == 200, mo.text
+    wo = client.post("/api/work-orders", json={
+        "manufacturing_order_id": mo.json()["id"], "qty": 20, "work_center_id": wc_id,
+        "input_location_id": wip_id, "output_location_id": wip_id,
+    }, headers=auth_headers).json()
+
+    async def _lot():
+        lot = Batch(batch_number=f"LOT-{tag}", item_id=uuid.UUID(rm["id"]))
+        async_db_session.add(lot)
+        await async_db_session.flush()
+        async_db_session.add(StockBalance(item_id=lot.item_id, location_id=store.id, variant_key="",
+                                          batch_key=str(lot.id), qty=20))
+        await async_db_session.flush()
+        return str(lot.id)
+    lot_id = client.portal.call(_lot)
+
+    def bal(loc_id):
+        async def _q():
+            from sqlalchemy import select, func
+            return float((await async_db_session.execute(
+                select(func.coalesce(func.sum(StockBalance.qty), 0)).where(
+                    StockBalance.batch_key == lot_id, StockBalance.location_id == uuid.UUID(loc_id))
+            )).scalar())
+        return client.portal.call(_q)
+
+    line = {"item_id": rm["id"], "qty": 20, "batch_id": lot_id}
+    r = client.post(f"/api/work-orders/{wo['id']}/stage",
+                    json={"lines": [{**line, "source_location_id": store_id}]}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert (bal(store_id), bal(wip_id)) == (0, 20)
+
+    r = client.post(f"/api/work-orders/{wo['id']}/unstage", json={"lines": [line]}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert (bal(store_id), bal(wip_id)) == (20, 0)
+
+    # Nothing staged from elsewhere any more and the default source is the line
+    # itself: refuse instead of a no-op "success".
+    client.post(f"/api/work-orders/{wo['id']}/stage",
+                json={"lines": [{**line, "source_location_id": store_id}]}, headers=auth_headers)
+    r = client.post(f"/api/work-orders/{wo['id']}/unstage",
+                    json={"lines": [{**line, "destination_location_id": wip_id}]}, headers=auth_headers)
+    assert r.status_code == 422, r.text

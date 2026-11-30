@@ -271,10 +271,18 @@ export default function InspectorPanel({ layout, docType, selection, onChange, o
                     </Row>
                 )}
                 {(kindOf(spec.field) === 'image' || kindOf(spec.field) === 'barcode') && (
-                    <Row label="Height">
-                        <NumberField suffix="px" min={10} max={200}
-                            value={spec.imageHeight} onChange={v => apply({ imageHeight: v })} />
-                    </Row>
+                    // A barcode field printed as a QR (the MO code) is square: its height is its size.
+                    fields.find(f => f.key === spec.field)?.qr ? (
+                        <Row label="QR size">
+                            <NumberField suffix="px" min={64} max={400}
+                                value={spec.imageHeight} onChange={v => apply({ imageHeight: v })} />
+                        </Row>
+                    ) : (
+                        <Row label="Height">
+                            <NumberField suffix="px" min={10} max={200}
+                                value={spec.imageHeight} onChange={v => apply({ imageHeight: v })} />
+                        </Row>
+                    )
                 )}
                 <Row label="Prefix" title='Printed before the value, e.g. "No : "'>
                     <TextField value={spec.prefix} placeholder="(none)"

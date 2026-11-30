@@ -35,6 +35,9 @@ class Color(Base):
     colour_index: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     hex: Mapped[Optional[str]] = mapped_column(String(9), nullable=True)
     substrate: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    # Which dye house a shade belongs to: ELASTIC (celup elastic) or YARN (celup
+    # benang). Set by hand per colour; NULL until someone categorises it.
+    dye_category: Mapped[Optional[str]] = mapped_column(String(16), nullable=True, index=True)
     # CIELAB (L*a*b*) — the critical objective shade identity the client completes after
     # approval. L* 0–100 (lightness), a*/b* ≈ −128..127 (green↔red / blue↔yellow).
     # Meaningless without the measurement condition, so illuminant/observer is stored too.

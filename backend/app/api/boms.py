@@ -439,14 +439,23 @@ async def get_boms_summary(
     # Build WHERE conditions
     where = []
     if search:
-        # BOM code, produced item code/name, or a component's item code ("which
-        # BOMs use yarn X"). IN-subqueries so count and page need no join.
+        # BOM code, produced item code/name, or a component's code/name at any
+        # depth ("where is yarn X used"): the CTE walks up from the BOMs listing
+        # X to every BOM whose line is an item those BOMs make, so with root_only
+        # a raw material lists its finished goods. UNION drops repeats, so a
+        # cyclic BOM can't loop. IN-subqueries so count and page need no join.
         like = f"%{search}%"
         item_ids = select(Item.id).where(or_(Item.code.ilike(like), Item.name.ilike(like)))
+        used_in = select(BOMLine.bom_id).where(BOMLine.item_id.in_(item_ids)).cte("used_in", recursive=True)
+        used_in = used_in.union(
+            select(BOMLine.bom_id)
+            .join(BOM, BOM.item_id == BOMLine.item_id)
+            .join(used_in, used_in.c.bom_id == BOM.id)
+        )
         where.append(or_(
             BOM.code.ilike(like),
             BOM.item_id.in_(item_ids),
-            BOM.id.in_(select(BOMLine.bom_id).join(Item, Item.id == BOMLine.item_id).where(Item.code.ilike(like))),
+            BOM.id.in_(select(used_in.c.bom_id)),
         ))
     if root_only:
         where.append(BOM.item_id.not_in(sub_item_ids_sq))
