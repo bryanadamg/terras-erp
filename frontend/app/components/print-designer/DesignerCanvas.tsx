@@ -343,6 +343,7 @@ export default function DesignerCanvas({
     };
 
     // ── QR box resize (corner handle, adjusts qrSize) ─────────────────────────
+    const isQr = (key?: string) => key === 'wo.qr' || (!!key && !!fieldDef(docType, key)?.qr);
     const startQrResize = (
         e: React.PointerEvent, bandId: string, itemIndex: number, stackIndex: number | undefined,
     ) => {
@@ -350,20 +351,24 @@ export default function DesignerCanvas({
         const band = bandById(bandId) as GridBand;
         const item = band.items[itemIndex];
         const target = stackIndex != null ? item.stack![stackIndex] : item;
-        const start = target.qrSize ?? 140;
+        // The ERP Scanner QR sizes via qrSize; a barcode field printed as a QR (the
+        // MO code) is square too, its side being imageHeight (renderer floors it at 64).
+        const prop = target.field === 'wo.qr' ? 'qrSize' : 'imageHeight';
+        const min = prop === 'qrSize' ? 40 : 64;
+        const start = prop === 'qrSize' ? (target.qrSize ?? 140) : Math.max(target.imageHeight ?? 0, min);
         let size = start;
 
         // A QR is square, so the corner handle follows the average of both axes — and
         // 1:1 with the pointer, now that `dx`/`dy` are the drag's total offset. The old
         // 3x factor was compensating for per-event deltas that never accumulated.
         startDrag('resize-qr', e, (dx, dy) => {
-            size = clamp(Math.round(start + (dx + dy) / 2), 40, 400);
+            size = clamp(Math.round(start + (dx + dy) / 2), min, 400);
         }, (cancelled) => {
             if (cancelled || size === start) return;
             onMutate(draft => {
                 const b = draft.bands.find(x => x.id === bandId) as GridBand;
                 const t = stackIndex != null ? b.items[itemIndex].stack![stackIndex] : b.items[itemIndex];
-                t.qrSize = size;
+                t[prop] = size;
             });
         });
     };
@@ -648,7 +653,7 @@ export default function DesignerCanvas({
                                 <i className="bi bi-grip-horizontal" style={{ fontSize: px(8) }} />
                             </div>
                         );
-                        if (sf.field === 'wo.qr') {
+                        if (isQr(sf.field)) {
                             handles.push(
                                 <div
                                     key={`resize-qr-${sfId}`}
@@ -663,7 +668,7 @@ export default function DesignerCanvas({
                             );
                         }
                     });
-                } else if (item.field === 'wo.qr') {
+                } else if (isQr(item.field)) {
                     handles.push(
                         <div
                             key={`resize-qr-${cellId}`}
