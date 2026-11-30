@@ -15,6 +15,17 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-11-30
+
+### Added
+- BOM search finds every BOM that uses a component at any depth, so searching a raw material lists the finished goods made from it
+- Colour codes can be categorised as Celup Elastic or Celup Benang, with a category column, filter and Excel export column in the colour library; existing colours start uncategorised
+
+### Fixed
+- The SPK Produksi QR code has a QR size setting and a drag handle in the print designer
+- Returning a staged lot from Stage Materials sends it back to the store it was staged from; before, a step whose default source was its own input location left the lot staged while reporting it returned
+- The dye recipe print shows per-100kg dye rates as % and their totals in grams with two decimals
+
 ## [1.15.0] - 2026-11-27
 
 ### Added
