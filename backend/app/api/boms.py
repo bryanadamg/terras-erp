@@ -676,10 +676,16 @@ async def update_bom(
         "celup_panjang_tarikan", "celup_panjang_tarikan_bandul_1kg",
         "celup_panjang_tarikan_bandul_9kg",
     ]
+    # An explicit null clears a nullable column (unset Machine/Customer, a blank
+    # spec) — skipping it kept the old value, as item edit did before 006dc310.
+    # Fields the client didn't send, and NOT NULL columns, are left alone.
     for field in scalar_fields:
-        val = getattr(payload, field, None)
-        if val is not None:
-            setattr(bom, field, val)
+        if field not in payload.model_fields_set:
+            continue
+        val = getattr(payload, field)
+        if val is None and not BOM.__table__.c[field].nullable:
+            continue
+        setattr(bom, field, val)
 
     # Replace BOM-header (variant) attribute values. `is not None` so an empty
     # list clears them; the frontend always sends the full current set.
