@@ -1011,6 +1011,17 @@ async def list_work_orders_flat(
     # Root MO per WO — the top of the parent/pegging chain, so the floor can jump from
     # any step (including consolidated component MOs) to the order it ultimately feeds.
     root_map = await resolve_root_mos(db, [str(wo.manufacturing_order_id) for wo in wos])
+    # Sales order behind each root MO, for the Kartu Celup's Customer / Nomor PO.
+    root_ids = {rid for roots in root_map.values() for rid, _ in roots}
+    root_so: dict[str, tuple[str, str]] = {}
+    if root_ids:
+        so_rows = await db.execute(
+            select(ManufacturingOrder.id, SalesOrder.customer_name,
+                   func.coalesce(SalesOrder.customer_po_ref, SalesOrder.po_number))
+            .join(SalesOrder, SalesOrder.id == ManufacturingOrder.sales_order_id)
+            .where(ManufacturingOrder.id.in_(root_ids))
+        )
+        root_so = {str(mid): (cust, po) for mid, cust, po in so_rows.all()}
     # Lots staged to the steps whose staged lots are their load (dyeing, setting), so
     # the progress bar can show what is on the line beside what is done.
     staged_map = await staging_service.staged_loads(db, [
@@ -1112,6 +1123,8 @@ async def list_work_orders_flat(
             root_mo_code=wo_roots[0][1] if wo_roots else None,
             root_mo_count=len(wo_roots),
             root_mo_codes=[c for _, c in wo_roots],
+            customer_names=list(dict.fromkeys(root_so[r][0] for r, _ in wo_roots if r in root_so and root_so[r][0])),
+            customer_po_refs=list(dict.fromkeys(root_so[r][1] for r, _ in wo_roots if r in root_so and root_so[r][1])),
             item_name=mo.item.name if mo and mo.item else "",
             item_id=str(mo.item_id) if mo else "",
             combo_label=combo_label,

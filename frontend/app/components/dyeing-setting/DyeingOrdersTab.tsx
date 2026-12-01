@@ -498,6 +498,8 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                 pressure: first.machine_pressure ?? null,
                 ropes: first.lines ?? null,
                 lots: runs.map((r: any) => r.input_batch_number),
+                po_refs: wos.flatMap(w => w.customer_po_refs || []),
+                customers: wos.flatMap(w => w.customer_names || []),
             },
         });
     };

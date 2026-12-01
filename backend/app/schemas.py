@@ -1238,6 +1238,10 @@ class WorkOrderFlatResponse(BaseModel):
     root_mo_code: str | None = None
     root_mo_count: int = 0
     root_mo_codes: list[str] = []
+    # Customer and PO no. (customer_po_ref, else SO code) of the sales orders behind the
+    # root MOs — the Kartu Celup prints them; not shown or searched on the list.
+    customer_names: list[str] = []
+    customer_po_refs: list[str] = []
     item_name: str
     item_id: str
     combo_label: str | None = None   # MO's Combo (system_role='combo') attribute value, if any

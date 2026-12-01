@@ -41,6 +41,8 @@ export const DR_FIELDS: FieldDef[] = [
     { key: 'dr.bath_speed', label: 'Tekanan / Speed', kind: 'text', group: 'Bath' },
     { key: 'dr.bath_ropes', label: 'Jumlah Tali (ropes)', kind: 'text', group: 'Bath' },
     { key: 'dr.bath_lots', label: 'LOT (input lots)', kind: 'text', group: 'Bath' },
+    { key: 'dr.bath_po_refs', label: 'Nomor PO (customer PO, else sales order)', kind: 'text', group: 'Bath' },
+    { key: 'dr.bath_customers', label: 'Customer (sales orders in the bath)', kind: 'text', group: 'Bath' },
     { key: 'dr.date', label: 'Tanggal (dd.mm.yyyy)', kind: 'date', group: 'Document' },
     { key: 'dr.printed', label: 'Printed (date + time)', kind: 'text', group: 'Document' },
     { key: 'dr.footer', label: 'Footer small print (Kode / Catatan / Printed)', kind: 'text', group: 'Document' },
@@ -87,6 +89,8 @@ export function resolveDyeRecipeField(key: string, ctx: PrintContext): ResolvedF
             ? `${b.pressure || ''} / ${b.speed ? `${fmt(b.speed)} yd/min` : ''}` : '');
         case 'dr.bath_ropes': return txt(b.ropes);
         case 'dr.bath_lots': return txt(uniq(b.lots).join(', '));
+        case 'dr.bath_po_refs': return txt(uniq(b.po_refs).join(', '));
+        case 'dr.bath_customers': return txt(uniq(b.customers).join(', '));
         case 'dr.date': return txt(ctx.printDate);
         case 'dr.printed': return txt(d.printed);
         case 'dr.footer': return txt([
@@ -172,6 +176,8 @@ export interface KartuCelupBath {
     pressure: string | null;
     ropes: number | null;
     lots: string[];
+    po_refs: string[];      // customer PO ref, else SO code, of the sales orders behind the bath
+    customers: string[];
 }
 
 export function buildDyeRecipeContext({
