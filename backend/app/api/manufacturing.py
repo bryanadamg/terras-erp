@@ -815,20 +815,30 @@ async def export_work_orders(
     )
     # Material per the MO's BOM, as snapshotted when the MO was cut — e.g. the
     # yarn a Beaming step winds, so the sheet reads without opening each MO.
+    # A step lists only its own routing step's materials (the beaming row shows the
+    # warp yarn, not the weft) — the log form's rule; no step = the whole recipe.
     mo_ids = {uuid.UUID(wo.mo_id) for wo in data["items"]}
-    materials: dict[str, list[str]] = defaultdict(list)
+    materials: dict[str, list[tuple[str | None, str]]] = defaultdict(list)
     if mo_ids:
         res = await db.execute(
-            select(MOPlannedComponent.mo_id, Item.name)
+            select(MOPlannedComponent.mo_id, MOPlannedComponent.bom_operation_id, Item.name)
             .join(Item, Item.id == MOPlannedComponent.item_id)
             .where(MOPlannedComponent.mo_id.in_(mo_ids))
             .distinct().order_by(MOPlannedComponent.mo_id, Item.name)
         )
-        for mo_id, name in res.all():
-            materials[str(mo_id)].append(name)
+        for mo_id, op_id, name in res.all():
+            materials[str(mo_id)].append((str(op_id) if op_id else None, name))
+
+    def _materials(wo) -> str | None:
+        rows = materials.get(wo.mo_id, [])
+        if wo.bom_operation_id:
+            # Older snapshots carry no step on their lines: keep the whole recipe then.
+            rows = [r for r in rows if r[0] == wo.bom_operation_id] or rows
+        return ", ".join(dict.fromkeys(name for _, name in rows)) or None
+
     rows = [[
         wo.code, wo.name, wo.mo_code, ", ".join(wo.root_mo_codes) or None, wo.item_name,
-        ", ".join(materials.get(wo.mo_id, [])) or None,
+        _materials(wo),
         wo.combo_label, " ".join(x for x in (wo.color_code, wo.color_name) if x) or wo.color_label or wo.labdip_variant_code,
         wo.size_label, wo.work_center_name, wo.work_center_type, wo.status,
         wo.qty, wo.qty_completed_total, wo.qty_rejected_total,
@@ -880,7 +890,7 @@ async def list_work_orders_flat(
             .scalar_subquery()
         )
         lot_wc_subq = select(WorkCenter.id).where(
-            func.upper(WorkCenter.center_type).in_(["WEAVING", "TENUN", "DYEING", "CELUP", "BEAMING"])
+            func.upper(WorkCenter.center_type).in_(["WEAVING", "TENUN", "DYEING", "CELUP", "BEAMING", "SETTING"])
         ).scalar_subquery()
         labels_missing = and_(
             WorkOrderModel.work_center_id.in_(lot_wc_subq),
