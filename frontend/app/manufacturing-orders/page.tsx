@@ -167,6 +167,7 @@ export default function ManufacturingOrdersPage() {
     };
 
     const handleDeleteWO = async (id: string) => {
+        if (!(await confirm({ title: 'Delete Work Order', message: 'Delete this work order? This action cannot be undone.', confirmText: 'Delete' }))) return;
         const res = await authFetch(`${API_BASE}/work-orders/${id}`, { method: 'DELETE' });
         if (res.ok) refreshManufacturing();
     };

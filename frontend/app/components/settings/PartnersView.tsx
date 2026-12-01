@@ -11,6 +11,7 @@ import { rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { useData } from '../../context/DataContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { lvBtn, lvInput, lvTh, lvTd, lvLabel, lvThead, LV_STICKY_THEAD, lvZebra, ResizableTable } from '../shared/listViewTheme';
 import { useRowSelection, RowCheckbox, SelectAllCheckbox } from '@bryanadamg/terras-ui/components/Table';
@@ -56,8 +57,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [editingPartner, setEditingPartner] = useState<Partner | null>(null);
     const [newPartner, setNewPartner] = useState({ name: '', address: '', contact_person: '', phone: '', fax: '', email: '', type, active: true });
-    const [deletingPartner, setDeletingPartner] = useState<Partner | null>(null);
-    const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+    const { confirm } = useConfirm();
     const { openId: menuOpenId, pos: menuPos, toggle: menuToggle, close: menuClose } = useFloatingMenu(140);
 
     // Server-paginated + server-filtered: `rows` is ONE page of this partner type,
@@ -125,8 +125,12 @@ export default function PartnersView({ type }: PartnersViewProps) {
 
     const confirmBulkDelete = async () => {
         const ids = sel.keys;
+        if (!(await confirm({
+            title: `Delete ${ids.length} ${typeLabel}${ids.length !== 1 ? 's' : ''}`,
+            message: `Delete ${ids.length} ${typeLabel.toLowerCase()}${ids.length !== 1 ? 's' : ''}? This action cannot be undone.`,
+            confirmText: 'Delete All',
+        }))) return;
         sel.clear();
-        setShowBulkDeleteConfirm(false);
         // Per-id failures are summarised below rather than toasted one by one.
         const results = await Promise.allSettled(
             ids.map(id => authFetch(`${API_BASE}/partners/${id}`, { method: 'DELETE' })),
@@ -167,15 +171,13 @@ export default function PartnersView({ type }: PartnersViewProps) {
         afterMutation();
     };
 
-    const handleDelete = (p: Partner) => {
-        setDeletingPartner(p);
-    };
-
-    const confirmDelete = async () => {
-        if (!deletingPartner) return;
-        const target = deletingPartner;
-        setDeletingPartner(null);
-        if (await send(`${API_BASE}/partners/${target.id}`, 'DELETE')) afterMutation();
+    const handleDelete = async (p: Partner) => {
+        if (!(await confirm({
+            title: `Delete ${typeLabel}`,
+            message: `Delete ${p.name}? This action cannot be undone.`,
+            confirmText: 'Delete',
+        }))) return;
+        if (await send(`${API_BASE}/partners/${p.id}`, 'DELETE')) afterMutation();
     };
 
     return (
@@ -224,7 +226,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
                             <button
                                 className={XP_BTN}
                                 style={xpBtn({ ...BTN_TONES.danger })}
-                                onClick={() => setShowBulkDeleteConfirm(true)}
+                                onClick={confirmBulkDelete}
                             >
                                 <i className="bi bi-trash" style={{ marginRight: 4 }}></i>Delete Selected
                             </button>
@@ -413,64 +415,6 @@ export default function PartnersView({ type }: PartnersViewProps) {
                     <label style={xpLabel}>Email</label>
                     <input style={xpInput} value={newPartner.email} onChange={e => setNewPartner({...newPartner, email: e.target.value})} placeholder="e.g. sales@supplier.com" />
                 </div>
-            </ModalWrapper>
-
-            {/* Delete Confirmation Modal */}
-            <ModalWrapper
-                isOpen={!!deletingPartner}
-                onClose={() => setDeletingPartner(null)}
-                title={<><i className="bi bi-trash me-1"></i> Delete {typeLabel}</>}
-                variant="danger"
-                size="sm"
-                footer={
-                    <>
-                        <button
-                            type="button"
-                            style={xpBtn()}
-                            className={XP_BTN}
-                            onClick={() => setDeletingPartner(null)}
-                        >Cancel</button>
-                        <button
-                            type="button"
-                            style={xpBtn({ ...BTN_TONES.danger })}
-                            className={XP_BTN}
-                            onClick={confirmDelete}
-                        >DELETE</button>
-                    </>
-                }
-            >
-                <p style={{ fontFamily: xpFont, fontSize: '11px', margin: 0 }}>
-                    Delete <strong>{deletingPartner?.name}</strong>? This action cannot be undone.
-                </p>
-            </ModalWrapper>
-
-            {/* Bulk Delete Confirmation Modal */}
-            <ModalWrapper
-                isOpen={showBulkDeleteConfirm}
-                onClose={() => setShowBulkDeleteConfirm(false)}
-                title={<><i className="bi bi-trash me-1"></i> Delete {sel.count} {typeLabel}{sel.count !== 1 ? 's' : ''}</>}
-                variant="danger"
-                size="sm"
-                footer={
-                    <>
-                        <button
-                            type="button"
-                            style={xpBtn()}
-                            className={XP_BTN}
-                            onClick={() => setShowBulkDeleteConfirm(false)}
-                        >Cancel</button>
-                        <button
-                            type="button"
-                            style={xpBtn({ ...BTN_TONES.danger })}
-                            className={XP_BTN}
-                            onClick={confirmBulkDelete}
-                        >DELETE ALL</button>
-                    </>
-                }
-            >
-                <p style={{ fontFamily: xpFont, fontSize: '11px', margin: 0 }}>
-                    Delete <strong>{sel.count} {typeLabel.toLowerCase()}{sel.count !== 1 ? 's' : ''}</strong>? This action cannot be undone.
-                </p>
             </ModalWrapper>
 
             {/* Edit Modal */}

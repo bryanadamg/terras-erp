@@ -6,6 +6,7 @@ import { CODE_FONT, xpFont, CHIP_RADIUS, xpBtn as xpBtnBase, XP_BTN, ToggleChip 
 import { TintCard } from '../shared/RequestDetailPanel';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { API_BASE } from '../shared/apiBase';
+import { useConfirm } from '../../context/ConfirmContext';
 
 
 interface AutoBOMProfile {
@@ -191,6 +192,7 @@ const BOMAutomatorModal = memo(({ isOpen, onClose, onApply, rootAttributeSummary
     // the choice can be remembered for next open. Null = the built-in DEFAULT_LEVELS.
     const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
     const { authFetch } = useData();
+    const { confirm } = useConfirm();
 
     const applyProfile = useCallback((profile: AutoBOMProfile) => {
         setLevels(profile.levels);
@@ -278,13 +280,14 @@ const BOMAutomatorModal = memo(({ isOpen, onClose, onApply, rootAttributeSummary
     }, [applyProfile]);
 
     const handleDeleteProfile = useCallback(async (id: string) => {
+        if (!(await confirm({ title: 'Delete Profile', message: 'Delete this saved BOM Automator profile?', confirmText: 'Delete' }))) return;
         await authFetch(`${API_BASE}/bom-automator-profiles/${id}`, { method: 'DELETE' });
         setProfiles(prev => prev.filter(p => p.id !== id));
         // Drop the remembered pointer if it named this profile — the levels currently
         // on screen stay put, they just no longer belong to a saved profile.
         if (localStorage.getItem(LAST_PROFILE_KEY) === id) localStorage.removeItem(LAST_PROFILE_KEY);
         setActiveProfileId(prev => prev === id ? null : prev);
-    }, [authFetch]);
+    }, [authFetch, confirm]);
 
     const handleSaveAndApply = useCallback(() => {
         // A root with no attribute values has nothing to inherit — send all-false so a

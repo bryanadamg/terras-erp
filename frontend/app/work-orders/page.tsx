@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import WorkOrderListView, { WO_TABS } from '../components/manufacturing/WorkOrderListView';
 import { useRememberedTab } from '../hooks/useRememberedTab';
 import { useData } from '../context/DataContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { usePaginatedFetch } from '../context/usePaginatedList';
 import { API_BASE } from '../components/shared/apiBase';
 
@@ -21,6 +22,7 @@ function writeCache(items: any[], total: number) {
 
 export default function WorkOrdersPage() {
     const { workCenters, itemIndex, authFetch, subscribeLiveEvents } = useData();
+    const { confirm } = useConfirm();
 
 
     const [filterStatus, setFilterStatus] = useState('');
@@ -119,6 +121,7 @@ export default function WorkOrdersPage() {
     };
 
     const handleDeleteWO = async (id: string) => {
+        if (!(await confirm({ title: 'Delete Work Order', message: 'Delete this work order? This action cannot be undone.', confirmText: 'Delete' }))) return;
         const res = await authFetch(`${API_BASE}/work-orders/${id}`, { method: 'DELETE' });
         if (res.ok) fetchWOs();
     };
