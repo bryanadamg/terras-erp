@@ -23,7 +23,7 @@ export interface ManufacturingHelpersInput {
 export function useManufacturingHelpers({
     items, boms, locations, workCenters, attributes, stockBalance, itemIndex,
 }: ManufacturingHelpersInput) {
-    const { formatDate: tzFormatDate, formatDateTime: tzFormatDateTime } = useTimezone();
+    const { formatDate: tzFormatDate, formatDateTime: tzFormatDateTime, timezone } = useTimezone();
 
     const uomBadgeStyle: React.CSSProperties = { background: '#dde8f5', border: '1px solid #7f9db9', color: '#336', fontSize: 9, padding: '0 4px', whiteSpace: 'nowrap', fontWeight: 'normal' };
 
@@ -72,12 +72,16 @@ export function useManufacturingHelpers({
     };
 
     const getDueDateWarning = (wo: any) => {
-        if (wo.status === 'COMPLETED' || wo.status === 'CANCELLED') return null;
+        if (['COMPLETED', 'CANCELLED', 'DELIVERED'].includes(wo.status)) return null;
         if (!wo.target_end_date) return null;
         const due = new Date(wo.target_end_date);
         const now = new Date();
         const diffDays = (due.getTime() - now.getTime()) / (1000 * 3600 * 24);
-        if (diffDays < 0) return { type: 'danger', icon: 'bi-exclamation-octagon-fill', text: 'Overdue!' };
+        // Overdue from the day AFTER the target end (in the app's timezone), as on
+        // the work order list — a date-only target is stored as midnight, so a
+        // millisecond compare flagged an order on its own due day.
+        const dayKey = (v: any) => new Date(v).toLocaleDateString('en-CA', { timeZone: timezone });
+        if (dayKey(due) < dayKey(now)) return { type: 'danger', icon: 'bi-exclamation-octagon-fill', text: 'Overdue!' };
         if (diffDays < 2) return { type: 'warning', icon: 'bi-exclamation-triangle-fill', text: 'Due Soon' };
         return null;
     };
