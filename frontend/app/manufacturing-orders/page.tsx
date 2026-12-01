@@ -80,7 +80,6 @@ export default function ManufacturingOrdersPage() {
         if (moCode && moCode !== consumedMOFilterRef.current) {
             consumedMOFilterRef.current = moCode;
             setInitialMOFilter(moCode);
-            pagination.setMoSearch(moCode);  // the phone view reads the shared search
             router.replace('/manufacturing-orders');
         }
     }, [searchParams]);
@@ -181,6 +180,7 @@ export default function ManufacturingOrdersPage() {
         return (
             <MobileManufacturingView
                 manufacturingOrders={rootMOs}
+                initialSearch={initialMOFilter}
                 items={items}
                 workCenters={workCenters}
                 boms={boms}

@@ -19,6 +19,8 @@ type StatusFilter = typeof STATUS_TABS[number];
 
 interface MobileManufacturingViewProps {
     manufacturingOrders: any[];
+    /** `?mo=` deep link (a scanned SPK QR), seeded into the box like the desktop tab. */
+    initialSearch?: string;
     items: any[];
     workCenters: any[];
     boms: any[];
@@ -27,7 +29,7 @@ interface MobileManufacturingViewProps {
 }
 
 export default function MobileManufacturingView({
-    manufacturingOrders, items, workCenters, boms, authFetch, onRefresh,
+    manufacturingOrders, initialSearch, items, workCenters, boms, authFetch, onRefresh,
 }: MobileManufacturingViewProps) {
     const router = useRouter();
     const { showToast } = useToast();
@@ -38,8 +40,8 @@ export default function MobileManufacturingView({
     const { pagination } = useData();
     const [search, setSearch]           = useState(pagination.moSearch || '');
     useDebouncedCommit(search, pagination.moSearch, pagination.setMoSearch);
-    // A deep link (scanned SPK QR) sets the shared search after mount: show it.
-    useEffect(() => { setSearch(pagination.moSearch || ''); }, [pagination.moSearch]);
+    // A deep link lands after mount; it then commits through the same debounce.
+    useEffect(() => { if (initialSearch) setSearch(initialSearch); }, [initialSearch]);
     const { timezone } = useTimezone();
     const dayKey = (v: any) => new Date(v).toLocaleDateString('en-CA', { timeZone: timezone });
     const [expandedId, setExpandedId]   = useState<string | null>(null);
