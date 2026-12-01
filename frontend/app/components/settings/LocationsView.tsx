@@ -294,7 +294,7 @@ export default function LocationsView({
           {all.filter(l => l.location_type === 'warehouse').length} stores · {all.filter(l => l.location_type === 'bin').length} bins
         </ToolbarCount>
         <ExportExcelButton grant="location.export" filename="locations" disabled={!all.length}
-          rows={[...all].sort((a, b) => (a.full_path || a.name).localeCompare(b.full_path || b.name))}
+          rows={all.filter(l => !keep || keep.has(l.id)).sort((a, b) => (a.full_path || a.name).localeCompare(b.full_path || b.name))}
           columns={[
             { label: 'Code', value: (l: any) => l.code },
             { label: 'Name', value: (l: any) => l.name },
