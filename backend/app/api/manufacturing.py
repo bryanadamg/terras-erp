@@ -1011,14 +1011,17 @@ async def list_work_orders_flat(
     # Root MO per WO — the top of the parent/pegging chain, so the floor can jump from
     # any step (including consolidated component MOs) to the order it ultimately feeds.
     root_map = await resolve_root_mos(db, [str(wo.manufacturing_order_id) for wo in wos])
-    # Sales order behind each root MO, for the Kartu Celup's Customer / Nomor PO.
+    # Sales order behind each root MO, for the Kartu Celup's Customer / Nomor PO. A root
+    # without its own SO falls back to its production run's, as _pegged_sales_orders does.
     root_ids = {rid for roots in root_map.values() for rid, _ in roots}
     root_so: dict[str, tuple[str, str]] = {}
     if root_ids:
         so_rows = await db.execute(
             select(ManufacturingOrder.id, SalesOrder.customer_name,
-                   func.coalesce(SalesOrder.customer_po_ref, SalesOrder.po_number))
-            .join(SalesOrder, SalesOrder.id == ManufacturingOrder.sales_order_id)
+                   func.coalesce(func.nullif(SalesOrder.customer_po_ref, ''), SalesOrder.po_number))
+            .outerjoin(ProductionRun, ProductionRun.id == ManufacturingOrder.production_run_id)
+            .join(SalesOrder, SalesOrder.id == func.coalesce(
+                ManufacturingOrder.sales_order_id, ProductionRun.sales_order_id))
             .where(ManufacturingOrder.id.in_(root_ids))
         )
         root_so = {str(mid): (cust, po) for mid, cust, po in so_rows.all()}
