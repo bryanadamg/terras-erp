@@ -474,14 +474,21 @@ async def update_shipment(
 
     # delivery_note_number is deliberately not in this list: the number is minted
     # once, at stage time, and nothing may overwrite it afterwards.
+    # A Surat Jalan printed before this edit no longer matches what goes on the truck
+    # once its load or a printed header field changes — drop the "printed" mark so
+    # the loading deck flags it for a reprint.
+    stale = False
     for field in ("delivery_date", "carrier", "vehicle_plate", "driver", "notes"):
         val = getattr(payload, field)
         if val is not None:
-            setattr(shp, field, _naive(val) if isinstance(val, datetime) else val)
+            val = _naive(val) if isinstance(val, datetime) else val
+            stale = stale or getattr(shp, field) != val
+            setattr(shp, field, val)
 
     if payload.pick_list_ids is not None:
         members = await _resolve_members(db, payload.pick_list_ids, shp=shp) if payload.pick_list_ids else []
         keep = {str(pl.id) for pl in members}
+        stale = stale or keep != {str(pl.id) for pl in shp.pick_lists}
         # Unload anything dropped — it returns to the stageable board, not the bin.
         for pl in list(shp.pick_lists):
             if str(pl.id) not in keep:
@@ -489,6 +496,8 @@ async def update_shipment(
         for pl in members:
             pl.shipment_id = shp.id
         shp.customer_name = (members[0].sales_order.customer_name if members and members[0].sales_order else None)
+    if stale:
+        shp.delivery_note_printed_at = None
 
     await db.commit()
     await audit_service.log_activity(

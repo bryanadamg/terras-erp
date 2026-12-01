@@ -1,11 +1,14 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '../shared/Toast';
 import { STATUS_COLORS, StatusChip, CodeChip, xpFont as XP_FONT, statusColor, familyColor } from '../shared/xpTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
+import { useData } from '../../context/DataContext';
+import { useDebouncedCommit } from '../../context/usePaginatedList';
+import { useTimezone } from '../../context/TimezoneContext';
 import {
     MOBILE_BG, MobilePanel, MobileToolbar, MobileSearchField, MobileFilterBar,
     MobileButton, MobileEmpty, mobileCard as xpPanel,
@@ -16,6 +19,8 @@ type StatusFilter = typeof STATUS_TABS[number];
 
 interface MobileManufacturingViewProps {
     manufacturingOrders: any[];
+    /** `?mo=` deep link (a scanned SPK QR), seeded into the box like the desktop tab. */
+    initialSearch?: string;
     items: any[];
     workCenters: any[];
     boms: any[];
@@ -24,13 +29,21 @@ interface MobileManufacturingViewProps {
 }
 
 export default function MobileManufacturingView({
-    manufacturingOrders, items, workCenters, boms, authFetch, onRefresh,
+    manufacturingOrders, initialSearch, items, workCenters, boms, authFetch, onRefresh,
 }: MobileManufacturingViewProps) {
     const router = useRouter();
     const { showToast } = useToast();
 
     const [filter, setFilter]           = useState<StatusFilter>('ALL');
-    const [search, setSearch]           = useState('');
+    // The box searches the server like the desktop tab does (child MO / WO card /
+    // lot / SO codes resolve to their root), not just the loaded page in memory.
+    const { pagination } = useData();
+    const [search, setSearch]           = useState(pagination.moSearch || '');
+    useDebouncedCommit(search, pagination.moSearch, pagination.setMoSearch);
+    // A deep link lands after mount; it then commits through the same debounce.
+    useEffect(() => { if (initialSearch) setSearch(initialSearch); }, [initialSearch]);
+    const { timezone } = useTimezone();
+    const dayKey = (v: any) => new Date(v).toLocaleDateString('en-CA', { timeZone: timezone });
     const [expandedId, setExpandedId]   = useState<string | null>(null);
     const [addRunMOId, setAddRunMOId]   = useState<string | null>(null);
     const [runWcId, setRunWcId]         = useState('');
@@ -44,15 +57,13 @@ export default function MobileManufacturingView({
         return (manufacturingOrders || [])
             .filter((mo: any) => {
                 if (filter !== 'ALL' && mo.status !== filter) return false;
-                if (search.trim()) {
-                    const q = search.trim().toUpperCase();
-                    return mo.code.toUpperCase().includes(q) || (mo.item_name || '').toUpperCase().includes(q);
-                }
                 return true;
             })
             .map((mo: any) => ({
                 ...mo,
-                isOverdue: mo.target_end_date && new Date(mo.target_end_date) < today,
+                // Still open and past its target end day — closed orders never go red.
+                isOverdue: !!mo.target_end_date && ['PENDING', 'IN_PROGRESS'].includes(mo.status)
+                    && dayKey(mo.target_end_date) < dayKey(today),
             }))
             .sort((a: any, b: any) => {
                 if (a.isOverdue && !b.isOverdue) return -1;
@@ -60,7 +71,8 @@ export default function MobileManufacturingView({
                 const order = ['IN_PROGRESS', 'PENDING', 'DELIVERED', 'COMPLETED', 'CANCELLED'];
                 return order.indexOf(a.status) - order.indexOf(b.status);
             });
-    }, [manufacturingOrders, filter, search]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [manufacturingOrders, filter, timezone]);
 
     const counts: Record<StatusFilter, number> = useMemo(() => ({
         ALL:         (manufacturingOrders || []).length,

@@ -63,7 +63,7 @@ export const PO_LINES_REPORT_DEFAULT = layout('PURCHASE ORDER LINES', 'prp_lines
     c('qty', 'Ordered', '9%', { align: 'right' }),
     c('received', 'Received', '9%', { align: 'right' }),
     c('unit_price', 'Unit Price', '9%', { align: 'right' }),
-    c('amount', 'Amount', '10%', { align: 'right', bold: true }),
+    c('amount', 'Amount excl. VAT', '10%', { align: 'right', bold: true }),
     c('status', 'Status', '8%'),
 ]);
 
@@ -77,5 +77,5 @@ export const GOODS_RECEIVED_REPORT_DEFAULT = layout('GOODS RECEIVED', 'prp_recei
     c('warehouse', 'Warehouse', '12%'),
     c('qty', 'Qty', '9%', { align: 'right', bold: true }),
     c('unit_price', 'Unit Price', '8%', { align: 'right' }),
-    c('amount', 'Amount', '9%', { align: 'right' }),
+    c('amount', 'Amount excl. VAT', '9%', { align: 'right' }),
 ]);

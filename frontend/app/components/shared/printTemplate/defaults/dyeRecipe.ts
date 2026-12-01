@@ -13,8 +13,6 @@ const text = (t: string, extra: Partial<FieldSpec> = {}): FieldSpec => f('__text
 const stack = (col: number, span: number, fields: FieldSpec[], extra: Partial<GridItem> = {}): GridItem =>
     ({ col, span, row: 1, stackGap: 0, stack: fields, ...extra });
 const kv = (label: string, field: string, extra: Partial<KeyValueRow> = {}): KeyValueRow => ({ label, field, span: 1, ...extra });
-// Hand-filled cells keep their printed unit ("___ KG").
-const fill = (label: string, t: string): KeyValueRow => kv(label, '__text', { text: t });
 
 const RULE = '#ccc';
 
@@ -52,12 +50,12 @@ const BANDS: Band[] = [
             kv('Kode Warna', 'dr.color_code', { bold: true, emptyText: ' ' }),
             kv('Combo', 'dr.bath_combos', { emptyText: ' ' }),
             kv('Size', 'dr.bath_sizes', { bold: true, span: 3, hideWhenEmpty: true }),
-            fill('Nomor PO', ' '),
+            kv('Nomor PO', 'dr.bath_po_refs', { emptyText: ' ' }),
             kv('LOT', 'dr.bath_lots', { emptyText: ' ' }),
             kv('Artikel', 'dr.code'),
             kv('Qty Order', 'dr.bath_qty', { emptyText: '  KG' }),
             kv('Volume Air', 'dr.bath_volume', { emptyText: '  Liter' }),
-            fill('Customer', ' '),
+            kv('Customer', 'dr.bath_customers', { emptyText: ' ' }),
             kv('Mesin Celup', 'dr.bath_machine', { emptyText: ' ' }),
             kv('Tekanan / Speed', 'dr.bath_speed', { emptyText: '  /  ' }),
         ],

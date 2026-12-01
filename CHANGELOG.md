@@ -15,6 +15,33 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-01
+
+### Added
+- Every delete asks a second time before it goes through, and the second button is held briefly so a double-click can't pass both; work order, work center, operation, BOM Automator profile and partner deletes now use the same dialog
+- The manufacturing order list shows the colour code beside the variant chips
+- The Kartu Celup fills its Nomor PO and Customer from the sales orders behind the bath, falling back to the production run's sales order when the root order has none
+
+### Fixed
+- Moving a work order to another machine renames it after the new machine (a typed name is kept), and renaming a machine renames the work orders still named after it, so the Work Queue stops showing the old loom
+- A scanned carton goes on the sales order line of its own colour, and is refused on a line of another colour
+- Voiding a goods receipt or reversing a transfer whose stock was already used is refused instead of taking the used part from another lot, and a double-click can't post it twice
+- Posting stock from an item's stock tab checks the role's category scope, as the stock screen does
+- Clearing a BOM's machine, customer or spec, or a dye recipe's liquor ratio or colour, saves as cleared
+- Sales order search finds a scanned shipment, pick list or Surat Jalan number; packing search finds the customer colour code; lab dip search finds the internal article code
+- Editing a shipment's load or printed details clears its Surat Jalan printed mark, so the loading deck flags a reprint
+- Taking the warp off a loom drops its abandoned draw-in or tuning, so the next warp doesn't open on the old tuner
+- The work order export lists only the step's own materials, and the Unprinted filter counts setting lots
+- A scanned SPK Produksi QR opens its manufacturing order; the phone manufacturing order search finds child orders and work order cards, opens from a ?mo= link, and isn't overwritten by a slower load
+- A manufacturing order is flagged overdue only while open and from the day after its target end, as the work order list does
+- A multi-lot log asks for more lots instead of quietly drawing only the ticked ones, and lists lots at the work center's input location
+- Packing fills the alt count from the kg target when started from Quarantine Pack, keeps the item named after picking a sales order line, and a phone PCK scan finds older orders
+- A live refresh no longer clears a tuner name half-typed on the weaving monitor
+- Location and category exports contain only the rows the search shows
+- The Kartu Kerja and Complete Run sheet show a per-100kg dye dose as % and grams, like the Kartu Celup
+- Purchase report amounts and the purchase order list total are all before VAT, so VAT-inclusive and plain orders add up like with like
+- A transfer's note prints on the stock ledger as it shows on screen and in Excel
+
 ## [1.16.0] - 2026-11-30
 
 ### Added

@@ -56,6 +56,19 @@ export const BASIS_LABEL: Record<string, string> = {
     PER_100KG: '% owf x kg',
 };
 
+/** An owf (per-100kg) rate is a percentage on the substrate's weight, so its dose
+ *  (rate x kg / 100) is in kg — and the dye house weighs it in grams. Every sheet
+ *  that shows a dose (Kartu Celup, Kartu Kerja, this one) presents it the same way:
+ *  rate as %, weigh-out in g to 2 decimals, kg alongside. The stored dose and the
+ *  run's planned_qty stay in kg. */
+export const isOwf = (l: { basis?: string | null }) => l.basis === 'PER_100KG';
+export const weighOutText = (l: { basis?: string | null; dose?: number | null; dose_unit?: string | null }) =>
+    l.dose == null ? null
+        : isOwf(l) ? `${(l.dose * 1000).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} g`
+            : `${fmtDose(l.dose, 3)}${l.dose_unit ? ` ${l.dose_unit}` : ''}`;
+export const doseKg = (l: { basis?: string | null; dose?: number | null; dose_kg?: number | null }) =>
+    isOwf(l) ? (l.dose ?? null) : (l.dose_kg ?? null);
+
 /** Unit of a dose, taken from the sheet that produced it: a g/L line is dosed in
  *  grams while an owf line carries the line's own UOM. */
 export const doseUnitFor = (doses: DosePreview | null, itemId: string) =>
@@ -129,17 +142,17 @@ export default function DoseSheet({ doses, emptyHint, style }: DoseSheetProps) {
                                             {l.basis === 'PER_LITER'
                                                 ? `${fmtDose(l.qty_per_liter, 4)} g/L`
                                                 : l.basis === 'PER_100KG'
-                                                    ? `${fmtDose(l.qty_per_100kg, 4)} /100kg`
+                                                    ? `${fmtDose(l.qty_per_100kg, 4)} %`
                                                     : <Dash />}
                                         </td>
                                         <td style={{ padding: '2px 6px', whiteSpace: 'nowrap', color: '#666' }}>
                                             {l.basis ? (BASIS_LABEL[l.basis] ?? l.basis) : 'no rate set'}
                                         </td>
                                         <td style={{ padding: '2px 6px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 'bold' }}>
-                                            {l.dose == null ? <Dash /> : `${fmtDose(l.dose, 3)}${l.dose_unit ? ` ${l.dose_unit}` : ''}`}
+                                            {weighOutText(l) ?? <Dash />}
                                         </td>
                                         <td style={{ padding: '2px 6px', textAlign: 'right', whiteSpace: 'nowrap', color: '#666' }}>
-                                            {l.dose_kg == null ? <Dash /> : fmtDose(l.dose_kg, 4)}
+                                            {doseKg(l) == null ? <Dash /> : fmtDose(doseKg(l), 4)}
                                         </td>
                                     </tr>
                                 ))}

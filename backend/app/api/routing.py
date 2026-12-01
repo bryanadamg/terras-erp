@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.routing import WorkCenter, Operation
+from app.models.work_order import WorkOrder
 from app.models.auth import User
 from app.models.audit import AuditLog
 from app.schemas import WorkCenterCreate, WorkCenterResponse, OperationCreate, OperationResponse
@@ -118,6 +119,12 @@ def update_work_center(wc_id: str, payload: WorkCenterCreate, db: Session = Depe
     node_type = _resolve_node_type(payload) if payload.node_type else (wc.node_type or "MACHINE").upper()
     _validate_placement(db, node_type, payload.parent_id, self_id=wc.id)
     type_changed = wc.center_type != payload.center_type
+    if payload.name != wc.name:
+        # Work orders still named after this machine by default follow the rename
+        # (work_center_service.follow_machine_name), else the Work Queue shows the old name.
+        db.query(WorkOrder).filter(
+            WorkOrder.work_center_id == wc.id, WorkOrder.name == wc.name,
+        ).update({"name": payload.name}, synchronize_session=False)
     wc.node_type = node_type
     wc.code = payload.code
     wc.name = payload.name

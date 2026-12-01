@@ -34,3 +34,30 @@ def test_tuning_needs_a_name_and_the_run_start_closes_it(client, auth_headers, a
     row = next(r for r in mine() if r["id"] == open_row["id"])
     assert row["ended_at"] is not None and row["duration_hours"] is not None
 
+
+
+def test_taking_the_warp_off_drops_an_abandoned_tuning(client, auth_headers, async_db_session):
+    """Tuning never reached a run start before the warp came off. The next warp must
+    start from Staged, and the old tuner must not get a days-long tuning in the report."""
+    loom_id, beam_id = _seed_beam(client, async_db_session)
+    mount = client.post(f"/api/work-centers/{loom_id}/beam-mounts", json={"batch_id": beam_id, "prep": {
+        "prep_type": "DRAW_IN", "ends": 3200, "operator": "Pak Udin"}}, headers=auth_headers)
+    assert mount.status_code == 200, mount.text
+    prep = f"/api/work-centers/{loom_id}/loom-prep"
+    assert client.post(prep, json={"status": "DRAW_IN"}, headers=auth_headers).status_code == 200
+    assert client.post(prep, json={"status": "TUNING", "tuner_name": "Pak Abandoned"},
+                       headers=auth_headers).status_code == 200
+
+    off = client.post(f"/api/beam-mounts/{mount.json()['id']}/dismount", json={"leftover_qty": 0},
+                      headers=auth_headers)
+    assert off.status_code == 200, off.text
+
+    tunings = client.get("/api/weaving/tunings", headers=auth_headers).json()
+    assert not [r for r in tunings if r["tuner_name"] == "Pak Abandoned"]
+    from app.models.routing import WorkCenter
+    import uuid
+
+    async def _prep():
+        async_db_session.expire_all()
+        return (await async_db_session.get(WorkCenter, uuid.UUID(loom_id))).prep_status
+    assert client.portal.call(_prep) is None

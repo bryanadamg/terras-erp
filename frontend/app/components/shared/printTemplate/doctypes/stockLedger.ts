@@ -72,6 +72,7 @@ const SL_ROWS: RowSourceDef = {
         { field: 'packaging', label: 'Packaging' },
         { field: 'source', label: 'Source' },
         { field: 'ref', label: 'Ref #' },
+        { field: 'notes', label: 'Note (e.g. a transfer note)' },
     ],
     resolve: (ctx) => ({
         rows: (ctx.doc?.rows || []).map((e: any, i: number) => ({
@@ -94,6 +95,7 @@ const SL_ROWS: RowSourceDef = {
                 .filter(Boolean).join(', ') || '—',
             source: refMeta(e.reference_type).label,
             ref: e.reference_label || shortRef(e.reference_id),
+            notes: e.notes || '',
         })),
     }),
 };

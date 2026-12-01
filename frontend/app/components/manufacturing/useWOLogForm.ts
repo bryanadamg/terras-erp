@@ -194,7 +194,9 @@ export function useWOLogForm(mo: any, workOrder?: any) {
     const materialItemIds = workOrder ? Array.from(new Set(materialRows.map(r => r.item_id))) : [];
     useEffect(() => {
         if (!materialItemIds.length) { setBatchesByItem({}); setReservedByItem({}); setConsumedBatches({}); return; }
-        const loc = woInputLocId;
+        // The WO's own input location, else its work center's (the backend backfills
+        // and deducts there) — never the whole plant, whose lots it can't draw.
+        const loc = woInputLocId || woWc?.effective_input_location_id || woWc?.input_location_id;
         // Adding a substitute re-runs this; an older response landing last would
         // drop the newer item's picker and its pick.
         let cancelled = false;
@@ -297,7 +299,12 @@ export function useWOLogForm(mo: any, workOrder?: any) {
         setMaterialRows(prev => prev.map(row => {
             if (row.is_custom) return row;
             const planned = (qty * row.planned_pct) / 100;
-            const avail = sourceAvailable(row.item_id);
+            // Multi-lot: cap at what ALL offered lots hold, not just the ticked ones —
+            // capping at the ticked lots made one ticked box of four quietly log a
+            // quarter of the need, and the "select more lots" check could never fire.
+            const avail = isMultiLot(row.item_id)
+                ? (batchesByItem[row.item_id] || []).reduce((s: number, b: any) => s + Number(b.remaining || 0), 0)
+                : sourceAvailable(row.item_id);
             return { ...row, actual_qty: (avail !== null && avail < planned ? avail : planned).toFixed(4) };
         }));
         // eslint-disable-next-line react-hooks/exhaustive-deps

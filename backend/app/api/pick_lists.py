@@ -1269,14 +1269,25 @@ async def scan_pick_list_unit(
         # line ordering ITS size, never just the first line of the item.
         line_sizes = await packing_service.line_size_names(db, [sl.id for sl in same_item])
         _bn, pu_size = (await packing_service.batch_size_names(db, [pu.id])).get(str(pu.id), (None, None))
+        sized = [sl for sl in same_item if not packing_service.sizes_conflict(line_sizes.get(str(sl.id)), pu_size)]
+        if not sized:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Carton {code} is size {pu_size} — this sales order doesn't order that size",
+            )
+        # ...and its colour/variant: a NAVY carton must not land on the RED line of
+        # the same item and size. Same rule as the create/edit/staging gate.
+        line_keys = await packing_service.line_variant_keys(db, [sl.id for sl in sized])
+        pu_key = (await packing_service.carton_variant_keys(db, [pu.id])).get(str(pu.id))
         target = next(
-            (sl for sl in same_item if not packing_service.sizes_conflict(line_sizes.get(str(sl.id)), pu_size)),
+            (sl for sl in sized
+             if pu_key is None or stock_service.variant_matches(line_keys.get(str(sl.id), ""), pu_key)),
             None,
         )
         if not target:
             raise HTTPException(
                 status_code=400,
-                detail=f"Carton {code} is size {pu_size} — this sales order doesn't order that size",
+                detail=f"Carton {code} is a colour/variant this sales order doesn't order in that size",
             )
         loc = await _unit_location(db, pu)
         qty = 0.0

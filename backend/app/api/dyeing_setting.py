@@ -387,10 +387,15 @@ async def update_dye_recipe(
     if payload.lines is not None:
         _assert_single_dose_basis(payload.lines)
 
+    # An explicit null clears a nullable column (a blank liquor ratio means "ask for
+    # the bath volume"); fields not sent, and NOT NULL columns, are left alone.
     for field in ("code", "name", "color_standard", "color_id", "substrate_type", "liquor_ratio", "notes", "is_active"):
+        if field not in payload.model_fields_set:
+            continue
         val = getattr(payload, field)
-        if val is not None:
-            setattr(r, field, val)
+        if val is None and not DyeRecipe.__table__.c[field].nullable:
+            continue
+        setattr(r, field, val)
 
     if payload.lines is not None:
         for ln in list(r.lines):

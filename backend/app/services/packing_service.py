@@ -194,13 +194,47 @@ async def assert_cartons_fit_lines(db: AsyncSession, pairs) -> None:
         return
     want = await line_size_names(db, [l for l, _ in pairs])
     have = await batch_size_names(db, [b for _, b in pairs])
+    want_v = await line_variant_keys(db, [l for l, _ in pairs])
+    have_v = await carton_variant_keys(db, [b for _, b in pairs])
     wrong = []
     for l, b in pairs:
         bn, size = have.get(str(b), (None, None))
         if sizes_conflict(want.get(str(l)), size):
             wrong.append(f"{bn} is size {size}, the line ordered {want[str(l)]}")
+        elif str(b) in have_v and not stock_service.variant_matches(want_v.get(str(l), ""), have_v[str(b)]):
+            wrong.append(f"{bn} is a different colour/variant from its line")
     if wrong:
-        raise ValueError("Carton size doesn't match its SO line: " + "; ".join(wrong))
+        raise ValueError("Carton doesn't match its SO line: " + "; ".join(wrong))
+
+
+async def line_variant_keys(db: AsyncSession, line_ids) -> dict:
+    """`{so_line_id: variant key}` — the colour/attributes each SO line ordered."""
+    ids = [i for i in line_ids if i]
+    if not ids:
+        return {}
+    from app.models.sales import SalesOrderLine
+    lines = (await db.execute(
+        select(SalesOrderLine).options(selectinload(SalesOrderLine.attribute_values))
+        .filter(SalesOrderLine.id.in_(ids))
+    )).scalars().all()
+    return {str(l.id): _generate_variant_key([str(v.id) for v in l.attribute_values], l.color_id) for l in lines}
+
+
+async def carton_variant_keys(db: AsyncSession, batch_ids) -> dict:
+    """`{carton id: variant key}` read off the carton's on-hand balance. A carton
+    with no stock left has no row and is left out (nothing to compare)."""
+    ids = [str(b) for b in batch_ids if b]
+    if not ids:
+        return {}
+    rows = (await db.execute(
+        select(StockBalance.batch_key, StockBalance.variant_key)
+        .filter(StockBalance.batch_key.in_(ids), StockBalance.qty > 0)
+        .order_by(StockBalance.qty.desc())
+    )).all()
+    out: dict = {}
+    for bk, vk in rows:
+        out.setdefault(bk, vk or "")
+    return out
 
 
 async def assert_not_pinned_elsewhere(db: AsyncSession, so_id, batch_ids) -> None:

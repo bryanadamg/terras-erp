@@ -632,6 +632,8 @@ async def list_packing_orders(
             Item.name.ilike(like),
             Color.code.ilike(like),
             Color.name.ilike(like),
+            # Cartons print the customer's own colour code when it has one.
+            Color.customer_color_code.ilike(like),
             SalesOrder.po_number.ilike(like),
             SalesOrder.customer_name.ilike(like),
             SalesOrder.customer_po_ref.ilike(like),

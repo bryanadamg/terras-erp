@@ -51,7 +51,7 @@ const LINE_COLUMNS = [
     { field: 'qty', label: 'Qty' },
     { field: 'unit_price', label: 'Unit Price' },
     { field: 'unit_price_excl_vat', label: 'Unit Price excl. VAT' },
-    { field: 'amount', label: 'Amount' },
+    { field: 'amount', label: 'Amount excl. VAT' },
 ];
 
 const rowOf = (r: any, i: number, qtyText: string) => ({

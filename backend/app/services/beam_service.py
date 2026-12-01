@@ -369,7 +369,28 @@ async def dismount_beam(
 
     mount.dismounted_at = datetime.utcnow()
     mount.dismounted_by = user
+    await reset_prep_if_unstaged(db, mount.work_center_id)
     return mount, leftover, variance
+
+
+async def reset_prep_if_unstaged(db: AsyncSession, work_center_id) -> None:
+    """Once the warp comes off and the loom drops below its beam slots, any stored
+    Draw-in/Tuning step belonged to the warp that left. Clear it and drop the open
+    tuning row, else the next warp opens straight on Tuning under the old tuner and
+    the tuning report credits them with a days-long tuning. Caller commits."""
+    from sqlalchemy import delete
+    from app.models.weaving import LoomTuning
+    wc = await db.get(WorkCenter, work_center_id) if work_center_id else None
+    if not wc or not wc.prep_status:
+        return
+    await db.flush()  # the dismount just set must be seen by the count
+    if await mounted_pcs(db, wc.id) >= max(1, int(wc.beam_slots or 1)):
+        return
+    wc.prep_status = None
+    wc.prep_status_at = datetime.utcnow()
+    await db.execute(delete(LoomTuning).where(
+        LoomTuning.work_center_id == wc.id, LoomTuning.ended_at.is_(None)
+    ))
 
 
 async def auto_dismount_depleted(db: AsyncSession, work_center_id) -> int:
@@ -382,6 +403,8 @@ async def auto_dismount_depleted(db: AsyncSession, work_center_id) -> int:
         mount.dismounted_at = datetime.utcnow()
         mount.dismounted_by = "auto (depleted)"
         closed += 1
+    if closed:
+        await reset_prep_if_unstaged(db, work_center_id)
     return closed
 
 

@@ -11,6 +11,7 @@
 import type { PrintContext } from './renderContext';
 import type { TableBand } from './types';
 import { DOC_MODULES } from './doctypes';
+import { weighOutText, doseKg } from '../DoseSheet';
 
 const KARTU_KERJA_DOCS = ['kartu_kerja_weaving', 'kartu_kerja_beaming', 'kartu_kerja_dyeing', 'kartu_kerja_general'];
 
@@ -173,16 +174,15 @@ const DYE_DOSES: RowSourceDef = {
             rate: l.basis === 'PER_LITER'
                 ? `${l.qty_per_liter ?? ''} g/L`
                 : l.basis === 'PER_100KG'
-                    ? `${l.qty_per_100kg ?? ''} /100kg`
+                    ? `${l.qty_per_100kg ?? ''} %`
                     : '',
             basis: l.basis === 'PER_LITER' ? 'g/L x bath'
                 : l.basis === 'PER_100KG' ? '% owf x kg'
                     : 'no rate set',
-            weigh_out: l.dose == null
-                ? ''
-                : `${Number(l.dose).toFixed(3)}${l.dose_unit ? ` ${l.dose_unit}` : ''}`,
+            // Same presentation as the Kartu Celup: an owf dose is weighed in grams.
+            weigh_out: weighOutText(l) ?? '',
             dose: l.dose ?? null,
-            dose_kg: l.dose_kg ?? null,
+            dose_kg: doseKg(l),
             actual_qty: actualByItem[String(l.item_id)] ?? null,
         }));
 

@@ -815,20 +815,30 @@ async def export_work_orders(
     )
     # Material per the MO's BOM, as snapshotted when the MO was cut — e.g. the
     # yarn a Beaming step winds, so the sheet reads without opening each MO.
+    # A step lists only its own routing step's materials (the beaming row shows the
+    # warp yarn, not the weft) — the log form's rule; no step = the whole recipe.
     mo_ids = {uuid.UUID(wo.mo_id) for wo in data["items"]}
-    materials: dict[str, list[str]] = defaultdict(list)
+    materials: dict[str, list[tuple[str | None, str]]] = defaultdict(list)
     if mo_ids:
         res = await db.execute(
-            select(MOPlannedComponent.mo_id, Item.name)
+            select(MOPlannedComponent.mo_id, MOPlannedComponent.bom_operation_id, Item.name)
             .join(Item, Item.id == MOPlannedComponent.item_id)
             .where(MOPlannedComponent.mo_id.in_(mo_ids))
             .distinct().order_by(MOPlannedComponent.mo_id, Item.name)
         )
-        for mo_id, name in res.all():
-            materials[str(mo_id)].append(name)
+        for mo_id, op_id, name in res.all():
+            materials[str(mo_id)].append((str(op_id) if op_id else None, name))
+
+    def _materials(wo) -> str | None:
+        rows = materials.get(wo.mo_id, [])
+        if wo.bom_operation_id:
+            # Older snapshots carry no step on their lines: keep the whole recipe then.
+            rows = [r for r in rows if r[0] == wo.bom_operation_id] or rows
+        return ", ".join(dict.fromkeys(name for _, name in rows)) or None
+
     rows = [[
         wo.code, wo.name, wo.mo_code, ", ".join(wo.root_mo_codes) or None, wo.item_name,
-        ", ".join(materials.get(wo.mo_id, [])) or None,
+        _materials(wo),
         wo.combo_label, " ".join(x for x in (wo.color_code, wo.color_name) if x) or wo.color_label or wo.labdip_variant_code,
         wo.size_label, wo.work_center_name, wo.work_center_type, wo.status,
         wo.qty, wo.qty_completed_total, wo.qty_rejected_total,
@@ -880,7 +890,7 @@ async def list_work_orders_flat(
             .scalar_subquery()
         )
         lot_wc_subq = select(WorkCenter.id).where(
-            func.upper(WorkCenter.center_type).in_(["WEAVING", "TENUN", "DYEING", "CELUP", "BEAMING"])
+            func.upper(WorkCenter.center_type).in_(["WEAVING", "TENUN", "DYEING", "CELUP", "BEAMING", "SETTING"])
         ).scalar_subquery()
         labels_missing = and_(
             WorkOrderModel.work_center_id.in_(lot_wc_subq),
@@ -1011,6 +1021,20 @@ async def list_work_orders_flat(
     # Root MO per WO — the top of the parent/pegging chain, so the floor can jump from
     # any step (including consolidated component MOs) to the order it ultimately feeds.
     root_map = await resolve_root_mos(db, [str(wo.manufacturing_order_id) for wo in wos])
+    # Sales order behind each root MO, for the Kartu Celup's Customer / Nomor PO. A root
+    # without its own SO falls back to its production run's, as _pegged_sales_orders does.
+    root_ids = {rid for roots in root_map.values() for rid, _ in roots}
+    root_so: dict[str, tuple[str, str]] = {}
+    if root_ids:
+        so_rows = await db.execute(
+            select(ManufacturingOrder.id, SalesOrder.customer_name,
+                   func.coalesce(func.nullif(SalesOrder.customer_po_ref, ''), SalesOrder.po_number))
+            .outerjoin(ProductionRun, ProductionRun.id == ManufacturingOrder.production_run_id)
+            .join(SalesOrder, SalesOrder.id == func.coalesce(
+                ManufacturingOrder.sales_order_id, ProductionRun.sales_order_id))
+            .where(ManufacturingOrder.id.in_(root_ids))
+        )
+        root_so = {str(mid): (cust, po) for mid, cust, po in so_rows.all()}
     # Lots staged to the steps whose staged lots are their load (dyeing, setting), so
     # the progress bar can show what is on the line beside what is done.
     staged_map = await staging_service.staged_loads(db, [
@@ -1112,6 +1136,8 @@ async def list_work_orders_flat(
             root_mo_code=wo_roots[0][1] if wo_roots else None,
             root_mo_count=len(wo_roots),
             root_mo_codes=[c for _, c in wo_roots],
+            customer_names=list(dict.fromkeys(root_so[r][0] for r, _ in wo_roots if r in root_so and root_so[r][0])),
+            customer_po_refs=list(dict.fromkeys(root_so[r][1] for r, _ in wo_roots if r in root_so and root_so[r][1])),
             item_name=mo.item.name if mo and mo.item else "",
             item_id=str(mo.item_id) if mo else "",
             combo_label=combo_label,
@@ -1492,6 +1518,10 @@ async def add_mo_completion(
                     status_code=400,
                     detail=f"Machine '{wc.name}' has no input/output location — set it on the machine or on its group first.",
                 )
+            old_wc_name = (await db.execute(
+                select(WorkCenter.name).filter(WorkCenter.id == wo.work_center_id)
+            )).scalar() if wo.work_center_id else None
+            wo.name = work_center_service.follow_machine_name(wo.name, wo.code, old_wc_name, wc.name)
             wo.work_center_id = wc.id
             wo.input_location_id = wc_in
             wo.output_location_id = wc_out

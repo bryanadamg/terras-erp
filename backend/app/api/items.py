@@ -223,6 +223,10 @@ async def add_stock_api(payload: StockEntryCreate, db: AsyncSession = Depends(ge
     item = await item_service.get_item_by_code(db, payload.item_code)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
+    # Same category gate as POST /stock — a role scoped to some categories can't
+    # post stock to the others through this older route.
+    if not await category_scope_allows(db, current_user, item.category_id):
+        raise HTTPException(status_code=403, detail="Not authorized for this category")
 
     # Resolve Location
     result = await db.execute(select(Location).filter(Location.code == payload.location_code))

@@ -63,3 +63,25 @@ def test_reverse_refused_when_moved_stock_was_used(real_refs, client, auth_heade
         "item_id": item["id"], "from_location_id": b, "to_location_id": a, "qty": 2,
     }, headers=auth_headers)
     assert client.post(f"/api/stock/transfer/{group}/reverse", headers=auth_headers).status_code == 400
+
+
+def test_reverse_never_takes_stock_from_an_unrelated_lot(real_refs, client, auth_headers):
+    """The unlotted stock a transfer moved was partly used; a lot of the same item
+    sits at the destination. Reversing used to make up the shortfall from that lot."""
+    _, (a, b), _ = real_refs
+    item = _seed_stock(client, auth_headers, a)
+    lot = client.post("/api/batches", json={"item_id": item["id"], "qty": 5, "location_id": b},
+                      headers=auth_headers)
+    assert lot.status_code in (200, 201), lot.text
+    client.post("/api/stock/transfer", json={
+        "item_id": item["id"], "from_location_id": a, "to_location_id": b, "qty": 3,
+    }, headers=auth_headers)
+    group = _ledger(client, auth_headers, item)[0]["transfer_group_id"]
+    client.post("/api/stock/transfer", json={
+        "item_id": item["id"], "from_location_id": b, "to_location_id": a, "qty": 2,
+    }, headers=auth_headers)
+
+    assert client.post(f"/api/stock/transfer/{group}/reverse", headers=auth_headers).status_code == 400
+    rows = client.get("/api/stock/balance", headers=auth_headers).json()
+    at_b = sorted(float(r["qty"]) for r in rows if r["item_id"] == item["id"] and r["location_id"] == b)
+    assert at_b == [1, 5]  # 1 unlotted + the 5 kg lot, untouched

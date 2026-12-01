@@ -28,7 +28,14 @@ const WOCompletionModal = dynamic(() => import('./WOCompletionModal'), { ssr: fa
 
 // On the selected (blue) tree row a normal chip fill would fight the highlight, so
 // chips there go translucent-on-blue instead of picking a second palette.
-const activeChipStyle = (isActive: boolean): React.CSSProperties | undefined =>
+// Colour Library code(s) for a list row: the MO's own, else its child MOs' (the
+// dyed component often carries the shade when the root doesn't).
+const colorCodesOf = (mo: any): string[] => {
+    const walk = (m: any): string[] => [m.color_code, ...(m.child_mos || []).flatMap(walk)];
+    return mo.color_code ? [mo.color_code] : Array.from(new Set(walk(mo).filter(Boolean)));
+};
+
+const activeChipStyle =(isActive: boolean): React.CSSProperties | undefined =>
     isActive ? { background: 'rgba(255,255,255,0.2)', borderColor: 'rgba(255,255,255,0.45)', color: '#eaf2ff' } : undefined;
 
 // Column widths for the MO grid. Order matches the `<thead>` cells exactly — the
@@ -177,7 +184,11 @@ export default function ManufacturingOrdersTab({
         if (!q) return hits;
         for (const root of manufacturingOrders) {
             const codes = treeOf(root).nodes.map(n => n.mo);
+            // A scanned WO card (its UUID) or a typed WO code names the MO that owns
+            // that work order — the server already resolved it to this root row.
             const node = codes.find(m => (m.code || '').toLowerCase() === q)
+                ?? codes.find(m => (m.work_orders || []).some((w: any) =>
+                    String(w.id).toLowerCase() === q || (w.code || '').toLowerCase() === q))
                 ?? codes.find(m => (m.code || '').toLowerCase().includes(q));
             if (node) hits[root.id] = node.id;
         }
@@ -1210,7 +1221,7 @@ export default function ManufacturingOrdersTab({
                                                     <div style={{ fontWeight: 'bold', color: '#000', fontSize: '11px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                         {mo.item_name || getItemName(mo.item_id)}
                                                     </div>
-                                                    {((mo.attribute_value_ids || []).length > 0 || mo.bom_size_id || mo.bom_size_snapshot) && (
+                                                    {((mo.attribute_value_ids || []).length > 0 || mo.bom_size_id || mo.bom_size_snapshot || colorCodesOf(mo).length > 0) && (
                                                         <div style={{ display: 'flex', gap: 3, flexWrap: 'nowrap', overflow: 'hidden', marginTop: 2 }}>
                                                             {(mo.attribute_value_ids || []).map((id: string) => {
                                                                 const hex = getAttributeValueHex(id);
@@ -1220,6 +1231,11 @@ export default function ManufacturingOrdersTab({
                                                                     >{getAttributeValueName(id)}</VariantChip>
                                                                 );
                                                             })}
+                                                            {colorCodesOf(mo).map(c => (
+                                                                <VariantChip key={`cc-${c}`} kind="color" icon="bi-palette" truncate
+                                                                    title={`Color code: ${c}`}
+                                                                >{c}</VariantChip>
+                                                            ))}
                                                             {(mo.bom_size_id || mo.bom_size_snapshot) && (() => {
                                                                 const label = getBomSizeLabel(mo.bom_id, mo.bom_size_id, mo.bom_size_snapshot);
                                                                 return label ? (

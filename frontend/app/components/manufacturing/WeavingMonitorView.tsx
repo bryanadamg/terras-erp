@@ -419,7 +419,9 @@ export default function WeavingMonitorView() {
     // Prep actions on the card. The floor confirms Draw-in, then Tuning, before a
     // run may be started — so the button that moves the loom forward sits on the
     // loom's own tile, not two clicks deep in the modal. The card itself opens the
-    // modal, hence stopPropagation on every control here.
+    // modal, hence stopPropagation on every control here. Called as a function, not
+    // mounted as <PrepRow/>: redeclared each render, it would be a new component type
+    // and a live refresh would remount the tuner picker, dropping a half-typed name.
     const PrepRow = ({ m }: { m: any }) => {
         const status: string = m.loom_status || 'IDLE';
         const next: string | null = m.next_loom_step || null;
@@ -478,7 +480,7 @@ export default function WeavingMonitorView() {
                 badge={runs.length > 1 ? `${runs.length} ${t('wo_short')}` : undefined}
                 onClick={() => openCard(m)}
                 title={t('click_for_detail')}
-                footer={<><BeamStrip m={m} /><PrepRow m={m} /></>}
+                footer={<><BeamStrip m={m} />{PrepRow({ m })}</>}
             >
                 {runs.length ? <RunCarousel m={m} runs={runs} /> : <IdleBody status={loomStatus} />}
             </MachineCard>

@@ -188,7 +188,7 @@ export default function CategoriesView({
                 <SearchField value={search} onChange={setSearch} placeholder="Search categories…" width={240} />
                 <ToolbarCount right>{all.length} categor{all.length === 1 ? 'y' : 'ies'}</ToolbarCount>
                 <ExportExcelButton<Category> grant="category.export" filename="categories" disabled={!all.length}
-                    rows={[...all].sort((a, b) => (a.path_names || [a.name]).join('/').localeCompare((b.path_names || [b.name]).join('/')))}
+                    rows={all.filter(c => !keep || keep.has(c.id)).sort((a, b) => (a.path_names || [a.name]).join('/').localeCompare((b.path_names || [b.name]).join('/')))}
                     columns={[
                         { label: 'Category', value: c => c.name },
                         { label: 'Level', value: c => c.level },

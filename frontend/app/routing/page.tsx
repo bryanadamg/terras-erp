@@ -2,10 +2,12 @@
 
 import RoutingView from '../components/settings/RoutingView';
 import { useData } from '../context/DataContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { API_BASE } from '../components/shared/apiBase';
 
 export default function RoutingPage() {
     const { workCenters, operations, locations, refreshRouting, authFetch } = useData();
+    const { confirm } = useConfirm();
 
     const handleCreateWorkCenter = async (p: any) => {
         const res = await authFetch(`${API_BASE}/work-centers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
@@ -18,6 +20,7 @@ export default function RoutingPage() {
     };
 
     const handleDeleteWorkCenter = async (id: string) => {
+        if (!(await confirm({ title: 'Delete Work Center', message: 'Delete this work center? This action cannot be undone.', confirmText: 'Delete' }))) return;
         const res = await authFetch(`${API_BASE}/work-centers/${id}`, { method: 'DELETE' });
         if (res.ok) refreshRouting();
     };
@@ -28,6 +31,7 @@ export default function RoutingPage() {
     };
 
     const handleDeleteOperation = async (id: string) => {
+        if (!(await confirm({ title: 'Delete Operation', message: 'Delete this operation? This action cannot be undone.', confirmText: 'Delete' }))) return;
         const res = await authFetch(`${API_BASE}/operations/${id}`, { method: 'DELETE' });
         if (res.ok) refreshRouting();
     };

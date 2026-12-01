@@ -537,6 +537,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // (MO tab, BOMView) with no further trigger to self-correct. Only the most
     // recently *dispatched* call is allowed to commit.
     const prGenRef = useRef(0);
+    // Same latest-request-wins guard for the MO list: a search committed while the
+    // page's first, unfiltered load is still running (a ?mo= deep link, a scanned
+    // SPK QR) fires a second request, and whichever lands LAST used to win — the
+    // slower unfiltered one, so the list showed every MO under the typed code.
+    const moGenRef = useRef(0);
 
     // In-flight counter for the productionRuns slice. `loadedOnce` alone can't gate
     // the PR list's empty state: a SUPERSEDED response (dropped by the generation
@@ -599,6 +604,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             const requests: Promise<any>[] = [];
             const requestTypes: string[] = [];
             let myPrGen = 0;
+            let myMoGen = 0;
 
             // 1. MASTER DATA (Locations, Partners, etc.)
             // Fetch if initial load OR explicitly targeted OR on Settings/Locations page
@@ -715,6 +721,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 const moSearchParam = moSearch ? `&search=${encodeURIComponent(moSearch)}` : '';
                 requests.push(authFetch(`${API_BASE}/manufacturing-orders?skip=${moSkip}&limit=${pageSize}${moSlim}${moSearchParam}`, { headers }));
                 requestTypes.push(isDashboard ? 'manufacturing-orders-slim' : 'manufacturing-orders');
+                if (!isDashboard) myMoGen = ++moGenRef.current;
             }
             if (fetchTarget.includes('manufacturing') || fetchTarget.includes('production-runs') || fetchTarget.includes('reports')) {
                 const prSkip = (prPage - 1) * pageSize;
@@ -832,7 +839,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     case 'kpi-history': setDashboardKpiHistory(data); break;
                     case 'boms': setBoms(data); break;
                     case 'boms-lookup': setBomsLookup(data); break;
-                    case 'manufacturing-orders': setManufacturingOrders(data.items); setWoTotal(data.total); break;
+                    case 'manufacturing-orders':
+                        if (myMoGen === moGenRef.current) { setManufacturingOrders(data.items); setWoTotal(data.total); }
+                        break;
                     case 'manufacturing-orders-slim': setDashboardWorkOrders(data.items); break;
                     case 'production-runs':
                         if (myPrGen === prGenRef.current) { setProductionRuns(data.items); setPrTotal(data.total); }
@@ -918,11 +927,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             const moSearchParam = moSearch ? `&search=${encodeURIComponent(moSearch)}` : '';
             const prSkip = (prPage - 1) * pageSize;
             const myPrGen = ++prGenRef.current;
+            const myMoGen = ++moGenRef.current;
             const [moRes, prRes] = await Promise.all([
                 authFetch(`${API_BASE}/manufacturing-orders?skip=${moSkip}&limit=${pageSize}${moSearchParam}`, { headers }),
                 authFetch(`${API_BASE}/production-runs?skip=${prSkip}&limit=${pageSize}${prFilterQuery}`, { headers }),
             ]);
-            if (moRes.ok) { const d = await moRes.json(); setManufacturingOrders(d.items); setWoTotal(d.total); }
+            if (moRes.ok && myMoGen === moGenRef.current) { const d = await moRes.json(); setManufacturingOrders(d.items); setWoTotal(d.total); }
             if (prRes.ok && myPrGen === prGenRef.current) { const d = await prRes.json(); setProductionRuns(d.items); setPrTotal(d.total); }
         } catch (e) { reportRefreshError('manufacturing orders', e); }
         finally { setPrPending(n => n - 1); }
