@@ -452,7 +452,12 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       return { pct, fullLines, totalLines };
   };
 
-  const poTotal = (po: any) => (po.lines || []).reduce((s: number, l: any) => s + l.qty * (l.unit_price || 0), 0);
+  // Pre-VAT, like the printed PO's line totals: a VAT-inclusive PO's prices carry
+  // the VAT, so it is backed out here — otherwise the column mixed gross and net.
+  const poTotal = (po: any) => {
+      const gross = (po.lines || []).reduce((s: number, l: any) => s + l.qty * (l.unit_price || 0), 0);
+      return po.prices_include_vat && po.vat_percent != null ? gross / (1 + Number(po.vat_percent) / 100) : gross;
+  };
   const fmtRp = (n: number) => `Rp ${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   // Days past the latest still-short line's due date — only meaningful while RECEIVING.

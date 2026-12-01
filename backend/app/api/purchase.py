@@ -490,6 +490,18 @@ async def _variant_names(db: AsyncSession, po_line_ids: set) -> dict:
     return {k: ", ".join(sorted(v)) for k, v in out.items()}
 
 
+def _net_amount(qty, price, po_vat, incl) -> Optional[float]:
+    """Line amount before VAT, from the full entered price — the printed PO's line
+    total. Every PO on the same basis, so a report summing VAT-inclusive and plain
+    POs adds like with like; not qty x the rounded unit price, which drifts."""
+    if price is None:
+        return None
+    gross = float(qty) * float(price)
+    if incl and po_vat is not None:
+        gross /= 1 + float(po_vat) / 100
+    return round(gross, 2)
+
+
 def _net_price(price, po_vat, incl) -> Optional[float]:
     """Unit price before VAT — the entered price unless the PO took VAT-inclusive prices."""
     if price is None:
@@ -543,7 +555,7 @@ async def purchase_report_rows(
                 "unit_price": price,
                 "unit_price_excl_vat": _net_price(price, po.vat_percent, po.prices_include_vat),
                 "prices_include_vat": bool(po.prices_include_vat and po.vat_percent is not None),
-                "amount": round(float(line.qty) * price, 2) if price is not None else None,
+                "amount": _net_amount(line.qty, price, po.vat_percent, po.prices_include_vat),
                 "due_date": line.due_date,
             })
         return rows
@@ -588,7 +600,7 @@ async def purchase_report_rows(
             "lot": lot, "supplier_lot": vlot,
             "unit_price": price,
             "unit_price_excl_vat": _net_price(price, po.vat_percent, po.prices_include_vat),
-            "amount": round(float(ln.qty_received) * price, 2) if price is not None else None,
+            "amount": _net_amount(ln.qty_received, price, po.vat_percent, po.prices_include_vat),
             "notes": gr.notes,
         })
     return rows
@@ -632,14 +644,14 @@ async def export_purchase_report(
     total = round(sum(r["amount"] or 0 for r in rows), 2)
     if kind == "lines":
         header = ["Order Date", "PO Number", "Status", "Supplier", "Item Code", "Item Name", "Category", "Variant",
-                  "Qty Ordered", "Qty Received", "UOM", "Unit Price", "Unit Price excl. VAT", "Amount", "Expected By"]
+                  "Qty Ordered", "Qty Received", "UOM", "Unit Price", "Unit Price excl. VAT", "Amount excl. VAT", "Expected By"]
         body = ([local_cell(r["date"], zone), r["po_number"], r["status"], r["supplier"], r["item_code"], r["item_name"],
                  r["category"], r["variant"], r["qty"], r["qty_received"], r["uom"], r["unit_price"],
                  r["unit_price_excl_vat"], r["amount"], r["due_date"]] for r in rows)
         return xlsx_response("PO Lines", header, body, "purchase-order-lines", footer=["Total"] + [None] * 12 + [total])
     header = ["Receipt Date", "PO Number", "Supplier", "Delivery Note", "Item Code", "Item Name", "Category", "Variant",
               "Warehouse", "Qty", "UOM", "Boxes", "Cones", "Drums", "Lot", "Supplier Lot",
-              "Unit Price", "Unit Price excl. VAT", "Amount", "Notes"]
+              "Unit Price", "Unit Price excl. VAT", "Amount excl. VAT", "Notes"]
     body = ([local_cell(r["date"], zone), r["po_number"], r["supplier"], r["delivery_note"], r["item_code"], r["item_name"],
              r["category"], r["variant"], r["warehouse"], r["qty"], r["uom"], r["boxes"], r["cones"], r["drums"],
              r["lot"], r["supplier_lot"], r["unit_price"], r["unit_price_excl_vat"], r["amount"], r["notes"]] for r in rows)

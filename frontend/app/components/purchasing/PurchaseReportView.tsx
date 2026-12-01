@@ -110,8 +110,8 @@ export default function PurchaseReportView() {
     const lbl: React.CSSProperties = { fontFamily: xpFont, fontSize: '11px', color: '#444' };
 
     const cols = kind === 'lines'
-        ? ['Date', 'PO Number', 'Supplier', 'Item', 'Category', 'Ordered', 'Received', 'Unit Price', 'Amount', 'Status']
-        : ['Date', 'PO Number', 'Supplier', 'Delivery Note', 'Item', 'Warehouse', 'Qty', 'Lot', 'Unit Price', 'Amount'];
+        ? ['Date', 'PO Number', 'Supplier', 'Item', 'Category', 'Ordered', 'Received', 'Unit Price', 'Amount excl. VAT', 'Status']
+        : ['Date', 'PO Number', 'Supplier', 'Delivery Note', 'Item', 'Warehouse', 'Qty', 'Lot', 'Unit Price', 'Amount excl. VAT'];
 
     const itemCell = (r: any) => (
         <td style={td}>
