@@ -1505,6 +1505,10 @@ async def add_mo_completion(
                     status_code=400,
                     detail=f"Machine '{wc.name}' has no input/output location — set it on the machine or on its group first.",
                 )
+            old_wc_name = (await db.execute(
+                select(WorkCenter.name).filter(WorkCenter.id == wo.work_center_id)
+            )).scalar() if wo.work_center_id else None
+            wo.name = work_center_service.follow_machine_name(wo.name, wo.code, old_wc_name, wc.name)
             wo.work_center_id = wc.id
             wo.input_location_id = wc_in
             wo.output_location_id = wc_out

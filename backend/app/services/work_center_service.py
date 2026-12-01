@@ -17,6 +17,16 @@ from app.models.routing import WorkCenter
 NODE_TYPES = ("TYPE", "GROUP", "MACHINE")
 
 
+def follow_machine_name(name: Optional[str], wo_code: Optional[str],
+                        old_wc_name: Optional[str], new_wc_name: Optional[str]) -> Optional[str]:
+    """A work order's name defaults to its machine's name (else its code). When the
+    machine changes, a name still on that default follows the new machine; a name
+    someone typed is kept. Otherwise the Work Queue keeps showing the old loom."""
+    if name in {n for n in (old_wc_name, wo_code) if n}:
+        return new_wc_name or wo_code
+    return name
+
+
 def _descendants_cte(root_id):
     """Recursive CTE over every node below root_id (root itself excluded)."""
     wc = WorkCenter.__table__

@@ -368,6 +368,12 @@ async def update_work_order(
     wo.sequence = payload.sequence
     if payload.name is not None:
         wo.name = payload.name
+    if payload.work_center_id != wo.work_center_id:
+        new_wc_name = (await db.execute(
+            select(WorkCenter.name).filter(WorkCenter.id == payload.work_center_id)
+        )).scalar() if payload.work_center_id else None
+        wo.name = work_center_service.follow_machine_name(
+            wo.name, wo.code, wo.work_center.name if wo.work_center else None, new_wc_name)
     wo.work_center_id = payload.work_center_id
     wo.bom_operation_id = payload.bom_operation_id
     wo.next_destination_location_id = payload.next_destination_location_id
