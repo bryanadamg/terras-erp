@@ -95,8 +95,9 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
         }
 
         if (upper.startsWith('PCK-')) {
-            // No code lookup endpoint — the list is already filtered and small.
-            const res = await authFetch(`${API_BASE}/packing?size=200`);
+            // Search by the code rather than scanning the newest page: an older open
+            // order fell off a fixed-size page and read as "not found".
+            const res = await authFetch(`${API_BASE}/packing?search=${encodeURIComponent(code)}&size=20`);
             if (!res.ok) { setError('Could not load packing orders.'); return; }
             const d = await res.json();
             const found = (d.items || []).find((o: any) => String(o.code).toUpperCase() === upper);

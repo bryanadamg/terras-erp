@@ -1258,13 +1258,23 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
     const applyLineAltUnit = (line: any, copyQty2: boolean) => {
         if (!line?.uom2) return;
         setUom2(line.uom2);
-        const factor = line.uom2_factor != null ? parseFloat(String(line.uom2_factor)) : null;
-        setUom2Factor(factor);
+        const uomObj = (uoms || []).find((u: any) => u.name === line.uom2);
+        // A line with a unit but no factor takes the UOM master's conversion when it
+        // has exactly one — the same rule as picking the unit by hand (onUom2Pick).
+        const masterOnly = (uomObj?.factors || []).length === 1 ? uomObj.factors[0] : null;
+        const factor = line.uom2_factor != null ? parseFloat(String(line.uom2_factor))
+            : masterOnly ? parseFloat(masterOnly.value) : null;
         // The factor's target unit lives on the UOM master, not on the SO line, so it
         // is resolved here rather than guessed downstream. `uoms` may still be loading
         // — the effect below re-runs once it lands, so a miss here is not permanent.
-        const uomObj = (uoms || []).find((u: any) => u.name === line.uom2);
         const factorObj = (uomObj?.factors || []).find((f: any) => parseFloat(f.value) === factor);
+        if (!copyQty2 && factor != null && factorObj?.to_uom_name) {
+            // No ordered count to copy (Quarantine → Pack): restate the kg target as
+            // the count, through the same handler a hand pick uses.
+            onFactorPick(factor, factorObj.to_uom_name);
+            return;
+        }
+        setUom2Factor(factor);
         setUom2LengthUom(factorObj?.to_uom_name || '');
         if (copyQty2 && line.qty2 != null && line.qty2 !== '') setQty2(String(line.qty2));
     };
@@ -1414,7 +1424,12 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
         if (!uom2 || uom2Factor == null || uom2LengthUom) return;
         const uomObj = (uoms || []).find((u: any) => u.name === uom2);
         const factorObj = (uomObj?.factors || []).find((f: any) => parseFloat(f.value) === uom2Factor);
-        if (factorObj?.to_uom_name) setUom2LengthUom(factorObj.to_uom_name);
+        if (!factorObj?.to_uom_name) return;
+        // With a kg target and no count yet, resolve through onFactorPick so the
+        // count is filled from the target once the unit is known.
+        if (num(qty2) <= 0 && num(qtyTarget) > 0) onFactorPick(uom2Factor, factorObj.to_uom_name);
+        else setUom2LengthUom(factorObj.to_uom_name);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [uoms, uom2, uom2Factor, uom2LengthUom]);
 
 
@@ -1423,12 +1438,18 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
         // Keep a pre-filled item (Quarantine Packing → Pack) labelled even when the
         // search page doesn't contain it — otherwise the field reads empty although
         // the item is set and its lots are already listed below.
-        const pre = initialValues?.item_id ? String(initialValues.item_id) : '';
-        if (pre && pre === itemId && !opts.some((o: any) => o.value === pre) && (initialValues.item_name || initialValues.item_code)) {
-            opts.unshift({ value: pre, label: initialValues.item_name || initialValues.item_code, subLabel: initialValues.item_code || undefined });
+        // Same for an item set by picking a sales order line: label it from the
+        // deep link, the line itself, or the item index — whichever knows it.
+        if (itemId && !opts.some((o: any) => o.value === itemId)) {
+            const pre = initialValues?.item_id && String(initialValues.item_id) === itemId ? initialValues : null;
+            const line = (soLines || []).find((l: any) => String(l.item_id) === itemId);
+            const idx = (itemIndex as any)?.[itemId];
+            const name = pre?.item_name || line?.item_name || idx?.name;
+            const code = pre?.item_code || line?.item_code || idx?.code;
+            if (name || code) opts.unshift({ value: itemId, label: name || code, subLabel: code || undefined });
         }
         return opts;
-    }, [fgResults, initialValues, itemId]);
+    }, [fgResults, initialValues, itemId, soLines, itemIndex]);
 
 
     const submit = async () => {
