@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import ConfirmModal from '../components/shared/ConfirmModal';
+import { useLanguage } from './LanguageContext';
 
 interface ConfirmOptions {
     title?: string;
@@ -16,12 +17,21 @@ interface ConfirmContextType {
 
 const ConfirmContext = createContext<ConfirmContextType | undefined>(undefined);
 
+// Every delete dialog in the app is titled "Delete ..." (Delete Item, Delete BOMs, ...).
+// Those get a second warning before they resolve true, so a slip can't delete anything.
+const isDelete = (o: ConfirmOptions) => /^delete\b/i.test((o.title || '').trim());
+// The second dialog's button sits where the first one's was: hold it disabled briefly
+// so a double-click can't sail through both.
+const SECOND_ARM_MS = 800;
+
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     const [isOpen, setIsOpen] = useState(false);
     const [options, setOptions] = useState<ConfirmOptions>({ title: 'Confirm', message: '' });
     const [resolveRef, setResolveRef] = useState<((value: boolean) => void) | null>(null);
+    const [armed, setArmed] = useState(true);
+    const { t } = useLanguage();
 
-    const confirm = useCallback((confirmOptions: ConfirmOptions) => {
+    const ask = useCallback((confirmOptions: ConfirmOptions) => {
         return new Promise<boolean>((resolve) => {
             setOptions({
                 title: confirmOptions.title || 'Confirm Action',
@@ -33,6 +43,19 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             setIsOpen(true);
         });
     }, []);
+
+    const confirm = useCallback(async (confirmOptions: ConfirmOptions) => {
+        if (!(await ask(confirmOptions))) return false;
+        if (!isDelete(confirmOptions)) return true;
+        setArmed(false);
+        setTimeout(() => setArmed(true), SECOND_ARM_MS);
+        return ask({
+            title: t('delete_second_title'),
+            message: t('delete_second_message'),
+            confirmText: t('delete_second_button'),
+            variant: 'danger',
+        });
+    }, [ask, t]);
 
     const handleConfirm = useCallback(() => {
         if (resolveRef) resolveRef(true);
@@ -63,6 +86,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                     message={options.message}
                     confirmText={options.confirmText}
                     variant={options.variant}
+                    confirmDisabled={!armed}
                 />
             </div>
         </ConfirmContext.Provider>

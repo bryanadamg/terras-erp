@@ -12,6 +12,7 @@ interface ConfirmModalProps {
     message: string;
     confirmText?: string;
     variant?: 'danger' | 'primary' | 'warning' | 'success';
+    confirmDisabled?: boolean;
 }
 
 // `warning` has no orange button anywhere in this app: it confirms on the plain face.
@@ -24,7 +25,8 @@ export default function ConfirmModal({
     title,
     message,
     confirmText = 'Confirm',
-    variant = 'danger'
+    variant = 'danger',
+    confirmDisabled = false,
 }: ConfirmModalProps) {
 
     return (
@@ -39,7 +41,7 @@ export default function ConfirmModal({
             footer={
                 <>
                     <Button onClick={onClose} style={{ padding: '3px 16px' }}>Cancel</Button>
-                    <Button tone={CONFIRM_TONE[variant]} onClick={() => { onConfirm(); onClose(); }} style={{ padding: '3px 20px' }}>
+                    <Button tone={CONFIRM_TONE[variant]} disabled={confirmDisabled} onClick={() => { onConfirm(); onClose(); }} style={{ padding: '3px 20px' }}>
                         {confirmText.toUpperCase()}
                     </Button>
                 </>
