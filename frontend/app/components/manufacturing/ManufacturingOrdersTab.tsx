@@ -184,7 +184,11 @@ export default function ManufacturingOrdersTab({
         if (!q) return hits;
         for (const root of manufacturingOrders) {
             const codes = treeOf(root).nodes.map(n => n.mo);
+            // A scanned WO card (its UUID) or a typed WO code names the MO that owns
+            // that work order — the server already resolved it to this root row.
             const node = codes.find(m => (m.code || '').toLowerCase() === q)
+                ?? codes.find(m => (m.work_orders || []).some((w: any) =>
+                    String(w.id).toLowerCase() === q || (w.code || '').toLowerCase() === q))
                 ?? codes.find(m => (m.code || '').toLowerCase().includes(q));
             if (node) hits[root.id] = node.id;
         }

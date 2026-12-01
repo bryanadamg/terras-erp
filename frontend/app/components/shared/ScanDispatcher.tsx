@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
@@ -97,6 +98,7 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
     const { items, workCenters, authFetch } = useData() as any;
     const { hasAnyPermission } = useUser();
     const isMobile = useIsMobile();
+    const router = useRouter();
 
     const [mode, setMode] = useState<ScanMode | null>(null);
     const [seedCode, setSeedCode] = useState<string | null>(null);
@@ -125,9 +127,18 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
     }, [authFetch]);
 
     const route = useCallback(async (raw: string) => {
+        // An SPK Produksi QR carries the MO code (a root MO's code starts PR-, a
+        // child's MO-): open Manufacturing Orders searched to it, which resolves a
+        // child to its root row. Disjoint from PL-/PK-/PU-/PCK-.
+        const mo = raw.trim();
+        if (/^(MO|PR)-/i.test(mo)) {
+            onClose();
+            router.push(`/manufacturing-orders?mo=${encodeURIComponent(mo)}`);
+            return;
+        }
         const hit = classify(raw);
         if (!hit) {
-            setError(`"${raw.trim().slice(0, 24)}" is not a code this app prints. Expected a Work Order QR, PL- (pick list), PU- (carton) or PCK- (packing order).`);
+            setError(`"${raw.trim().slice(0, 24)}" is not a code this app prints. Expected a Work Order QR, an SPK Produksi QR (MO code), PL- (pick list), PU- (carton) or PCK- (packing order).`);
             return;
         }
         const branch = BRANCHES[hit.mode];
@@ -161,7 +172,7 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
             } finally { setWoLoading(false); }
         }
         setMode(hit.mode);
-    }, [hasAnyPermission, loadWOData, isMobile, authFetch]);
+    }, [hasAnyPermission, loadWOData, isMobile, authFetch, router, onClose]);
 
     // Camera runs only while no branch has taken over.
     useEffect(() => {
