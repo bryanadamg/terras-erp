@@ -357,6 +357,7 @@ async def void_goods_receipt(
     stock has already been used or moved."""
     gr = (await db.execute(
         select(GoodsReceipt).options(selectinload(GoodsReceipt.lines)).filter(GoodsReceipt.id == receipt_id)
+        .with_for_update()  # two clicks at once: the second waits, then finds it gone
     )).scalars().first()
     if not gr:
         raise HTTPException(status_code=404, detail="Goods receipt not found")
@@ -381,6 +382,7 @@ async def void_goods_receipt(
             cones_change=-(ln.qty_cones or 0),
             boxes_change=-(ln.qty_boxes or 0),
             drums_change=-(ln.qty_drums or 0),
+            no_spill=True,
         )
         if po_line:
             po_line.qty_received = max(0.0, float(po_line.qty_received or 0) - float(ln.qty_received))

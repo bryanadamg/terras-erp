@@ -270,7 +270,12 @@ async def add_stock_entry(
     color_id=None,
     notes: str | None = None,
     transfer_group_id=None,
+    no_spill: bool = False,
 ):
+    """`no_spill`: an undo of a specific posting (void a receipt, reverse a transfer)
+    takes back exactly what that posting put down. A plain deduction normally draws a
+    shortfall off the item's lots; here that would quietly take stock from unrelated
+    lots, so it is refused instead."""
     batch_key = str(batch_id) if batch_id else ""
     cones_change = int(cones_change or 0)
     boxes_change = int(boxes_change or 0)
@@ -312,6 +317,12 @@ async def add_stock_entry(
         # off the lots instead, oldest lot first, as lot-stamped ledger rows.
         plain_qty = max(float(balance.qty), 0.0) if balance else 0.0
         spill = -qty_change - plain_qty
+        if spill > 1e-9 and no_spill:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Insufficient stock. Current: {plain_qty}, Required: {abs(qty_change)} "
+                       f"— part of it has already been used or moved",
+            )
         if spill > 1e-9:
             import uuid as _uuid
             from app.models.batch import Batch

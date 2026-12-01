@@ -522,6 +522,7 @@ async def reverse_transfer(
     legs = (await db.execute(
         select(StockLedger).options(selectinload(StockLedger.attribute_values))
         .where(StockLedger.transfer_group_id == group_id)
+        .with_for_update()  # serialises two reversals so the check below sees the first
     )).scalars().all()
     if not legs:
         raise HTTPException(status_code=404, detail="Transfer not found")
@@ -545,6 +546,7 @@ async def reverse_transfer(
             attribute_value_ids=[str(v.id) for v in leg.attribute_values], batch_id=leg.batch_id, color_id=leg.color_id,
             cones_change=-(leg.qty_cones_change or 0), boxes_change=-(leg.qty_boxes_change or 0),
             drums_change=-(leg.qty_drums_change or 0), notes=f"Reversal of {leg.reference_id}",
+            no_spill=True,
         )
     await db.commit()
 
