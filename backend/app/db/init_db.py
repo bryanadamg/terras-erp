@@ -561,7 +561,12 @@ def seed_rbac(db):
             ("dye_recipe.print", "Print Dye Recipes"),
             ("dye_recipe.view", "View Dye Recipes"),
             # Dye Order / Setting Order (view-only floor status)
+            ("dye_order.edit", "Set Up Dye Baths & Record Chemicals"),
+            ("dye_order.record_shade", "Record Dye Shade Results"),
             ("dye_order.view", "View Dye Orders"),
+            ("setting_order.edit", "Set Up Setting Runs"),
+            ("setting_order.start", "Start Setting Runs"),
+            ("setting_order.stop", "Complete Setting Runs"),
             ("setting_order.view", "View Setting Orders"),
             # Color
             ("color_code.create", "Create Color Codes"),
@@ -640,7 +645,8 @@ def seed_rbac(db):
                 "dyeing_monitor.start", "dyeing_monitor.stop", "dyeing_monitor.export", "dyeing_monitor.view",
                 "calendar.edit", "calendar.view", "beam.unmount", "beam.view",
                 "dye_recipe.create", "dye_recipe.edit", "dye_recipe.delete", "dye_recipe.print", "dye_recipe.view",
-                "dye_order.view", "setting_order.view",
+                "dye_order.edit", "dye_order.record_shade", "dye_order.view",
+                "setting_order.edit", "setting_order.start", "setting_order.stop", "setting_order.view",
                 "color_code.create", "color_code.edit", "color_code.archive", "color_code.create_recipe", "color_code.view",
                 "color_variant.create", "color_variant.edit", "color_variant.delete",
                 "lab_dip_request.create", "lab_dip_request.edit", "lab_dip_request.delete",
@@ -655,6 +661,8 @@ def seed_rbac(db):
             "Operator": ["work_order.log", "work_order.view", "work_order.stage",
                          "weaving_monitor.view", "dyeing_monitor.view",
                          "dyeing_monitor.start", "dyeing_monitor.stop",
+                         "dye_order.edit", "dye_order.record_shade",
+                         "setting_order.edit", "setting_order.start", "setting_order.stop",
                          "calendar.view", "beam.view"],
             # QC desk: dispositions held stock on the Quarantine Packing page and
             # scraps bad lots. Read-only everywhere else — releasing to packing is

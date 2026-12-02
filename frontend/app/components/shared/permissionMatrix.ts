@@ -157,15 +157,16 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     // taxonomy with no checkbox anywhere that could grant it.
     work_order: [CREATE, A('log', 'Log'), EDIT, DELETE, A('print_card', 'Print Kartu Kerja'), VIEW, A('print_label', 'Print Label'), A('stage', 'Stage'), A('export', 'Export Excel')],
     weaving_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('export', 'Export Excel'), VIEW],
-    // No lifecycle verbs: a dye batch is started and completed from the Dyeing
-    // Orders tab under work_order.log. export takes the grid off as Excel.
+    // start/stop run the vessel clock; stop also closes a bath that is still open
+    // when its shade is recorded. export takes the grid off as Excel.
     dyeing_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('export', 'Export Excel'), VIEW],
     calendar: [EDIT, VIEW],
     beam: [A('unmount', 'Unmount'), VIEW],
 
     dye_recipe: [CREATE, EDIT, DELETE, A('print', 'Print'), VIEW],
-    dye_order: [VIEW],
-    setting_order: [VIEW],
+    // edit = bath setup, chemicals used and the monitor's speed/rate.
+    dye_order: [A('edit', 'Set Up Baths'), A('record_shade', 'Record Shade'), VIEW],
+    setting_order: [A('edit', 'Set Up Runs'), A('start', 'Start'), A('stop', 'Complete'), VIEW],
     color_code: [CREATE, EDIT, A('archive', 'Archive'), A('create_recipe', 'Create Dyeing Recipe'), A('export', 'Export Excel'), VIEW],
     color_variant: [CREATE, EDIT, DELETE, A('export', 'Export Excel')],
     lab_dip_request: [CREATE, EDIT, DELETE, A('update_status', 'Update Status'), A('export', 'Export Excel'), VIEW],
