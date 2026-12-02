@@ -1367,15 +1367,19 @@ async def stage_wo_materials(
                     status_code=409,
                     detail=f"{rr.item_code or 'That lot'} is already staged to this work order",
                 )
-        # ponytail: a batch-less in-place stage can't be recognised as already
-        # claimed, so re-staging it double counts; give it a claim check if it shows up.
+        # ponytail: a batch-less in-place stage carries no lot to claim, so a second
+        # stage (this WO or another sharing the line) double counts the same pile in
+        # the staged readout. Status is display-only; add a per-line cap if it bites.
 
         # Two-sided transfer: out of source store, into the WO's input location.
+        # In place, never spill: a batch-less deduction short on unlotted stock would
+        # draw the gap off the line's lots while the +qty lands unlotted — lots
+        # silently turned into loose stock with nothing visibly moved.
         await stock_service.add_stock_entry(
             db, item_id=line.item_id, location_id=src, qty_change=-move_qty,
             reference_type=STAGING_IN_PLACE_REF if in_place else "Staging", reference_id=str(wo.id),
             attribute_value_ids=attrs, color_id=move_color,
-            batch_id=line.batch_id,
+            batch_id=line.batch_id, no_spill=in_place,
         )
         await stock_service.add_stock_entry(
             db, item_id=line.item_id, location_id=wo.input_location_id, qty_change=move_qty,

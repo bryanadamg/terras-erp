@@ -125,6 +125,10 @@ async def move_unlotted_reject(
     """
     if not from_location_id or qty <= 0:
         return False
+    # Already sitting in the defect store: nothing to move, and debiting first (as
+    # below) would write real scrap off while the caller still names this bin.
+    if to_location_id and str(to_location_id) == str(from_location_id):
+        return True
     ids = attribute_value_ids or []
     await stock_service.add_stock_entry(
         db, item_id=item_id, location_id=from_location_id, qty_change=-float(qty),
