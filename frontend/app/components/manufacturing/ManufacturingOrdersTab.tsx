@@ -676,7 +676,11 @@ export default function ManufacturingOrdersTab({
                                 </button>
                             )}
                             {canClose && ['PENDING', 'IN_PROGRESS', 'DELIVERED'].includes(selectedNode.status) && (
-                                <button className="btn btn-sm btn-outline-danger py-0 px-2" style={{ fontSize: '0.72rem' }} onClick={() => cancelMO(selectedNode)}>
+                                <button
+                                    className={XP_BTN}
+                                    style={{ fontFamily: xpFont, fontSize: '10px', padding: '1px 8px', background: 'linear-gradient(to bottom,#f0efe6,#dddbd0)', border: '1px solid', borderColor: '#dfdfdf #808080 #808080 #dfdfdf', cursor: 'pointer', color: '#8a1a1a', borderRadius: BUTTON_RADIUS }}
+                                    onClick={() => cancelMO(selectedNode)}
+                                >
                                     <i className="bi bi-x-octagon me-1"></i>Cancel Order
                                 </button>
                             )}
