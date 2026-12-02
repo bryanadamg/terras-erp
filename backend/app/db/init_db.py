@@ -455,7 +455,7 @@ def seed_rbac(db):
             ("packaging_type.edit", "Edit Packaging Types"),
             ("packaging_type.archive", "Delete/Deactivate Packaging Types"),
             ("packaging_type.view", "View Packaging Types"),
-            # Lot Management (scoped by Role.allowed_locations)
+            # Lot Management (scoped by Role.allowed_categories and Role.allowed_locations)
             ("lot.create", "Create Lots"),
             ("lot.split", "Split Lots"),
             ("lot.delete", "Delete Lots"),

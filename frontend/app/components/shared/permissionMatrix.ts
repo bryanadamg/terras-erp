@@ -15,7 +15,7 @@ export type PermissionScope = 'category' | 'location' | 'work_center_type';
 export interface PermissionMatrixResource {
     resource: string;
     label: string;
-    scope?: PermissionScope;
+    scope?: PermissionScope | PermissionScope[];
 }
 
 export interface PermissionMatrixSection {
@@ -60,7 +60,7 @@ export const PERMISSION_MATRIX: PermissionMatrixSection[] = [
     {
         section: 'Stock',
         resources: [
-            { resource: 'lot', label: 'Lot Management', scope: 'location' },
+            { resource: 'lot', label: 'Lot Management', scope: ['category', 'location'] },
             { resource: 'quarantine', label: 'Quarantine Packing' },
             { resource: 'stock_on_hand', label: 'Stock In Hand', scope: 'category' },
             { resource: 'booking_stock', label: 'Booking Stock' },

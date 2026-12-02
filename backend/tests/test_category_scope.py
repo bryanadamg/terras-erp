@@ -21,3 +21,27 @@ def test_level1_scope_covers_children_and_filters_reads(user_factory, client, au
     ok = client.put(f"/api/items/{mine['id']}", json={"name": "mine 2"}, headers=sh)
     assert ok.status_code == 200, ok.text
     assert client.put(f"/api/items/{theirs['id']}", json={"name": "x"}, headers=sh).status_code == 403
+
+
+def test_lot_management_follows_the_category_scope_too(user_factory, client, auth_headers):
+    """Lots are limited by the role's item categories as well as its locations:
+    other categories' lots drop out of the Lot Management list and refuse actions."""
+    sfx = uuid.uuid4().hex[:6].upper()
+    h = auth_headers
+    client.post("/api/uoms", json={"name": "kg"}, headers=h)
+    mine_cat = client.post("/api/categories", json={"name": f"LS-M-{sfx}"}, headers=h).json()
+    other_cat = client.post("/api/categories", json={"name": f"LS-O-{sfx}"}, headers=h).json()
+    mine = client.post("/api/items", json={"code": f"LS-M-{sfx}", "name": "mine", "uom": "kg", "category_id": mine_cat["id"]}, headers=h).json()
+    theirs = client.post("/api/items", json={"code": f"LS-T-{sfx}", "name": "theirs", "uom": "kg", "category_id": other_cat["id"]}, headers=h).json()
+    lot_mine = client.post("/api/batches", json={"item_id": mine["id"]}, headers=h).json()
+    lot_theirs = client.post("/api/batches", json={"item_id": theirs["id"]}, headers=h).json()
+
+    _, sh = user_factory(["lot.view", "lot.create", "lot.delete"], "lot-scoped", allowed_categories=[mine_cat["id"]])
+
+    listed = {b["id"] for b in client.get("/api/batches/paginated", params={"search": sfx, "size": 50}, headers=sh).json()["items"]}
+    assert lot_mine["id"] in listed and lot_theirs["id"] not in listed
+
+    assert client.post("/api/batches", json={"item_id": theirs["id"]}, headers=sh).status_code == 403
+    assert client.post("/api/batches", json={"item_id": mine["id"]}, headers=sh).status_code == 200
+    assert client.delete(f"/api/batches/{lot_theirs['id']}", headers=sh).status_code == 403
+    assert client.delete(f"/api/batches/{lot_mine['id']}", headers=sh).status_code == 200
