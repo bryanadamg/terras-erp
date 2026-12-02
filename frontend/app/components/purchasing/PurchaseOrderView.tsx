@@ -43,8 +43,10 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       filters: { poSearch: searchTerm, setPoSearch: setSearchTerm, poStatusFilter: statusFilter, setPoStatusFilter: setStatusFilter },
   } = useData();
   const { formatDate: tzDate, timezone } = useTimezone();
-  const { hasPermission, hasAnyPermission } = useUser();
-  const canManage = hasAnyPermission('purchase_order.create', 'purchase_order.edit', 'purchase_order.delete', 'purchase_order.close');
+  const { hasPermission } = useUser();
+  const canCreate = hasPermission('purchase_order.create');
+  const canEdit = hasPermission('purchase_order.edit');
+  const canDelete = hasPermission('purchase_order.delete');
   const canClosePO = hasPermission('purchase_order.close');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingPOId, setEditingPOId] = useState<string | null>(null);
@@ -888,7 +890,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                        <i className="bi bi-printer" />
                    </button>
                )}
-               {canManage && (
+               {canCreate && (
                    <ToolbarButton tone="create" icon="bi-plus-lg" onClick={() => setIsCreateOpen(true)}>
                        {t('new_purchase_order')}
                    </ToolbarButton>
@@ -1136,7 +1138,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                        items={[
                            {
                                key: 'edit', icon: 'bi-pencil', label: 'Edit',
-                               hidden: !(canManage && menuPo.status === 'DRAFT'),
+                               hidden: !(canEdit && menuPo.status === 'DRAFT'),
                                onClick: () => { closeMenu(); handleEditOpen(menuPo); },
                            },
                            {
@@ -1166,7 +1168,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                            {
                                key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true,
                                // A PO with receipts would strand their stock; the API refuses it.
-                               hidden: !canManage || (menuPo.receipts || []).length > 0,
+                               hidden: !canDelete || (menuPo.receipts || []).length > 0,
                                onClick: () => { closeMenu(); onDeletePO(menuPo.id); },
                            },
                        ]}

@@ -96,8 +96,11 @@ export default function BOMView({
     // load are exactly as tall as the rows that replace them.
     const listBodyRef = useRef<HTMLTableSectionElement>(null);
     const skel = useTableSkeletonMetrics('boms', listBodyRef, (boms?.length ?? 0) > 0);
-    const { hasPermission, hasAnyPermission } = useUser();
-    const canManage = hasAnyPermission('bom.create', 'bom.edit', 'bom.delete');
+    const { hasPermission } = useUser();
+    const canCreate = hasPermission('bom.create');
+    const canEdit = hasPermission('bom.edit');
+    const canDelete = hasPermission('bom.delete');
+    const canManage = canEdit || canDelete;
 
     const [isDesignerOpen, setIsDesignerOpen] = useState(false);
     const [editingBOM, setEditingBOM] = useState<any>(null);
@@ -680,7 +683,7 @@ export default function BOMView({
                             value={showRootOnly ? 'root' : 'all'}
                             onChange={v => setShowRootOnly?.(v === 'root')}
                         />
-                        {canManage && sel.count > 0 && (
+                        {canDelete && sel.count > 0 && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <span style={{ fontFamily: xpFont, fontSize: '11px', color: '#333' }}>{sel.count} selected</span>
                                 <button className={XP_BTN} style={{ fontFamily: xpFont, fontSize: '11px', padding: '2px 10px', cursor: 'pointer', background: 'linear-gradient(to bottom, #fff, #d4d0c8)', border: '1px solid', borderColor: '#dfdfdf #808080 #808080 #dfdfdf', color: '#000', borderRadius: BUTTON_RADIUS }} onClick={handleBulkDelete}>
@@ -705,7 +708,7 @@ export default function BOMView({
                                 { label: 'Active', value: (b: any) => (b.active === false ? 'No' : 'Yes') },
                             ]} />
                         )}
-                        {canManage && (
+                        {canCreate && (
                             <ToolbarButton tone="create" icon="bi-plus-lg" testId="create-bom-btn" onClick={() => setIsDesignerOpen(true)}>
                                 {t('new_bom')}
                             </ToolbarButton>
@@ -863,8 +866,8 @@ export default function BOMView({
                 <FloatingMenu
                     pos={menuPos}
                     items={[
-                        { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', onClick: () => { menuClose(); handleEditBOM(bom); } },
-                        { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, onClick: () => { menuClose(); onDeleteBOM(bom.id); } },
+                        { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canEdit, onClick: () => { menuClose(); handleEditBOM(bom); } },
+                        { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !canDelete, onClick: () => { menuClose(); onDeleteBOM(bom.id); } },
                     ]}
                 />
             );

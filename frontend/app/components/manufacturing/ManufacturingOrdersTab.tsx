@@ -77,7 +77,6 @@ export default function ManufacturingOrdersTab({
     setMoCodeFilter,
     viewMode,
     setViewMode,
-    canManage,
     companyProfile,
     helpers,
     onNewMO,
@@ -85,10 +84,14 @@ export default function ManufacturingOrdersTab({
 }: any) {
     const { showToast } = useToast();
     const { authFetch, fetchData, loading: dataLoading, pagination } = useData();
-    const canPrint = useUser().hasPermission('manufacturing_order.print');
+    const { hasPermission } = useUser();
+    const canPrint = hasPermission('manufacturing_order.print');
+    const canEditMO = hasPermission('manufacturing_order.edit');
+    const canCreateMO = hasPermission('manufacturing_order.create');
+    const canDeleteMO = hasPermission('manufacturing_order.delete');
     // Close, reopen and cancel all go through the status route (manufacturing_order.edit),
     // which also requires manufacturing_order.close for each of them.
-    const canClose = useUser().hasPermission('manufacturing_order.edit') && useUser().hasPermission('manufacturing_order.close');
+    const canClose = canEditMO && hasPermission('manufacturing_order.close');
     const { confirm } = useConfirm();
     const cancelMO = async (mo: any) => {
         const ok = await confirm({
@@ -603,7 +606,7 @@ export default function ManufacturingOrdersTab({
                                 >{getAttributeValueName(id)}</VariantChip>
                             );
                         })}
-                        {canManage && selectedNode.status === 'PENDING' && (
+                        {canEditMO && selectedNode.status === 'PENDING' && (
                             <button
                                 title="Edit attributes"
                                 onClick={() => setEditAttrsModal({ mo: selectedNode, selected: [...(selectedNode.attribute_value_ids || [])] })}
@@ -625,7 +628,7 @@ export default function ManufacturingOrdersTab({
                                 title="Color still in lab dip — dyeing is blocked until approved or a color is set"
                             >Lab dip: {selectedNode.labdip_variant_code}</VariantChip>
                         )}
-                        {canManage && (selectedNode.color_id || selectedNode.labdip_variant_code) && selectedNode.status !== 'COMPLETED' && selectedNode.status !== 'CANCELLED' && (
+                        {canEditMO && (selectedNode.color_id || selectedNode.labdip_variant_code) && selectedNode.status !== 'COMPLETED' && selectedNode.status !== 'CANCELLED' && (
                             <button
                                 title="Set / confirm color"
                                 onClick={() => { setColorModalSearch(''); setColorModalResults([]); setEditColorModal({ mo: selectedNode }); }}
@@ -647,7 +650,7 @@ export default function ManufacturingOrdersTab({
                             <i className="bi bi-box-arrow-in-down me-1"></i>
                             {selectedNode.planned_putaway_location_name || 'No putaway bin'}
                         </span>
-                        {canManage && selectedNode.status !== 'COMPLETED' && selectedNode.status !== 'CANCELLED' && (
+                        {canEditMO && selectedNode.status !== 'COMPLETED' && selectedNode.status !== 'CANCELLED' && (
                             <button
                                 title="Set putaway bin"
                                 onClick={() => openPutawayModal(selectedNode)}
@@ -660,7 +663,7 @@ export default function ManufacturingOrdersTab({
                         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px' }}>
                             <PrintChip variant={selectedNode.card_printed_at ? 'green' : 'gray'} label="SPK"
                                 title={selectedNode.card_printed_at ? `SPK Produksi printed ${tzFmt(selectedNode.card_printed_at, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }, 'id-ID')}` : 'SPK Produksi not printed yet'} />
-                            {canManage && selectedNode.status === 'PENDING' && (
+                            {canEditMO && selectedNode.status === 'PENDING' && (
                                 <button className="btn btn-sm btn-primary py-0 px-2" style={{ fontSize: '0.72rem' }} onClick={() => onUpdateStatus(selectedNode.id, 'IN_PROGRESS')}>
                                     <i className="bi bi-play-fill me-1"></i>Start
                                 </button>
@@ -769,7 +772,7 @@ export default function ManufacturingOrdersTab({
                                     <i className="bi bi-arrow-bar-up me-1"></i>
                                     {unlimited ? 'Max: unlimited' : `Max: ${maxLoggable!.toFixed(2)}`}
                                 </span>
-                                {canManage && selectedNode.status !== 'CANCELLED' && (
+                                {canEditMO && selectedNode.status !== 'CANCELLED' && (
                                     <button
                                         title="Set overdelivery tolerance for this order"
                                         onClick={() => setToleranceModal({
@@ -1110,7 +1113,7 @@ export default function ManufacturingOrdersTab({
                                 { label: 'Actual End', value: (mo: any) => xlsDateTime(mo.actual_end_date) },
                                 { label: 'Status', value: (mo: any) => mo.status },
                             ]} />
-                        {canManage && (
+                        {canCreateMO && (
                             <ToolbarButton tone="create" icon="bi-plus-lg" onClick={onNewMO}>New MO</ToolbarButton>
                         )}
                         {onPrint && canPrint && (
@@ -1386,7 +1389,7 @@ export default function ManufacturingOrdersTab({
                                         {/* Actions — icon Start + [...] menu (Print / Delete) */}
                                         <td style={{ ...tdStyle, textAlign: 'right' }} className="no-print" onClick={(e) => e.stopPropagation()}>
                                             <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px' }}>
-                                                {canManage && mo.status === 'PENDING' && (
+                                                {canEditMO && mo.status === 'PENDING' && (
                                                     <XPActionButton tone="primary" icon="bi-play-fill"
                                                         title="Start production"
                                                         onClick={() => onUpdateStatus(mo.id, 'IN_PROGRESS')} />
@@ -1421,7 +1424,7 @@ export default function ManufacturingOrdersTab({
                                 pos={moMenuPos}
                                 items={[
                                     { key: 'print', icon: 'bi-printer', label: 'Print', hidden: !canPrint, onClick: () => { closeMoMenu(); handlePrintMO(menuMO); } },
-                                    { key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true, hidden: !canManage, onClick: () => { closeMoMenu(); onDeleteMO(menuMO.id); } },
+                                    { key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true, hidden: !canDeleteMO, onClick: () => { closeMoMenu(); onDeleteMO(menuMO.id); } },
                                 ]}
                             />
                         );

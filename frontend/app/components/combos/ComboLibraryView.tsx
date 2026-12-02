@@ -51,8 +51,11 @@ export default function ComboLibraryView({
     onSearchChange, onStatusChange, onCreate, onEdit, onDelete, embedded,
 }: Props) {
     const { confirm } = useConfirm();
-    const { hasPermission, hasAnyPermission } = useUser();
-    const canManage = hasAnyPermission('combo_library.create', 'combo_library.edit', 'combo_library.delete');
+    const { hasPermission } = useUser();
+    const canCreate = hasPermission('combo_library.create');
+    const canEdit = hasPermission('combo_library.edit');
+    const canDelete = hasPermission('combo_library.delete');
+    const canManage = canEdit || canDelete;
 
     // Lazy initialiser, not an effect: reading it after mount would render the
     // table first and snap to the grid a frame later.
@@ -203,7 +206,7 @@ export default function ComboLibraryView({
                     { label: 'Usage', value: (c: any) => c.usage_count },
                     { label: 'Status', value: (c: any) => c.status },
                 ]} />
-                {canManage && (
+                {canCreate && (
                     <>
                         <span style={lvSep()} />
                         <ToolbarButton tone="create" icon="bi-plus-lg" onClick={openCreate}>New Combo</ToolbarButton>
@@ -311,12 +314,13 @@ export default function ComboLibraryView({
                     <FloatingMenu
                         pos={menuPos}
                         items={[
-                            { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', onClick: () => { menuClose(); openEdit(c); } },
+                            { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canEdit, onClick: () => { menuClose(); openEdit(c); } },
                             {
                                 key: 'delete',
                                 label: c.usage_count > 0 ? 'Archive' : 'Delete',
                                 icon: c.usage_count > 0 ? 'bi-archive' : 'bi-trash',
                                 danger: true,
+                                hidden: !canDelete,
                                 onClick: () => { menuClose(); handleDelete(c); },
                             },
                         ]}

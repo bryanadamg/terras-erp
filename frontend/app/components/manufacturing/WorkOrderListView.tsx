@@ -175,8 +175,11 @@ export default function WorkOrderListView({
     // Dense: the completion log shares its row with the other detail panes.
     const subTh = lvSubTh();
     const subTd = lvSubTd();
-    const { hasPermission, hasAnyPermission } = useUser();
-    const canManage = hasAnyPermission('work_order.edit', 'work_order.delete', 'work_order.print_card', 'work_order.stage');
+    const { hasPermission } = useUser();
+    // One code per route: PUT (edit), DELETE (delete), /stage (stage), /status and the output log (log).
+    const canEdit = hasPermission('work_order.edit');
+    const canDelete = hasPermission('work_order.delete');
+    const canLog = hasPermission('work_order.log');
     const canPrintCard = hasPermission('work_order.print_card');
     const canPrintLabel = hasPermission('work_order.print_label');
     const canExport = hasPermission('work_order.export');
@@ -411,7 +414,7 @@ export default function WorkOrderListView({
         onUpdateStatus(wo.id, 'COMPLETED');
     };
     const canStage = (wo: FlatWO) =>
-        canManage && woHasStaging(wo) &&
+        hasPermission('work_order.stage') && woHasStaging(wo) &&
         wo.status !== 'COMPLETED' && wo.status !== 'CANCELLED';
     // Scan-to-stage is for the steps whose input arrives as printed, individually
     // numbered units the operator scans in rather than picking by hand: greige bags
@@ -1057,7 +1060,7 @@ export default function WorkOrderListView({
                                                                 <ActionSlot width={22} show={canStage(wo)}>
                                                                     <XPActionButton tone="primary" icon="bi-box-seam" title="Stage — issue this step's materials to the line" onClick={() => (canScanStage(wo) ? setScanStageWO(wo) : setStageWO(wo))} />
                                                                 </ActionSlot>
-                                                                <ActionSlot width={22} show={canManage && (wo.status === 'PENDING' || wo.status === 'IN_PROGRESS')}>
+                                                                <ActionSlot width={22} show={canLog && (wo.status === 'PENDING' || wo.status === 'IN_PROGRESS')}>
                                                                     <XPActionButton tone="success" icon="bi-plus-lg" title="Log production output" onClick={() => openLog(wo)} />
                                                                 </ActionSlot>
                                                                 <MenuTriggerButton onClick={(e) => toggleMenu(wo.id, e)} />
@@ -1083,12 +1086,12 @@ export default function WorkOrderListView({
                                 items={[
                                     {
                                         key: 'edit', icon: 'bi-pencil', label: 'Edit',
-                                        hidden: !canManage,
+                                        hidden: !canEdit,
                                         onClick: () => { closeMenu(); startEdit(menuWO); },
                                     },
                                     {
                                         key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true,
-                                        hidden: !canManage,
+                                        hidden: !canDelete,
                                         onClick: () => { closeMenu(); onDelete(menuWO.id); },
                                     },
                                 ]}
@@ -1111,7 +1114,7 @@ export default function WorkOrderListView({
                                         key: `status-${s}`,
                                         icon: s === menuWO.status ? 'bi-check2' : undefined,
                                         label: s.replace('_', ' '),
-                                        hidden: !canManage,
+                                        hidden: !canLog,
                                         onClick: () => {
                                             closeStatusMenu();
                                             if (s === 'COMPLETED') { handleComplete(menuWO); return; }

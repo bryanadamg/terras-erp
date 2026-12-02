@@ -108,12 +108,14 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       pagination: { soPage, setSoPage, soTotal, pageSize: soPageSize },
       filters: { soSearch: searchTerm, setSoSearch: setSearchTerm, soCustomerSearch: customerSearch, setSoCustomerSearch: setCustomerSearch, soStatusFilter: statusFilter, setSoStatusFilter: setStatusFilter, soSort, setSoSort },
   } = useData();
-  const { hasPermission, hasAnyPermission } = useUser();
+  const { hasPermission } = useUser();
   const canPrint = hasPermission('sales_order.print');
   const canExport = hasPermission('sales_order.export');
   // The SO-side shortcut; the run itself is still saved under production_run.create.
   const canCreatePR = hasPermission('sales_order.create_pr') && hasPermission('production_run.create');
-  const canManage = hasAnyPermission('sales_order.create', 'sales_order.edit', 'sales_order.delete', 'sales_order.close');
+  const canCreate = hasPermission('sales_order.create');
+  const canEdit = hasPermission('sales_order.edit');
+  const canDelete = hasPermission('sales_order.delete');
 
   // Floating "more actions" menu (Edit / Print / Delete)
   const { openId: openMenuId, pos: menuPos, toggle: toggleMenu, close: closeMenu } = useFloatingMenu();
@@ -1486,7 +1488,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                                                    : <span style={{ color: '#999' }}>&mdash;</span>}
                                                        </td>
                                                        <td style={{ ...tdStyle, textAlign: 'right' }}>
-                                                           {canManage && r.status === 'ACTIVE' && (
+                                                           {canEdit && r.status === 'ACTIVE' && (
                                                                <XPActionButton tone="danger" icon="bi-unlock"
                                                                    title="Release this stock back to the free pool - other orders may then plan against it"
                                                                    onClick={() => releaseReservation(lineageSO?.id || r.sales_order_id, r.id)} />
@@ -2139,7 +2141,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                        {printLoading ? 'Loading…' : 'Print Table'}
                    </ToolbarButton>
                    )}
-                   {canManage && (
+                   {canCreate && (
                        <ToolbarButton tone="create" icon="bi-plus-lg" onClick={() => setIsCreateOpen(true)}>
                            {t('new_sales_order')}
                        </ToolbarButton>
@@ -2467,7 +2469,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                        items={[
                            {
                                key: 'edit', icon: 'bi-pencil', label: 'Edit',
-                               hidden: !(canManage && (menuSo.status === 'PENDING' || menuSo.status === 'READY')),
+                               hidden: !(canEdit && (menuSo.status === 'PENDING' || menuSo.status === 'READY')),
                                onClick: () => { closeMenu(); handleEditOpen(menuSo); },
                            },
                            {
@@ -2482,7 +2484,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                            },
                            {
                                key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true,
-                               hidden: !canManage,
+                               hidden: !canDelete,
                                onClick: () => { closeMenu(); onDeleteSO(menuSo.id); },
                            },
                        ]}

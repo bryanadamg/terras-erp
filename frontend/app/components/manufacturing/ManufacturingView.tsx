@@ -56,11 +56,7 @@ export default function ManufacturingView({
   const { showToast } = useToast();
   const { t } = useLanguage();
   const { authFetch, companyProfile, pagination, itemIndex } = useData();
-  const { hasPermission, hasAnyPermission } = useUser();
-  const canManage = hasAnyPermission(
-    'manufacturing_order.create', 'manufacturing_order.edit', 'manufacturing_order.delete',
-    'production_run.create', 'production_run.edit', 'production_run.delete',
-  );
+  const { hasPermission } = useUser();
   const {
       moSearch, setMoSearch, prSearch: prSearchCtx, setPrSearch: setPrSearchCtx,
       prSoFilter, setPrSoFilter, prProgressFilter, setPrProgressFilter,
@@ -523,7 +519,6 @@ export default function ManufacturingView({
                               setPrProgressFilter={setPrProgressFilter}
                               onDeleteProductionRun={onDeleteProductionRun}
                               onUpdatePRStatus={onUpdatePRStatus}
-                              canManage={canManage}
                               companyProfile={companyProfile}
                               helpers={helpers}
                               onNewProductionRun={() => setIsPRModalOpen(true)}
@@ -555,7 +550,6 @@ export default function ManufacturingView({
                               setMoCodeFilter={setMoCodeFilter}
                               viewMode={viewMode}
                               setViewMode={setViewMode}
-                              canManage={canManage}
                               companyProfile={companyProfile}
                               helpers={helpers}
                               onNewMO={() => setIsCreateOpen(true)}

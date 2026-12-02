@@ -105,7 +105,6 @@ export default function ProductionRunsTab({
     setPrProgressFilter,
     onDeleteProductionRun,
     onUpdatePRStatus,
-    canManage,
     companyProfile,
     helpers,
     onNewProductionRun,
@@ -116,6 +115,8 @@ export default function ProductionRunsTab({
     const { authFetch, loading: dataLoading, pagination } = useData();
     const canPrint = useUser().hasPermission('production_run.print');
     const canCancelRun = useUser().hasPermission('production_run.edit');
+    const canCreateRun = useUser().hasPermission('production_run.create');
+    const canDeleteRun = useUser().hasPermission('production_run.delete');
     const { confirm } = useConfirm();
     const cancelRun = async (pr: any) => {
         const ok = await confirm({
@@ -298,7 +299,7 @@ export default function ProductionRunsTab({
                                     { label: 'Status', value: (pr: any) => pr.status },
                                     { label: 'Due Date', value: (pr: any) => xlsDateTime(pr.target_end_date) },
                                 ]} />
-                            {canManage && (
+                            {canCreateRun && (
                                 <ToolbarButton tone="launch" icon="bi-collection-play" onClick={onNewProductionRun}>New Production Run</ToolbarButton>
                             )}
                             {onPrint && canPrint && (
@@ -795,7 +796,7 @@ export default function ProductionRunsTab({
                         pos={prMenuPos}
                         items={[
                             { key: 'cancel', icon: 'bi-x-octagon', label: 'Cancel Run', danger: true, hidden: !canCancelRun || ['COMPLETED', 'CANCELLED'].includes(menuPR.status), onClick: () => { closePrMenu(); cancelRun(menuPR); } },
-                            { key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true, hidden: !canManage, onClick: () => { closePrMenu(); onDeleteProductionRun(menuPR.id); } },
+                            { key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true, hidden: !canDeleteRun, onClick: () => { closePrMenu(); onDeleteProductionRun(menuPR.id); } },
                         ]}
                     />
                 );

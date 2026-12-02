@@ -64,8 +64,9 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
   const { showToast } = useToast();
   const { t } = useLanguage();
   const { formatDate: tzDate } = useTimezone();
-  const { hasPermission, hasAnyPermission } = useUser();
-  const canManage = hasAnyPermission('sample_request.create', 'sample_request.edit', 'sample_request.delete');
+  const { hasPermission } = useUser();
+  const canCreate = hasPermission('sample_request.create');
+  const canEdit = hasPermission('sample_request.edit');
   const canUpdateStatus = hasPermission('sample_request.update_status');
 
   const handleApproveColor = (sampleId: string, colorId: string, colorName: string) => {
@@ -1069,7 +1070,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                    pos={rowMenuPos}
                    minWidth={170}
                    items={[
-                       { key: 'edit', label: 'Edit Request', icon: 'bi-pencil', hidden: !canManage, onClick: () => { closeRowMenu(); openEditModal(s); } },
+                       { key: 'edit', label: 'Edit Request', icon: 'bi-pencil', hidden: !canEdit, onClick: () => { closeRowMenu(); openEditModal(s); } },
                        { key: 'print', label: 'Print SPK Sample', icon: 'bi-printer', hidden: !hasPermission('sample_request.print'), onClick: () => { closeRowMenu(); setPrintSample(s); } },
                        { key: 'log', label: 'View Event Log', icon: 'bi-clock-history', onClick: () => { closeRowMenu(); setHistoryEntityId(s.id); } },
                    ]}
@@ -1167,7 +1168,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                            { label: 'Est. Completion', value: (s: any) => s.estimated_completion_date },
                            { label: 'Notes', value: (s: any) => s.notes },
                        ]} />
-                   {canManage && (
+                   {canCreate && (
                        <ToolbarButton tone="create" icon="bi-plus-lg" onClick={openCreateModal}>
                            {t('new_sample_request')}
                        </ToolbarButton>
@@ -1447,10 +1448,10 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                                                ) || <span style={{ color: 'var(--terras-win-text-3, #888)' }}>—</span>,
                                                isApproved ? (
                                                    c.item_id ? (
-                                                       <span style={{ fontSize: 10, color: '#1b5e20', fontWeight: 'bold', fontFamily: xpFont }}>Item: {c.item_code}</span>) : canManage ? (
+                                                       <span style={{ fontSize: 10, color: '#1b5e20', fontWeight: 'bold', fontFamily: xpFont }}>Item: {c.item_code}</span>) : hasPermission('item.create') ? (
                                                        <button className={XP_BTN} style={xpBtn({ ...BTN_TONES.success, fontSize: 10, padding: '1px 6px' })} onClick={() => createItemFromColor(s, c)} title="Create Item from this approved color">+ Item</button>) : null
                                                ) : isRejected ? (
-                                                   canManage ? (
+                                                   canCreate ? (
                                                        <button className={XP_BTN} style={xpBtn({ ...BTN_TONES.primary, fontSize: 10, padding: '1px 6px' })} onClick={() => createNewFromRejected(s, c)} title="Create a new sample request based on this rejected color">+ New Sample</button>) : null
                                                ) : null,
                                            ],

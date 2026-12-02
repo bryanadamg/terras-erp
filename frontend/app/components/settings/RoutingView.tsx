@@ -121,8 +121,11 @@ type TabKey = 'work_centers' | 'operations';
 
 export default function RoutingView({ workCenters, operations, locations, onCreateWorkCenter, onUpdateWorkCenter, onDeleteWorkCenter, onCreateOperation, onDeleteOperation }: any) {
   const { t } = useLanguage();
-  const { hasPermission, hasAnyPermission } = useUser();
-  const canManage = hasAnyPermission('routing.create', 'routing.edit', 'routing.delete');
+  const { hasPermission } = useUser();
+  const canCreate = hasPermission('routing.create');
+  const canEdit = hasPermission('routing.edit');
+  const canDelete = hasPermission('routing.delete');
+  const canManage = canEdit || canDelete;
 
   const TABS: TabDef<TabKey>[] = [
       { key: 'work_centers', label: t('work_centers'), icon: 'bi-cpu-fill' },
@@ -438,7 +441,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                       { label: 'Reject Location', value: (r: any) => locNameById.get(String(r.wc.reject_location_id)) },
                       { label: 'Beam Slots', value: (r: any) => r.wc.beam_slots },
                   ]} />
-              {canManage && (
+              {canCreate && (
                   <>
                       <span style={lvSep()} />
                       <ToolbarButton tone="create" icon="bi-plus-lg" onClick={() => { setNewWorkCenter({ ...emptyWC }); setIsCreateWCOpen(true); }}>
@@ -537,8 +540,8 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                   <FloatingMenu
                       pos={wcMenuPos}
                       items={[
-                          { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', onClick: () => { wcMenuClose(); setEditingWC({ ...wc }); } },
-                          { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, onClick: () => { wcMenuClose(); onDeleteWorkCenter && onDeleteWorkCenter(wc.id); } },
+                          { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canEdit, onClick: () => { wcMenuClose(); setEditingWC({ ...wc }); } },
+                          { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !canDelete, onClick: () => { wcMenuClose(); onDeleteWorkCenter && onDeleteWorkCenter(wc.id); } },
                       ]}
                   />
               );
@@ -562,7 +565,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
   // ── Operations tab ─────────────────────────────────────────────────────────
   const renderOperationsTab = () => (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-          {canManage && (
+          {canCreate && (
               <div style={{ background: '#f5f4ef', borderBottom: '1px solid #b0a898', padding: '6px 8px'}}>
                   <form onSubmit={handleCreateOp} style={{ display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'wrap' as const }}>
                       <div>
@@ -612,7 +615,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                               </td>
                               <td style={lvTd()}>{op.name}</td>
                               <td style={{ ...lvTd(), borderRight: 'none', textAlign: 'right' }}>
-                                  {!op.is_system && canManage && (
+                                  {!op.is_system && canDelete && (
                                       <XPActionButton tone="danger" icon="bi-trash" title="Delete" onClick={() => onDeleteOperation && onDeleteOperation(op.id)} />
                                   )}
                               </td>

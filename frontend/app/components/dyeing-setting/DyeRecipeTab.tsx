@@ -108,8 +108,7 @@ interface Props {
 
 export default function DyeRecipeTab({ items, attributes, authFetch, initialColorId, onColorConsumed }: Props) {
     const router = useRouter();
-    const { hasPermission, hasAnyPermission } = useUser();
-    const canManage = hasAnyPermission('dye_recipe.create', 'dye_recipe.edit', 'dye_recipe.delete');
+    const { hasPermission } = useUser();
     const { showToast } = useToast();
     const { confirm } = useConfirm();
     const { openId: menuOpenId, pos: menuPos, toggle: menuToggle, close: menuClose } = useFloatingMenu(160);
@@ -622,7 +621,7 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
                 <ToolbarCount right>
                     {total.toLocaleString()} recipe{total !== 1 ? 's' : ''}
                 </ToolbarCount>
-                {canManage && (
+                {hasPermission('dye_recipe.create') && (
                     <>
                         <span style={lvSep()} />
                         <ToolbarButton tone="create" icon="bi-plus-lg" onClick={openCreate}>New Recipe</ToolbarButton>
@@ -719,9 +718,9 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
                     <FloatingMenu
                         pos={menuPos}
                         items={[
-                            { key: 'edit', label: 'Edit', icon: 'bi-pencil', hidden: !canManage, onClick: () => { menuClose(); openEdit(recipe); } },
+                            { key: 'edit', label: 'Edit', icon: 'bi-pencil', hidden: !hasPermission('dye_recipe.edit'), onClick: () => { menuClose(); openEdit(recipe); } },
                             { key: 'print', label: 'Print Recipe Card', icon: 'bi-printer', hidden: !hasPermission('dye_recipe.print'), onClick: () => { menuClose(); setSelectedId(String(recipe.id)); setSelectedRow(recipe); setShowPrint(true); } },
-                            { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !canManage, onClick: () => { menuClose(); handleDelete(recipe); } },
+                            { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !hasPermission('dye_recipe.delete'), onClick: () => { menuClose(); handleDelete(recipe); } },
                         ]}
                     />
                 );

@@ -39,8 +39,11 @@ interface Props {
 
 export default function PackagingTypesView({ types, loading, onCreate, onEdit, onDelete }: Props) {
     const { confirm } = useConfirm();
-    const { hasAnyPermission } = useUser();
-    const canManage = hasAnyPermission('packaging_type.create', 'packaging_type.edit', 'packaging_type.archive');
+    const { hasPermission } = useUser();
+    const canCreate = hasPermission('packaging_type.create');
+    const canEdit = hasPermission('packaging_type.edit');
+    const canArchive = hasPermission('packaging_type.archive');
+    const canManage = canEdit || canArchive;
 
     const [search, setSearch] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -119,7 +122,7 @@ export default function PackagingTypesView({ types, loading, onCreate, onEdit, o
                     { label: 'Order', value: (t: any) => t.sort_order },
                     { label: 'Status', value: (t: any) => (t.active === false ? 'Inactive' : 'Active') },
                 ]} />
-                {canManage && (
+                {canCreate && (
                     <>
                         <span style={lvSep()} />
                         <ToolbarButton tone="create" icon="bi-plus-lg" onClick={openCreate}>New Packaging Type</ToolbarButton>
@@ -176,8 +179,8 @@ export default function PackagingTypesView({ types, loading, onCreate, onEdit, o
                     <FloatingMenu
                         pos={menuPos}
                         items={[
-                            { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', onClick: () => { menuClose(); openEdit(t); } },
-                            { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, onClick: () => { menuClose(); handleDelete(t); } },
+                            { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canEdit, onClick: () => { menuClose(); openEdit(t); } },
+                            { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !canArchive, onClick: () => { menuClose(); handleDelete(t); } },
                         ]}
                     />
                 );
