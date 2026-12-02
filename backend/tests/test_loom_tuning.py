@@ -61,3 +61,16 @@ def test_taking_the_warp_off_drops_an_abandoned_tuning(client, auth_headers, asy
         async_db_session.expire_all()
         return (await async_db_session.get(WorkCenter, uuid.UUID(loom_id))).prep_status
     assert client.portal.call(_prep) is None
+
+
+def test_loom_prep_holds_the_work_center_scope(user_factory, client, auth_headers, async_db_session):
+    """Prep is a loom-floor stamp: a role scoped to dyeing must not move a loom."""
+    loom_id, beam_id = _seed_beam(client, async_db_session)
+    res = client.post(f"/api/work-centers/{loom_id}/beam-mounts", json={"batch_id": beam_id, "prep": {
+        "prep_type": "DRAW_IN", "ends": 3200, "operator": "Pak Udin"}}, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    _, dyer = user_factory(["weaving_monitor.start"], "dyer", allowed_work_center_types=["DYEING"])
+    _, weaver = user_factory(["weaving_monitor.start"], "weaver", allowed_work_center_types=["WEAVING"])
+    prep = f"/api/work-centers/{loom_id}/loom-prep"
+    assert client.post(prep, json={"status": "DRAW_IN"}, headers=dyer).status_code == 403
+    assert client.post(prep, json={"status": "DRAW_IN"}, headers=weaver).status_code == 200
