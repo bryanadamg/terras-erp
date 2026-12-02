@@ -7,7 +7,7 @@
 #
 # Source is bind-mounted, so edits on the host are picked up live:
 #   - api      -> uvicorn --reload (watchfiles, forced polling for Windows mounts)
-#   - frontend -> `next dev` (Fast Refresh, forced webpack polling)
+#   - frontend -> `next dev` (Turbopack, polling via watchOptions in next.config.js)
 #
 # Build once (`--build`) after changing requirements.txt / package.json only.
 services:
