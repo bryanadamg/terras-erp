@@ -70,8 +70,11 @@ export default function DyeingMonitorView() {
     const { t } = useLanguage();
     const { hasPermission } = useUser();
     const { showToast } = useToast();
-    // Same gate the Dyeing Orders tab uses to start and complete a batch.
+    // Speed/rate edits stay with whoever logs work orders.
     const canSetRate = hasPermission('work_order.log');
+    // The vessel clock has its own codes (Roles → Dyeing Monitor), as the loom's does.
+    const canStart = hasPermission('dyeing_monitor.start');
+    const canStop = hasPermission('dyeing_monitor.stop');
     const canExport = hasPermission('dyeing_monitor.export');
     const { timezone } = useTimezone();
 
@@ -347,26 +350,28 @@ export default function DyeingMonitorView() {
                                             <td style={{ ...tdBase, fontSize: 10 }}>{fmtStamp(r.started_at)}</td>
                                             <td style={{ ...tdBase, fontSize: 10 }}>{fmtStamp(r.completed_at)}</td>
                                             <td style={{ ...tdBase, textAlign: 'right', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                                                {canSetRate && !noRun && (
+                                                {(canSetRate || canStart || canStop) && !noRun && (
                                                     <span style={{ display: 'inline-flex', gap: 3 }}>
-                                                        {!r.color_matching_at && !r.started_at && !r.completed_at && (
+                                                        {canStart && !r.color_matching_at && !r.started_at && !r.completed_at && (
                                                             <XPActionButton tone="neutral" icon="bi-eyedropper"
                                                                 title={`${t('start_color_matching')} — ${t('batch_matching_hint')}`}
                                                                 disabled={stamping === r.id}
                                                                 onClick={() => stamp(r, 'color-matching', 'start_color_matching')} />
                                                         )}
-                                                        {!r.started_at && (
+                                                        {canStart && !r.started_at && (
                                                             <XPActionButton tone="primary" icon="bi-play-fill" title={t('start_batch')}
                                                                 disabled={stamping === r.id}
                                                                 onClick={() => stamp(r, 'start', 'start_batch')} />
                                                         )}
-                                                        {r.clock === RUNNING && (
+                                                        {canStop && r.clock === RUNNING && (
                                                             <XPActionButton tone="primary" icon="bi-check2-circle" title={t('complete_batch')}
                                                                 disabled={stamping === r.id}
                                                                 onClick={() => stamp(r, 'complete', 'complete_batch')} />
                                                         )}
-                                                        <XPActionButton tone="neutral" icon="bi-sliders" title={t('set_rate')}
-                                                            onClick={() => setRateRun(r)} />
+                                                        {canSetRate && (
+                                                            <XPActionButton tone="neutral" icon="bi-sliders" title={t('set_rate')}
+                                                                onClick={() => setRateRun(r)} />
+                                                        )}
                                                     </span>
                                                 )}
                                             </td>

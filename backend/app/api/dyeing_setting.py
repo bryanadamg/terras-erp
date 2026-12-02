@@ -22,7 +22,7 @@ from app.models.batch import Batch
 from app.models.work_order import WorkOrder
 from app.models.routing import WorkCenter
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission
+from app.api.auth import get_current_user, require_permission, require_any_permission, user_has_permission
 from app.services import audit_service, dyeing_dose_service, dyeing_run_service, work_center_service
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
@@ -828,7 +828,7 @@ async def update_dyeing_run(
 async def start_color_matching(
     run_id: str,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dyeing_monitor.start')),
 ):
     """Stamp the moment the shade started being matched at the vessel.
 
@@ -966,7 +966,7 @@ async def start_dyeing_run(
     run_id: str,
     payload: DyeingRunStartPayload | None = None,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dyeing_monitor.start')),
 ):
     """Start the clock. A stamp, not a production act.
 
@@ -1130,7 +1130,7 @@ async def complete_dyeing_run(
     run_id: str,
     payload: DyeingRunCompletePayload,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_any_permission('work_order.log', 'dyeing_monitor.stop')),
 ):
     result = await db.execute(
         select(DyeingRun).options(*_dyeing_run_opts()).filter(DyeingRun.id == run_id)
@@ -1147,6 +1147,10 @@ async def complete_dyeing_run(
     # writes, so the shade is what it declines to overwrite.
     if run.shade_result is not None:
         raise HTTPException(status_code=400, detail="Shade result already recorded for this run")
+    # Closing the bath is the monitor's Stop; recording a shade on one already
+    # closed is QC's, which work_order.log still covers.
+    if run.completed_at is None and not user_has_permission(current_user, 'dyeing_monitor.stop'):
+        raise HTTPException(status_code=403, detail="Missing permission: dyeing_monitor.stop")
 
     # Output lot — ONE per physical dye lot. This route used to mint its own Batch
     # from a typed number while add_mo_completion separately minted the `DYE-` lot,

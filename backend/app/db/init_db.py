@@ -542,6 +542,8 @@ def seed_rbac(db):
             # Dyeing Monitor. View only: a dye batch is started and completed from
             # the Dyeing Orders tab under work_order.log, so this grid adds no
             # lifecycle verbs of its own.
+            ("dyeing_monitor.start", "Start Dyeing Batches"),
+            ("dyeing_monitor.stop", "Stop Dyeing Batches"),
             ("dyeing_monitor.export", "Export Dyeing Monitor Excel"),
             ("dyeing_monitor.view", "View Dyeing Monitor"),
             # Calender
@@ -633,7 +635,7 @@ def seed_rbac(db):
                 "work_order.create", "work_order.log", "work_order.edit", "work_order.delete",
                 "work_order.print_card", "work_order.print_label", "work_order.view", "work_order.stage", "work_order.export",
                 "weaving_monitor.start", "weaving_monitor.stop", "weaving_monitor.export", "weaving_monitor.view",
-                "dyeing_monitor.export", "dyeing_monitor.view",
+                "dyeing_monitor.start", "dyeing_monitor.stop", "dyeing_monitor.export", "dyeing_monitor.view",
                 "calendar.edit", "calendar.view", "beam.unmount", "beam.view",
                 "dye_recipe.create", "dye_recipe.edit", "dye_recipe.delete", "dye_recipe.print", "dye_recipe.view",
                 "dye_order.view", "setting_order.view",
@@ -650,6 +652,7 @@ def seed_rbac(db):
             # site actually wants operators editing/deleting WOs.
             "Operator": ["work_order.log", "work_order.view", "work_order.stage",
                          "weaving_monitor.view", "dyeing_monitor.view",
+                         "dyeing_monitor.start", "dyeing_monitor.stop",
                          "calendar.view", "beam.view"],
             # QC desk: dispositions held stock on the Quarantine Packing page and
             # scraps bad lots. Read-only everywhere else — releasing to packing is

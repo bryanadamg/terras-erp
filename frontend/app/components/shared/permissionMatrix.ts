@@ -159,7 +159,7 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     weaving_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('export', 'Export Excel'), VIEW],
     // No lifecycle verbs: a dye batch is started and completed from the Dyeing
     // Orders tab under work_order.log. export takes the grid off as Excel.
-    dyeing_monitor: [A('export', 'Export Excel'), VIEW],
+    dyeing_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('export', 'Export Excel'), VIEW],
     calendar: [EDIT, VIEW],
     beam: [A('unmount', 'Unmount'), VIEW],
 
