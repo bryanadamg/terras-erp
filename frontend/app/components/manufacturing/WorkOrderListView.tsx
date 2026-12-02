@@ -89,6 +89,7 @@ interface Props {
 
 interface FlatWO {
     id: string;
+    code?: string | null;
     sequence: number;
     name: string;
     work_center_id?: string;
@@ -246,11 +247,6 @@ export default function WorkOrderListView({
     );
 
     useEffect(() => {
-        const woId = new URLSearchParams(window.location.search).get('wo');
-        if (woId) setHighlightWOId(woId);
-    }, []);
-
-    useEffect(() => {
         if (!expandedWOId || woQrUrls[expandedWOId]) return;
         QRCode.toDataURL(expandedWOId, { margin: 4, width: 320, errorCorrectionLevel: 'H' })
             .then(url => setWoQrUrls(prev => ({ ...prev, [expandedWOId]: url })))
@@ -343,10 +339,12 @@ export default function WorkOrderListView({
     }), []);
     const { sorted: sortedWOs, sort, toggle: toggleSort } = useSortable(filtered, sortCols, { key: 'created', dir: -1 });
 
-    // A scanned WO card QR (the WO's id) in the search box opens that WO.
+    // A scanned WO card QR (the WO's id) or a ?wo=<code> link (page.tsx puts the
+    // code in the search box) opens that WO once its row has loaded.
     useEffect(() => {
-        const id = woSearch.trim();
-        if (flatWOs.some(w => w.id === id)) setHighlightWOId(id);
+        const q = woSearch.trim();
+        const hit = q && flatWOs.find(w => w.id === q || w.code === q);
+        if (hit) setHighlightWOId(hit.id);
     }, [woSearch, flatWOs]);
 
     useEffect(() => {
