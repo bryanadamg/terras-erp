@@ -507,6 +507,24 @@ def _net_price(price, po_vat, incl) -> Optional[float]:
     return price
 
 
+def _po_header_search(like: str):
+    """The PO-level half of the list search: its own codes, supplier, and any receipt's
+    surat jalan no. or vendor lot. Shared with the Excel export so a PO the list finds
+    exports with the same search."""
+    return or_(
+        PurchaseOrder.po_number.ilike(like),
+        PurchaseOrder.code.ilike(like),
+        PurchaseOrder.supplier_id.in_(select(Partner.id).filter(Partner.name.ilike(like))),
+        PurchaseOrder.id.in_(select(GoodsReceipt.po_id).filter(GoodsReceipt.delivery_note_number.ilike(like))),
+        PurchaseOrder.id.in_(
+            select(GoodsReceipt.po_id)
+            .join(GoodsReceiptLine, GoodsReceiptLine.receipt_id == GoodsReceipt.id)
+            .join(Batch, Batch.id == GoodsReceiptLine.batch_id)
+            .filter(Batch.vendor_lot.ilike(like))
+        ),
+    )
+
+
 async def purchase_report_rows(
     db: AsyncSession, kind: str, date_from: Optional[date], date_to: Optional[date],
     supplier_id: Optional[uuid.UUID], search: Optional[str], status: Optional[str],
@@ -537,7 +555,7 @@ async def purchase_report_rows(
         if cats:
             q = q.where(Item.category_id.in_(cats))
         if term:
-            q = q.where(or_(Item.code.ilike(term), Item.name.ilike(term), PurchaseOrder.po_number.ilike(term), Partner.name.ilike(term)))
+            q = q.where(or_(Item.code.ilike(term), Item.name.ilike(term), _po_header_search(term)))
         res = (await db.execute(q.order_by(PurchaseOrder.order_date.desc(), PurchaseOrder.po_number, Item.code))).all()
         variants = await _variant_names(db, {r[0].id for r in res})
         for line, po, sup, item, cat in res:
@@ -581,7 +599,9 @@ async def purchase_report_rows(
         q = q.where(Item.category_id.in_(cats))
     if term:
         q = q.where(or_(Item.code.ilike(term), Item.name.ilike(term), PurchaseOrder.po_number.ilike(term),
-                        Partner.name.ilike(term), GoodsReceipt.delivery_note_number.ilike(term)))
+                        PurchaseOrder.code.ilike(term), Partner.name.ilike(term),
+                        GoodsReceipt.delivery_note_number.ilike(term),
+                        Batch.batch_number.ilike(term), Batch.vendor_lot.ilike(term)))
     res = (await db.execute(q.order_by(GoodsReceipt.receipt_date.desc(), PurchaseOrder.po_number, Item.code))).all()
     variants = await _variant_names(db, {r[4] for r in res})
     rows = []
@@ -680,20 +700,11 @@ async def get_purchase_orders(
         # carry their PO line's item, so the PO-line item match covers both.
         like = f"%{search}%"
         cond = or_(
-            PurchaseOrder.po_number.ilike(like),
-            PurchaseOrder.code.ilike(like),
-            PurchaseOrder.supplier_id.in_(select(Partner.id).filter(Partner.name.ilike(like))),
+            _po_header_search(like),
             PurchaseOrder.id.in_(
                 select(PurchaseOrderLine.purchase_order_id)
                 .join(Item, Item.id == PurchaseOrderLine.item_id)
                 .filter(Item.code.ilike(like))
-            ),
-            PurchaseOrder.id.in_(select(GoodsReceipt.po_id).filter(GoodsReceipt.delivery_note_number.ilike(like))),
-            PurchaseOrder.id.in_(
-                select(GoodsReceipt.po_id)
-                .join(GoodsReceiptLine, GoodsReceiptLine.receipt_id == GoodsReceipt.id)
-                .join(Batch, Batch.id == GoodsReceiptLine.batch_id)
-                .filter(Batch.vendor_lot.ilike(like))
             ),
         )
         query = query.filter(cond)
