@@ -10,7 +10,7 @@ import { colorLabel } from '../components/shared/xpTheme';
 import { API_BASE } from '../components/shared/apiBase';
 
 export default function SalesOrdersPage() {
-    const { items, attributes, salesOrders, partners, bomsLookup: boms, refreshSalesOrders, authFetch, filters: { setSoSearch } } = useData();
+    const { items, attributes, salesOrders, partners, bomsLookup: boms, refreshSalesOrders, authFetch, filters: { setSoSearch, setSoStatusFilter, setSoCustomerSearch } } = useData();
     const { showToast } = useToast();
     const { confirm } = useConfirm();
     const router = useRouter();
@@ -24,10 +24,14 @@ export default function SalesOrdersPage() {
         const so = searchParams.get('so');
         if (so && so !== consumedSoRef.current) {
             consumedSoRef.current = so;
+            // A link names one order: drop a status chip or customer search left on
+            // from before, or the order it points at can be filtered out.
+            setSoStatusFilter('ALL');
+            setSoCustomerSearch('');
             setSoSearch(so);
             router.replace('/sales-orders');
         }
-    }, [searchParams, router, setSoSearch]);
+    }, [searchParams, router, setSoSearch, setSoStatusFilter, setSoCustomerSearch]);
 
 
     // The SO item + combo pickers live inside SalesOrderView's create/edit modal and
