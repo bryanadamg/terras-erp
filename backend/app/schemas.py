@@ -4594,6 +4594,9 @@ class WorkQueueMaterial(BaseModel):
     # Auxiliary chemicals are reported but never block the order.
     is_substrate: bool = False
     mounted_pcs: int = 0
+    # Beam rows: warped beam lots in the beam store claimed for this order (not
+    # yet mounted). Staged = kg on the loom, Free pool / Allocated = store lots.
+    store_pcs: int = 0
     required_pcs: int = 0
     incoming_qty: float = 0
     incoming_mo_code: str | None = None
