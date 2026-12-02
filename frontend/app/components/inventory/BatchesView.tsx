@@ -660,6 +660,12 @@ export default function BatchesView({ items, locations, categories, workCenters,
         setLotLabels([newLot]);   // the recycled goods need a new label on the rack
         return;
       }
+      // Writing a lot off zeroes its stock for good — a second step, as a delete gets.
+      if (!(await confirm({
+        title: `Dispose ${batch.batch_number}`,
+        message: `Write off ${Number(batch.remaining ?? 0).toFixed(2)} of ${batch.batch_number}? Its stock is zeroed and this cannot be undone.`,
+        confirmText: 'Dispose', variant: 'danger',
+      }))) return;
       const res = await authFetch(`${apiBase}/batches/${batch.id}/dispose`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

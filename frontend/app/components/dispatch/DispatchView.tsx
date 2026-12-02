@@ -236,7 +236,11 @@ export default function DispatchView() {
     };
 
     const doAction = async (shp: any, action: string, confirmText?: string) => {
-        if (confirmText && !(await confirm({ title: 'Confirm', message: confirmText, variant: action === 'dispatch' ? 'success' : 'warning' }))) return;
+        if (confirmText && !(await confirm({
+            title: action === 'cancel' ? `Cancel ${shp.code}` : 'Confirm', message: confirmText,
+            confirmText: action === 'cancel' ? 'Cancel Shipment' : undefined,
+            variant: action === 'dispatch' ? 'success' : action === 'cancel' ? 'danger' : 'warning',
+        }))) return;
         const res = await authFetch(`${API_BASE}/shipments/${shp.id}/${action}`, { method: 'POST' });
         if (!res.ok) {
             const e = await res.json().catch(() => ({}));
