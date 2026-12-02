@@ -99,10 +99,12 @@ export default function RootLayout({
             hydration. The script is terras-ui's, built from the same constants
             that module and scale.css agree on, so the list can't drift from the
             one the picker offers. */}
-        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
+        {/* suppressHydrationWarning on both boot scripts: extensions inject their own
+            <script> at the top of <head>, shifting these against React's markup. */}
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: bootScript }} />
         {/* Sidebar pinned vs hover rail, onto <html> before first paint so the
             boot placeholder already has the right width (sidebarPin.ts). */}
-        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_PIN_BOOT }} />
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: SIDEBAR_PIN_BOOT }} />
       </head>
       <body>
         <SWRegister />
