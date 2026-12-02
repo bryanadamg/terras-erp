@@ -44,7 +44,7 @@ from app.models.item import Item
 from app.models.stock_balance import StockBalance
 from app.models.batch import Batch, BatchConsumption
 from app.models.dyeing_setting import DyeingRun
-from app.api.batches import generate_batch_number
+from app.api.batches import generate_batch_number, _require_lot_scope
 from datetime import datetime
 from typing import Optional
 from app.core.ws_manager import manager
@@ -2137,6 +2137,10 @@ async def reject_mo_completion(
         batch = b_res.scalars().first()
         if payload.output_batch_id and not batch:
             raise HTTPException(status_code=404, detail="Output lot not found")
+    # Same wall as Lot Management: the item's category, the lot's bins and a hand-picked
+    # defect store. The routed store is configuration, not the operator's choice.
+    await _require_lot_scope(db, current_user, batch.id if batch else None,
+                             payload.reject_location_id, item_id=mo.item_id)
 
     comp.rejected = True
     comp.reject_reason = (payload.reason or "").strip() or None

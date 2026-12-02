@@ -27,6 +27,7 @@ from app.models.routing import WorkCenter
 from app.models.uom import UOM, UOMFactor
 from app.api.auth import require_permission, require_any_permission, user_has_permission
 from app.api.sales import line_size_measurement
+from app.api.batches import _require_lot_scope
 from app.models.auth import User
 from app.services import (
     audit_service, kpi_service, stock_service, packing_service, so_fulfilment_service,
@@ -1495,6 +1496,9 @@ async def reject_packing_completion(
     else:
         targets = good_units
     whole = len(targets) >= len(good_units)
+    # Same wall as Lot Management, per carton; the routed defect store is configuration.
+    for b in targets:
+        await _require_lot_scope(db, current_user, b.id, payload.reject_location_id)
 
     grade = reject_service.normalize_grade(payload.usable)
     reject_loc = await reject_service.resolve_reject_location(
