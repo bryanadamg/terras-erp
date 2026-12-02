@@ -23,6 +23,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { API_BASE } from '../shared/apiBase';
 import { matchSubBOM } from '../shared/bomMatch';
 import { useUser } from '../../context/UserContext';
+import { useConfirm } from '../../context/ConfirmContext';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 const WOCompletionModal = dynamic(() => import('./WOCompletionModal'), { ssr: false });
 
@@ -87,6 +88,18 @@ export default function ManufacturingOrdersTab({
     const canPrint = useUser().hasPermission('manufacturing_order.print');
     // Close and reopen are one authority server-side (update_mo_status).
     const canClose = useUser().hasPermission('manufacturing_order.close');
+    // Cancel goes through the status route (manufacturing_order.edit) and is a close.
+    const canCancel = useUser().hasPermission('manufacturing_order.edit') && canClose;
+    const { confirm } = useConfirm();
+    const cancelMO = async (mo: any) => {
+        const ok = await confirm({
+            title: `Cancel ${mo.code}`,
+            message: `Cancel manufacturing order ${mo.code}? Its child orders and every open work order under it are cancelled too, and lots staged to them are released. Work already completed is kept.`,
+            confirmText: 'Cancel Order',
+            variant: 'danger',
+        });
+        if (ok) onUpdateStatus(mo.id, 'CANCELLED');
+    };
     const { formatCustom: tzFmt } = useTimezone();
     const {
         getItemName, getItemCode, getItemUom, getItemEnds, uomBadgeStyle,
@@ -658,6 +671,11 @@ export default function ManufacturingOrdersTab({
                             {canClose && selectedNode.status === 'DELIVERED' && (
                                 <button className="btn btn-sm btn-success py-0 px-2" style={{ fontSize: '0.72rem' }} onClick={() => onUpdateStatus(selectedNode.id, 'COMPLETED')}>
                                     <i className="bi bi-lock-fill me-1"></i>Close Order
+                                </button>
+                            )}
+                            {canCancel && ['PENDING', 'IN_PROGRESS', 'DELIVERED'].includes(selectedNode.status) && (
+                                <button className="btn btn-sm btn-outline-danger py-0 px-2" style={{ fontSize: '0.72rem' }} onClick={() => cancelMO(selectedNode)}>
+                                    <i className="bi bi-x-octagon me-1"></i>Cancel Order
                                 </button>
                             )}
                             {canClose && selectedNode.status === 'COMPLETED' && (

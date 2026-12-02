@@ -522,6 +522,7 @@ export default function ManufacturingView({
                               prProgressFilter={prProgressFilter}
                               setPrProgressFilter={setPrProgressFilter}
                               onDeleteProductionRun={onDeleteProductionRun}
+                              onUpdatePRStatus={onUpdatePRStatus}
                               canManage={canManage}
                               companyProfile={companyProfile}
                               helpers={helpers}

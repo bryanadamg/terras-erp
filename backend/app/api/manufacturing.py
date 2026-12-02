@@ -1195,9 +1195,10 @@ async def update_manufacturing_order_status(mo_id: str, status: str, db: AsyncSe
     if status not in valid_statuses:
         raise HTTPException(status_code=400, detail="Invalid status")
 
-    # Closing and reopening a closed order are the same authority: otherwise `edit`
-    # alone undoes a close it could never have made.
-    if (status == "COMPLETED" or previous_status == "COMPLETED") and status != previous_status             and not user_has_permission(current_user, 'manufacturing_order.close'):
+    # Closing, cancelling and reopening either are the same authority: otherwise
+    # `edit` alone undoes a close it could never have made.
+    if ({"COMPLETED", "CANCELLED"} & {status, previous_status}) and status != previous_status \
+            and not user_has_permission(current_user, 'manufacturing_order.close'):
         raise HTTPException(status_code=403, detail="Missing permission: manufacturing_order.close")
 
     if status == "IN_PROGRESS" and previous_status != "IN_PROGRESS":
@@ -1218,6 +1219,13 @@ async def update_manufacturing_order_status(mo_id: str, status: str, db: AsyncSe
         # Stock movement is owned by WO completions — no bulk deduct/credit here.
 
     mo.status = status
+
+    # A cancel stops the whole order: its child MOs and every open work order under
+    # them (which frees their staged lots, loom runs and dye baths).
+    cancelled_mos, cancelled_wos, cancel_stops, cancel_dyed = [], [], [], []
+    if status == "CANCELLED" and previous_status != "CANCELLED":
+        cancelled_mos, cancelled_wos, cancel_stops, cancel_dyed = await mrp_service.cancel_mo_tree(
+            db, [mo.id], username=current_user.username)
 
     # Closing an MO does not cascade to its work orders in this codebase, so the loom
     # runs have to be closed from here too — by mo_id, which also catches runs started
@@ -1243,8 +1251,9 @@ async def update_manufacturing_order_status(mo_id: str, status: str, db: AsyncSe
     await db.commit()
 
     await audit_service.log_activity(db, current_user.id, "STATUS_CHANGE", "ManufacturingOrder", mo_id, f"{previous_status} -> {status}")
+    await mrp_service.audit_cancel_cascade(db, current_user.id, mo.code, cancelled_mos, cancelled_wos, cancel_dyed, skip_mo_id=mo.id)
     await weaving_service.audit_and_broadcast_stops(
-        db, current_user.id, stopped_runs, f"MO {status.lower()}")
+        db, current_user.id, stopped_runs + cancel_stops, f"MO {status.lower()}")
     await manager.broadcast({"type": "MANUFACTURING_ORDER_UPDATE", "mo_id": mo_id, "status": status, "code": mo.code})
 
     await kpi_service.invalidate_and_broadcast(db, {"type": "KPI_UPDATE"})

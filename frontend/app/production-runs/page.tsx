@@ -138,6 +138,7 @@ export default function ProductionRunsPage() {
     const handleUpdatePRStatus = async (id: string, status: string) => {
         const res = await authFetch(`${API_BASE}/production-runs/${id}/status?status=${encodeURIComponent(status)}`, { method: 'PUT' });
         if (res.ok) refreshManufacturing();
+        else { const err = await res.json().catch(() => ({})); showToast(`Error: ${err.detail || res.status}`, 'danger'); }
         return res;
     };
 

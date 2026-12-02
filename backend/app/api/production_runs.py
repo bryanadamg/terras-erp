@@ -1084,11 +1084,21 @@ async def update_production_run_status(
     if not pr:
         raise HTTPException(status_code=404, detail="Production Run not found")
 
+    previous_status = pr.status
     pr.status = status
     if status == "IN_PROGRESS" and not pr.actual_start_date:
         pr.actual_start_date = datetime.utcnow()
     if status == "COMPLETED" and not pr.actual_end_date:
         pr.actual_end_date = datetime.utcnow()
+
+    # Cancelling a run cancels every open MO in it (its shared components included,
+    # which belong to this run), their child MOs and their open work orders.
+    cancelled = ([], [], [], [])
+    if status == "CANCELLED" and previous_status != "CANCELLED":
+        run_mo_ids = (await db.execute(
+            select(ManufacturingOrder.id).where(ManufacturingOrder.production_run_id == pr.id)
+        )).scalars().all()
+        cancelled = await mrp_service.cancel_mo_tree(db, run_mo_ids, username=current_user.username)
 
     await db.commit()
     await audit_service.log_activity(
@@ -1096,6 +1106,11 @@ async def update_production_run_status(
         entity_type="ProductionRun", entity_id=pr_id,
         details=f"Status -> {status}"
     )
+    mos, wos, stops, dyed = cancelled
+    await mrp_service.audit_cancel_cascade(db, current_user.id, pr.code, mos, wos, dyed)
+    if stops:
+        from app.services import weaving_service
+        await weaving_service.audit_and_broadcast_stops(db, current_user.id, stops, "production run cancelled")
     await manager.broadcast({"type": "PRODUCTION_RUN_UPDATE", "pr_id": pr_id, "status": status})
 
     result = await db.execute(

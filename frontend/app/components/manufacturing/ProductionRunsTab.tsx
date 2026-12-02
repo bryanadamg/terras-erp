@@ -15,6 +15,7 @@ import { lvSubTh, lvSubTd, lvSubTable, lvSubRow, ExpanderCell, lvZebra, lvThead,
 import { EXPANDER_COL_W as LV_EXPANDER_COL_W } from '@bryanadamg/terras-ui/components/Table';
 import { API_BASE } from '../shared/apiBase';
 import { useUser } from '../../context/UserContext';
+import { useConfirm } from '../../context/ConfirmContext';
 const PRMaterialPullSheetModal = dynamic(() => import('./PRMaterialPullSheetModal'), { ssr: false });
 
 // Column defs for the expanded row's material table. Module-level so the loading
@@ -103,6 +104,7 @@ export default function ProductionRunsTab({
     prProgressFilter,
     setPrProgressFilter,
     onDeleteProductionRun,
+    onUpdatePRStatus,
     canManage,
     companyProfile,
     helpers,
@@ -113,6 +115,17 @@ export default function ProductionRunsTab({
     const router = useRouter();
     const { authFetch, loading: dataLoading, pagination } = useData();
     const canPrint = useUser().hasPermission('production_run.print');
+    const canCancelRun = useUser().hasPermission('production_run.edit');
+    const { confirm } = useConfirm();
+    const cancelRun = async (pr: any) => {
+        const ok = await confirm({
+            title: `Cancel ${pr.code}`,
+            message: `Cancel production run ${pr.code}? Every open manufacturing order in it, their child orders and open work orders are cancelled too, and lots staged to them are released. Work already completed is kept.`,
+            confirmText: 'Cancel Run',
+            variant: 'danger',
+        });
+        if (ok) await onUpdatePRStatus?.(pr.id, 'CANCELLED');
+    };
 
     // Skeleton sizing: measure one real row so the placeholders shown on the next
     // load are exactly as tall as the rows that replace them.
@@ -773,7 +786,7 @@ export default function ProductionRunsTab({
                 </div>
             )}
             <Pager page={prPage} total={prTotal} pageSize={pageSize} onPageChange={setPrPage} hideWhenEmpty />
-            {/* Floating "more actions" menu — Delete */}
+            {/* Floating "more actions" menu — Cancel, Delete */}
             {openPrMenuId && (() => {
                 const menuPR = (productionRuns || []).find((p: any) => p.id === openPrMenuId);
                 if (!menuPR) return null;
@@ -781,6 +794,7 @@ export default function ProductionRunsTab({
                     <FloatingMenu
                         pos={prMenuPos}
                         items={[
+                            { key: 'cancel', icon: 'bi-x-octagon', label: 'Cancel Run', danger: true, hidden: !canCancelRun || ['COMPLETED', 'CANCELLED'].includes(menuPR.status), onClick: () => { closePrMenu(); cancelRun(menuPR); } },
                             { key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true, hidden: !canManage, onClick: () => { closePrMenu(); onDeleteProductionRun(menuPR.id); } },
                         ]}
                     />
