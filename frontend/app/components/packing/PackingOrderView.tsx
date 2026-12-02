@@ -281,8 +281,9 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
     const canCreate = hasPermission('packing_order.create');
     const canEdit = hasPermission('packing_order.edit');
     const canDelete = hasPermission('packing_order.delete');
-    // Packing cartons is `log`; edit also opens the pack screen (setup fields).
-    const canPack = hasPermission('packing_order.log') || canEdit;
+    // Packing cartons, rejecting them and the pack screen's setup all post under `log`;
+    // edit alone opens the order read-only.
+    const canPack = hasPermission('packing_order.log');
     const router = useRouter();
 
     // Page window, fetch, `loading` (true from first paint, so the list shows the
@@ -900,7 +901,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                         items={[
                             // Open/Pack is inline on the row for anyone who can pack; the menu
                             // still carries it for closed orders and read-only users.
-                            { key: 'open', label: closed ? 'View' : 'Pack', icon: 'bi-box-seam', hidden: canPack && !closed, onClick: () => { menuClose(); setDetail(po); } },
+                            { key: 'open', label: 'View', icon: 'bi-eye', hidden: canPack && !closed, onClick: () => { menuClose(); setDetail(po); } },
                             { key: 'card', label: 'Print Packing Card', icon: 'bi-printer', onClick: () => { menuClose(); setPrintCard(po); } },
                             { key: 'labels', label: 'Print Carton Labels', icon: 'bi-tags', hidden: !(po.packed_units || []).length, onClick: () => { menuClose(); setPrintLabels({ order: po, units: po.packed_units || [] }); } },
                             { key: 'cancel', label: 'Cancel Order', icon: 'bi-x-octagon', danger: true, hidden: !canEdit || closed, onClick: () => { menuClose(); setOrderStatus(po, 'CANCELLED'); } },
@@ -1925,7 +1926,7 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
 function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById, locPickerTreeOptions, machineOptions, authFetch, showToast, onClose, onChanged, onPrintCard, onPrintLabels }: any) {
     const { hasPermission } = useUser();
     const { formatDateTime: tzDateTime } = useTimezone();
-    const canPack = hasPermission('packing_order.log') || hasPermission('packing_order.edit');
+    const canPack = hasPermission('packing_order.log');
     const [po, setPo] = useState<any>(initialPo);
     const closed = po.status === 'COMPLETED' || po.status === 'CANCELLED';
     const readOnly = closed || !canPack;

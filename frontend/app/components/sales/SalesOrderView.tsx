@@ -146,7 +146,8 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   // One reason modal for both ways an order is closed early: a short close of a
   // partly shipped order, or a customer cancel (PR/MOs, if any, are left as they are).
   const [shortClose, setShortClose] = useState<{ so: any; reason: string; mode?: 'cancel' } | null>(null);
-  const canClose = hasPermission('sales_order.close');
+  // PUT /status needs edit; moving to or from DELIVERED/CANCELLED also needs close.
+  const canClose = hasPermission('sales_order.edit') && hasPermission('sales_order.close');
 
   const openLineage = async (so: any) => {
     setLineageSO(so);
@@ -2273,11 +2274,11 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                            <XPActionButton tone="primary" icon="bi-collection-play"
                                                title="Create Production Run" onClick={() => onGenerateWO(so)} />
                                        )}
-                                       {canManage && so.status === 'SENT' && (
+                                       {canClose && so.status === 'SENT' && (
                                            <XPActionButton tone="success" icon="bi-check2-all"
                                                title="Mark as Delivered" onClick={() => onUpdateSOStatus(so.id, 'DELIVERED')} />
                                        )}
-                                       {canManage && so.status === 'PARTIAL' && (
+                                       {canClose && so.status === 'PARTIAL' && (
                                            <XPActionButton tone="warning" icon="bi-check2-square"
                                                title="Close short — mark delivered without shipping the rest"
                                                onClick={() => setShortClose({ so, reason: '' })} />

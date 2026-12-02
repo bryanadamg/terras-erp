@@ -1276,6 +1276,8 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
     // ever racing an unsaved local edit.
     const [pl, setPl] = useState<any>(initialPl);
     const readOnly = pl.status === 'DISPATCHED' || pl.status === 'CANCELLED' || !canManage;
+    // Confirming a carton is POST /scan (pick_list.scan) — a picker may hold it without edit.
+    const canScan = pl.status !== 'DISPATCHED' && pl.status !== 'CANCELLED' && hasPermission('pick_list.scan');
 
     const [so, setSo] = useState<any | null>(null);
     const [soLoading, setSoLoading] = useState(true);
@@ -1333,7 +1335,7 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
     // Re-focus once the box is re-enabled after a scan — focusing in scan()'s
     // finally ran while it was still disabled, so every scan after the first
     // went nowhere.
-    useEffect(() => { if (!readOnly && !scanning) scanRef.current?.focus(); }, [readOnly, scanning]);
+    useEffect(() => { if (canScan && !scanning) scanRef.current?.focus(); }, [canScan, scanning]);
 
     const applyServer = (fresh: any) => {
         setPl(fresh);
@@ -1452,7 +1454,7 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
                 </div>
 
                 {/* Scan */}
-                {!readOnly && (
+                {canScan && (
                     <>
                         <div style={sectionTitle}>Scan Cartons</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1595,7 +1597,7 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
                                             ) : (
                                                 <RowCheckboxCell
                                                     checked={false}
-                                                    disabled={readOnly || scanning}
+                                                    disabled={!canScan || scanning}
                                                     onChange={() => scan(r.batch_number)}
                                                     label={`carton ${r.batch_number}`}
                                                     tdStyle={td}

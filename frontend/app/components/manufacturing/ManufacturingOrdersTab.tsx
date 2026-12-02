@@ -86,10 +86,9 @@ export default function ManufacturingOrdersTab({
     const { showToast } = useToast();
     const { authFetch, fetchData, loading: dataLoading, pagination } = useData();
     const canPrint = useUser().hasPermission('manufacturing_order.print');
-    // Close and reopen are one authority server-side (update_mo_status).
-    const canClose = useUser().hasPermission('manufacturing_order.close');
-    // Cancel goes through the status route (manufacturing_order.edit) and is a close.
-    const canCancel = useUser().hasPermission('manufacturing_order.edit') && canClose;
+    // Close, reopen and cancel all go through the status route (manufacturing_order.edit),
+    // which also requires manufacturing_order.close for each of them.
+    const canClose = useUser().hasPermission('manufacturing_order.edit') && useUser().hasPermission('manufacturing_order.close');
     const { confirm } = useConfirm();
     const cancelMO = async (mo: any) => {
         const ok = await confirm({
@@ -673,7 +672,7 @@ export default function ManufacturingOrdersTab({
                                     <i className="bi bi-lock-fill me-1"></i>Close Order
                                 </button>
                             )}
-                            {canCancel && ['PENDING', 'IN_PROGRESS', 'DELIVERED'].includes(selectedNode.status) && (
+                            {canClose && ['PENDING', 'IN_PROGRESS', 'DELIVERED'].includes(selectedNode.status) && (
                                 <button className="btn btn-sm btn-outline-danger py-0 px-2" style={{ fontSize: '0.72rem' }} onClick={() => cancelMO(selectedNode)}>
                                     <i className="bi bi-x-octagon me-1"></i>Cancel Order
                                 </button>

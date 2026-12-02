@@ -152,6 +152,9 @@ export default function WorkOrderPanel({
     const canEditBase = hasPermission('work_order.edit');
     const canLog = (wo: any) => canLogBase && hasWorkCenterScope(wo.work_center_type);
     const canEdit = (wo: any) => canEditBase && hasWorkCenterScope(wo.work_center_type);
+    // Staging and deleting have their own codes on the backend (work_order.stage / .delete).
+    const canStage = (wo: any) => hasPermission('work_order.stage') && hasWorkCenterScope(wo.work_center_type);
+    const canDelete = (wo: any) => hasPermission('work_order.delete') && hasWorkCenterScope(wo.work_center_type);
     // Scan-to-stage is for the steps whose input arrives as printed, individually
     // numbered units the operator scans in rather than picking by hand: greige bags
     // into dyeing, dyed lots into setting, warp beams (and weft lots) into weaving.
@@ -765,7 +768,7 @@ export default function WorkOrderPanel({
 
                                     {/* Actions — icon-only inline buttons + a [...] menu for Print/Edit/Delete */}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'nowrap', justifyContent: 'flex-end', justifySelf: 'end' }}>
-                                        {canEdit(wo) && woHasStaging(wo) && wo.status !== 'COMPLETED' && wo.status !== 'CANCELLED' && (
+                                        {canStage(wo) && woHasStaging(wo) && wo.status !== 'COMPLETED' && wo.status !== 'CANCELLED' && (
                                             <XPActionButton
                                                 tone="primary"
                                                 icon={isWeaving(wo) ? 'bi-arrow-bar-up' : 'bi-box-seam'}
@@ -980,7 +983,7 @@ export default function WorkOrderPanel({
                             },
                             {
                                 key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true,
-                                hidden: !canEdit(menuWO),
+                                hidden: !canDelete(menuWO),
                                 onClick: () => { closeMenu(); onDelete(menuWO.id); },
                             },
                         ]}
