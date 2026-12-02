@@ -11,7 +11,7 @@ import ModalWrapper from '../shared/ModalWrapper';
 import { useToast } from '../shared/Toast';
 import { useData } from '../../context/DataContext';
 import type { PrintSettings } from './MOPrintModal';
-import { STATUS_COLORS, useFloatingMenu, MenuTriggerButton, FloatingMenu, ProgressBar, CodeChip, CODE_FONT, xpFont, TableSkeleton, useTableSkeletonMetrics, StatusChip, CHIP_RADIUS, VariantChip, colorHexFor, colorLabel, colorTitle, BUTTON_RADIUS, XP_BTN, Chip, XPActionButton, ModalFooterActions, LocationChip } from '../shared/xpTheme';
+import { STATUS_COLORS, useFloatingMenu, MenuTriggerButton, FloatingMenu, ProgressBar, CodeChip, CODE_FONT, xpFont, TableSkeleton, useTableSkeletonMetrics, StatusChip, CHIP_RADIUS, VariantChip, colorHexFor, colorLabel, colorTitle, XP_BTN, Chip, XPActionButton, ModalFooterActions, LocationChip, xpBtn } from '../shared/xpTheme';
 import { ExpandedRowPanel, ExpandedRowPanelBody, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { lvSubTh, lvSubTd, lvSubTable, lvSubRow, ExpanderCell, lvZebra, lvThead, lvTh, TableEmpty, Dash, ResizableTable } from '../shared/listViewTheme';
@@ -678,21 +678,21 @@ export default function ManufacturingOrdersTab({
                             {canClose && ['PENDING', 'IN_PROGRESS', 'DELIVERED'].includes(selectedNode.status) && (
                                 <button
                                     className={XP_BTN}
-                                    style={{ fontFamily: xpFont, fontSize: '10px', padding: '1px 8px', background: 'linear-gradient(to bottom,#f0efe6,#dddbd0)', border: '1px solid', borderColor: '#dfdfdf #808080 #808080 #dfdfdf', cursor: 'pointer', color: '#8a1a1a', borderRadius: BUTTON_RADIUS }}
+                                    style={xpBtn({ fontSize: '10px', padding: '1px 8px', color: '#8a1a1a' })}
                                     onClick={() => cancelMO(selectedNode)}
                                 >
                                     <i className="bi bi-x-octagon me-1"></i>Cancel Order
                                 </button>
                             )}
                             {canClose && selectedNode.status === 'COMPLETED' && (
-                                <button className="btn btn-sm btn-outline-secondary py-0 px-2" style={{ fontSize: '0.72rem' }} onClick={() => onUpdateStatus(selectedNode.id, 'IN_PROGRESS')}>
+                                <button className={XP_BTN} style={xpBtn({ fontSize: '10px', padding: '1px 8px' })} onClick={() => onUpdateStatus(selectedNode.id, 'IN_PROGRESS')}>
                                     <i className="bi bi-unlock me-1"></i>Reopen
                                 </button>
                             )}
                             {canPrint && <button
                                 title="Print this MO"
                                 className={XP_BTN}
-                                style={{ fontFamily: xpFont, fontSize: '10px', padding: '1px 8px', background: 'linear-gradient(to bottom,#f0efe6,#dddbd0)', border: '1px solid', borderColor: '#dfdfdf #808080 #808080 #dfdfdf', cursor: 'pointer', color: '#000', borderRadius: BUTTON_RADIUS }}
+                                style={xpBtn({ fontSize: '10px', padding: '1px 8px' })}
                                 onClick={() => handlePrintMO(selectedNode, true)}
                             >
                                 <i className="bi bi-printer me-1"></i>Print
