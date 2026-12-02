@@ -1292,7 +1292,7 @@ async def change_batch_size(
     batch_id: uuid.UUID,
     payload: BatchSizeChange,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('lot.qc_reject')),
+    current_user: User = Depends(require_permission('lot.change_size')),
 ):
     """Change a lot's size; the item and its stock stay as they are.
 

@@ -460,6 +460,8 @@ def seed_rbac(db):
             ("lot.split", "Split Lots"),
             ("lot.delete", "Delete Lots"),
             ("lot.qc_reject", "QC Reject Lots"),
+            ("lot.change_size", "Change Lot Size"),
+            ("lot.print_label", "Print Lot Labels"),
             ("lot.view", "View Lots"),
             # Quarantine Packing — QC hold desk. set_status is the release decision
             # that lets a lot be packed, so it is deliberately separate from lot.*.
@@ -614,7 +616,7 @@ def seed_rbac(db):
                 "uom.create", "uom.edit", "uom.delete", "uom.view",
                 "combo_library.create", "combo_library.edit", "combo_library.delete", "combo_library.view",
                 "packaging_type.create", "packaging_type.edit", "packaging_type.archive", "packaging_type.view",
-                "lot.create", "lot.split", "lot.delete", "lot.qc_reject", "lot.view",
+                "lot.create", "lot.split", "lot.delete", "lot.qc_reject", "lot.change_size", "lot.print_label", "lot.view",
                 "quarantine.view", "quarantine.set_status",
                 "stock_on_hand.create", "stock_on_hand.adjust", "stock_on_hand.move", "stock_on_hand.view",
                 "booking_stock.view", "booking_stock.export",
@@ -659,7 +661,7 @@ def seed_rbac(db):
             # the only write this role owns.
             "QC Inspector": [
                 "quarantine.view", "quarantine.set_status",
-                "lot.qc_reject", "lot.view",
+                "lot.qc_reject", "lot.change_size", "lot.print_label", "lot.view",
                 "stock_on_hand.view", "manufacturing_order.view", "work_order.view",
                 "item.view",
                 "production_output.view",

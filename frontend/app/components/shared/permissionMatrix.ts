@@ -131,7 +131,7 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     // deleting it would blank the box name on labels and notes already printed.
     packaging_type: [CREATE, EDIT, A('archive', 'Delete/Deactivate'), A('export', 'Export Excel'), VIEW],
 
-    lot: [CREATE, A('split', 'Split'), DELETE, A('qc_reject', 'QC Reject'), A('export', 'Export Excel'), VIEW],
+    lot: [CREATE, A('split', 'Split'), DELETE, A('qc_reject', 'QC Reject'), A('change_size', 'Change Size'), A('print_label', 'Print Label'), A('export', 'Export Excel'), VIEW],
     // set_status is the release-to-packing decision, so it is its own grant
     // rather than being folded into an edit right.
     quarantine: [A('set_status', 'Set Status'), A('export', 'Export Excel'), VIEW],

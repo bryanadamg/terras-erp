@@ -137,6 +137,8 @@ export default function BatchesView({ items, locations, categories, workCenters,
   const canSplit = hasPermission('lot.split');
   const canDelete = hasPermission('lot.delete');      // delete + write-off dispose
   const canQcReject = hasPermission('lot.qc_reject'); // reject + reassign dispose
+  const canChangeSize = hasPermission('lot.change_size');
+  const canPrintLabel = hasPermission('lot.print_label');
 
   const PAGE_SIZE = 50;
   const [itemFilter, setItemFilter] = useState('');
@@ -1218,7 +1220,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
                           {(canDelete || canQcReject) && isRejectGrade(b.quality_status) && (b.remaining ?? 0) > 0 && (
                             <XPActionButton tone="danger" icon="bi-trash" title={DISPOSE_TITLE} onClick={() => openDispose(b)} />
                           )}
-                          <MenuTriggerButton onClick={e => toggle(b.id, e)} />
+                          {(canPrintLabel || canChangeSize || canDelete) && <MenuTriggerButton onClick={e => toggle(b.id, e)} />}
                         </div>
                       </td>
                     </tr>
@@ -1760,8 +1762,8 @@ export default function BatchesView({ items, locations, categories, workCenters,
           <FloatingMenu
             pos={pos}
             items={[
-              { key: 'label', label: 'Print Label', icon: 'bi-printer', title: labelTitle, onClick: () => { close(); openBatchLabel(b); } },
-              { key: 'size', label: 'Change Size', icon: 'bi-arrows-angle-expand', hidden: !canQcReject || b.quality_status === 'DISPOSED', onClick: () => { close(); openSizeChange(b); } },
+              { key: 'label', label: 'Print Label', icon: 'bi-printer', title: labelTitle, hidden: !canPrintLabel, onClick: () => { close(); openBatchLabel(b); } },
+              { key: 'size', label: 'Change Size', icon: 'bi-arrows-angle-expand', hidden: !canChangeSize || b.quality_status === 'DISPOSED', onClick: () => { close(); openSizeChange(b); } },
               { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !canDelete, onClick: () => { close(); handleDelete(b); } },
             ]}
           />
