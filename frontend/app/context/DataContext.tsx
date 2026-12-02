@@ -293,8 +293,9 @@ interface DataContextType {
     refreshPurchaseOrders: () => Promise<void>;
     refreshSalesOrders: () => Promise<void>;
     /** Server-paginated samples fetch; omit the query to replay the last one. */
-    loadSamples: (q?: SampleQuery) => Promise<void>;
-    refreshSamples: () => Promise<void>;
+    /** Resolves true only when this call's response was the one applied. */
+    loadSamples: (q?: SampleQuery) => Promise<boolean>;
+    refreshSamples: () => Promise<boolean>;
     refreshItemMetadata: () => Promise<void>;
     refreshRouting: () => Promise<void>;
     handleTabHover: (tab: string) => void;
@@ -1001,8 +1002,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // can overwrite the list with the wrong page.
     const sampleGenRef = useRef(0);
 
-    const loadSamples = useCallback(async (q?: SampleQuery) => {
-        if (!currentUser) return;
+    const loadSamples = useCallback(async (q?: SampleQuery): Promise<boolean> => {
+        if (!currentUser) return false;
         const query = q ? { ...q } : sampleQueryRef.current;
         // focus_id is a one-shot deep-link jump — don't replay it on refresh.
         sampleQueryRef.current = { ...query, focusId: undefined };
@@ -1030,12 +1031,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     colorStats: d.color_stats || {},
                     page: d.page || 1,
                 });
+                return true;
             }
         } catch (e) {
             reportRefreshError('samples', e);
         } finally {
             if (myGen === sampleGenRef.current) setLoadedOnce(prev => ({ ...prev, samples: true }));
         }
+        return false;
     }, [currentUser, reportRefreshError]);
 
     /** Re-run the current samples query after a mutation. */

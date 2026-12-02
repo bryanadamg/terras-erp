@@ -293,13 +293,14 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
 
   // Auto-expand and scroll to highlighted sample from ?highlight= param
   const highlightId = searchParams?.get('highlight');
+  const highlightLoaded = !!highlightId && !!samples?.some((s: any) => s.id === highlightId);
   useEffect(() => {
-      if (!highlightId || !samples?.length) return;
+      if (!highlightLoaded) return;
       setExpandedIds(prev => { const next = new Set(prev); next.add(highlightId); return next; });
       setTimeout(() => {
           highlightRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 150);
-  }, [highlightId, samples?.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [highlightLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Section chrome now comes from the shared <FormSection> (xpTheme).
   const xpLbl: React.CSSProperties = {
@@ -593,10 +594,13 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
   // A ?highlight=<id> deep link must stay reachable even once paginated — the
   // server resolves which page holds that row under the active filters and
   // returns it, so we follow its `page` back into local state (once).
+  // Spent only once a request carrying it is the one applied: a plain-link arrival
+  // reloads the app, so the first pass runs before the user is known and sends
+  // nothing, and a superseded request is discarded — either way the jump was lost
+  // and the list sat on page 1.
   const focusConsumedRef = useRef(false);
   useEffect(() => {
       const focusId = highlightId && !focusConsumedRef.current ? highlightId : undefined;
-      if (focusId) focusConsumedRef.current = true;
       loadSamples({
           page: samplePage,
           search: searchQuery,
@@ -606,7 +610,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
           createdTo,
           focusId,
           unreadOnly,
-      });
+      }).then(applied => { if (applied && focusId) focusConsumedRef.current = true; });
   }, [samplePage, searchQuery, statusFilter, categoryFilter, createdFrom, createdTo, unreadOnly, highlightId, loadSamples]);
 
   useEffect(() => {
