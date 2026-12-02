@@ -368,6 +368,29 @@ async def _child_lot_number(db: AsyncSession, parent: Batch, kind: str) -> str:
     return code
 
 
+@router.post("/labels-printed")
+async def mark_lot_labels_printed(
+    batch_ids: list[uuid.UUID],
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_any_permission("lot.print_label", "work_order.print_label", "lot.view")),
+):
+    """Stamp `label_printed_at` on lots whose sticker was just printed — the lot
+    twin of /packing/{id}/labels-printed, called by the lot label modal from every
+    screen that prints one (Lots, bag scan, loom monitor, leftover beam)."""
+    if not batch_ids:
+        return {"updated": 0}
+    lots = (await db.execute(select(Batch).where(Batch.id.in_(batch_ids)))).scalars().all()
+    now = datetime.utcnow()
+    for b in lots:
+        b.label_printed_at = now
+        await audit_service.log_activity(
+            db, current_user.id, "PRINT", "Batch", str(b.id),
+            f"Printed lot label for {b.batch_number}", commit=False,
+        )
+    await db.commit()
+    return {"updated": len(lots)}
+
+
 @router.post("", response_model=BatchResponse)
 async def create_batch(
     payload: BatchCreate,

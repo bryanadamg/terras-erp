@@ -30,6 +30,7 @@ const LOT_STATUS_FILTERS = [
 import TreeSelect, { buildLocationFilterTree, buildLocationPickerTree, expandLocationFilterValue, buildCategoryTree } from '../shared/TreeSelect';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import { useItemSearch, itemToOption } from '../shared/useEntitySearch';
+import { PrintChip } from '../manufacturing/WorkOrderPanel';
 import { lotSizeText, lotComboLabel, lotColorLabel, type LotVariantAttr } from '../shared/LotChips';
 import { isRejectGrade } from '../shared/rejectDisplay';
 import { useUser } from '../../context/UserContext';
@@ -58,6 +59,7 @@ interface Batch {
   created_at: string;
   ends: number | null;
   source_wo_id: string | null;
+  label_printed_at?: string | null;
   // Produced-lot size (sized greige/dyed lots); snapshot carries the human label.
   bom_size_id?: string | null;
   bom_size_snapshot?: { size_name?: string | null; label?: string | null } | null;
@@ -130,7 +132,7 @@ interface BatchesViewProps {
 
 export default function BatchesView({ items, locations, categories, workCenters, authFetch, apiBase }: BatchesViewProps) {
   const { showToast } = useToast();
-  const { formatDate: tzDate } = useTimezone();
+  const { formatDate: tzDate, formatDateTime: tzDateTime } = useTimezone();
   const { confirm } = useConfirm();
   const { companyProfile, attributes = [], sizes = [], uoms = [] } = useData() as any;
   const { hasPermission } = useUser();
@@ -1204,6 +1206,11 @@ export default function BatchesView({ items, locations, categories, workCenters,
                       <td style={{ ...xpTd(i % 2 === 1), background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>
                         <strong>{b.batch_number}</strong>
                         {qualityChip(b)}
+                        {b.label_printed_at && (
+                          <span style={{ marginLeft: 4 }}>
+                            <PrintChip variant="green" label="Label" title={`Label printed ${tzDateTime(b.label_printed_at)}`} />
+                          </span>
+                        )}
                       </td>
                       <td style={{ ...xpTd(i % 2 === 1), background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{productCell(b)}</td>
                       <td style={{ ...xpTd(i % 2 === 1), textAlign: 'right', background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{b.ends ?? '-'}</td>
@@ -1795,13 +1802,14 @@ export default function BatchesView({ items, locations, categories, workCenters,
           units={cartonLabel.units}
           companyProfile={companyProfile}
           authFetch={authFetch}
+          onPrinted={fetchBatches}
           onClose={() => setCartonLabel(null)}
         />
       )}
 
       {/* ── Lot Label Print (everything else: split leftovers, GR, dyed, manual) ── */}
       {lotLabels && (
-        <LotLabelPrintModal lots={lotLabels} onClose={() => setLotLabels(null)} />
+        <LotLabelPrintModal lots={lotLabels} onPrinted={fetchBatches} onClose={() => setLotLabels(null)} />
       )}
     </div>
   );
