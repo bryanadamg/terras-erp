@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { Fragment, useState, useRef } from 'react';
 import { useToast } from '../shared/Toast';
 import ModalWrapper from '../shared/ModalWrapper';
 import Pager from '../shared/Pager';
@@ -1183,7 +1183,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
                   <TableEmpty colSpan={colSpan} tdStyle={xpTd(false)} message="No lots found." />
                 )}
                 {sortedBatches.map((b, i) => (
-                  <>
+                  <Fragment key={b.id}>
                     <tr
                       key={b.id}
                       style={{ background: expandedRows[b.id] ? rowStateBg('expanded') : lvZebra(i), cursor: 'pointer', color: isDepleted(b) ? '#9a9a9a' : undefined, height: ROW_H }}
@@ -1229,7 +1229,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </ResizableTable>

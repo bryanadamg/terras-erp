@@ -753,7 +753,7 @@ export default function BOMView({
                                                 : lvZebra(index);
 
                                             return (
-                                                <>
+                                                <React.Fragment key={bom.id}>
                                                 <tr
                                                     key={bom.id}
                                                     style={{ background: rowBg, borderBottom: isExpanded ? 'none' : '1px solid #c0bdb5' }}
@@ -841,7 +841,7 @@ export default function BOMView({
                                                     </td>
                                                 </tr>
                                                 {isExpanded && renderDetailPanel(bom)}
-                                                </>
+                                                </React.Fragment>
                                             );
                                         })
                                     )}

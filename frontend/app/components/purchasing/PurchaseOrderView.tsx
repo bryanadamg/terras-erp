@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import CodeConfigModal, { CodeConfig, buildCodeWithCounter } from '../shared/CodeConfigModal';
 import { useToast } from '../shared/Toast';
@@ -917,7 +917,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                        </thead>
                        <tbody ref={listBodyRef}>
                            {pageOrders.map((po: any, rowIndex: number) => (
-                               <>
+                               <Fragment key={po.id}>
                                <tr
                                    key={po.id}
                                    style={{ background: expandedRows[po.id] ? rowStateBg('expanded') : lvZebra(rowIndex), borderBottom: expandedRows[po.id] ? 'none' : '1px solid #c0bdb5' }}
@@ -1104,7 +1104,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                                        </td>
                                    </tr>
                                )}
-                               </>
+                               </Fragment>
                            ))}
                            {pageOrders.length === 0 && (dataLoading.purchaseOrders ? (
                                <TableSkeleton rows={SKEL_PAGE_ROWS} cols={skel.cols ?? 9} tdStyle={tdBase} rowHeight={skel.rowHeight} fillHeight={skel.fillHeight} />
