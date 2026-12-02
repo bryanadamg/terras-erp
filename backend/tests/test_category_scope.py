@@ -45,3 +45,27 @@ def test_lot_management_follows_the_category_scope_too(user_factory, client, aut
     assert client.post("/api/batches", json={"item_id": mine["id"]}, headers=sh).status_code == 200
     assert client.delete(f"/api/batches/{lot_theirs['id']}", headers=sh).status_code == 403
     assert client.delete(f"/api/batches/{lot_mine['id']}", headers=sh).status_code == 200
+
+
+def test_csv_import_holds_the_category_scope(user_factory, client, auth_headers):
+    """A scoped role importing items gets the same wall as creating one: rows in its
+    categories go in; another category, or a brand-new one, is refused per row."""
+    sfx = uuid.uuid4().hex[:6].upper()
+    h = auth_headers
+    mine = client.post("/api/categories", json={"name": f"CI-M-{sfx}"}, headers=h).json()
+    other = client.post("/api/categories", json={"name": f"CI-O-{sfx}"}, headers=h).json()
+    _, sh = user_factory(["item.view", "item.import"], "importer", allowed_categories=[mine["id"]])
+
+    csv = (
+        "Code,Name,UOM,Category\n"
+        f"CI-1-{sfx},ok,kg,{mine['name']}\n"
+        f"CI-2-{sfx},no,kg,{other['name']}\n"
+        f"CI-3-{sfx},no,kg,CI-NEW-{sfx}\n"
+    )
+    r = client.post("/api/items/import", files={"file": ("items.csv", csv, "text/csv")}, headers=sh)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["imported"] == 1, body
+    assert len(body["errors"]) == 2 and all("outside your role" in e for e in body["errors"]), body
+    names = {c["name"] for c in client.get("/api/categories", headers=h).json()}
+    assert f"CI-NEW-{sfx}" not in names

@@ -7,7 +7,7 @@ from app.models.uom import UOM
 from app.models.category import Category
 from app.services import audit_service
 
-async def import_items_csv(db: AsyncSession, file_content: bytes, user_id=None):
+async def import_items_csv(db: AsyncSession, file_content: bytes, user_id=None, category_scope=None):
     """
     Parses a CSV file and bulk creates items.
     Expected Header: Code, Name, UOM, Category
@@ -15,6 +15,9 @@ async def import_items_csv(db: AsyncSession, file_content: bytes, user_id=None):
     Each row runs in its own SAVEPOINT so one bad row can't poison the rest of
     the batch, while a single commit at the end keeps the whole import durable
     in one transaction (a mid-import crash leaves nothing committed).
+
+    `category_scope` (from item_service.category_scope_ids) holds a category-scoped
+    role to the same wall as creating one item: its categories only, and no new ones.
     """
     stream = io.StringIO(file_content.decode("utf-8"))
     reader = csv.DictReader(stream)
@@ -51,6 +54,8 @@ async def import_items_csv(db: AsyncSession, file_content: bytes, user_id=None):
                 if cat_name:
                     cat_result = await db.execute(select(Category).filter(Category.name == cat_name))
                     category = cat_result.scalars().first()
+                    if category_scope is not None and (not category or category.id not in category_scope):
+                        raise ValueError(f"Category '{cat_name}' is outside your role's categories")
                     if not category:
                         category = Category(name=cat_name)
                         db.add(category)

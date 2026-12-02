@@ -10,7 +10,7 @@ from app.models.location import Location
 from app.models.category import Category
 from app.models.auth import User
 from app.api.auth import get_current_user, require_permission
-from app.services.item_service import category_scope_allows
+from app.services.item_service import category_scope_allows, category_scope_ids
 from sqlalchemy import select
 from app.core.pagination import PageParams, PageWindow
 from app.core.ws_manager import manager
@@ -291,7 +291,10 @@ async def import_items(file: UploadFile = File(...), db: AsyncSession = Depends(
         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a CSV.")
     
     content = await file.read()
-    results = await import_service.import_items_csv(db, content, user_id=current_user.id)
+    results = await import_service.import_items_csv(
+        db, content, user_id=current_user.id,
+        category_scope=await category_scope_ids(db, current_user),
+    )
     if results["success"]:
         await kpi_service.invalidate_and_broadcast(db, {"type": "KPI_UPDATE"}, {"type": "MASTER_DATA_UPDATE", "domain": "items"})
     
