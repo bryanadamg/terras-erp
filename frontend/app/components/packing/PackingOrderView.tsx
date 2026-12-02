@@ -380,20 +380,27 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
         else { const e = await res.json().catch(() => ({})); showToast(`Error: ${e.detail || 'failed'}`, 'danger'); }
     };
 
-    const closeOrder = async (po: any) => {
-        const ok = await confirm({
-            title: 'Close Packing Order',
-            message: `Close ${po.code}? No further cartons can be packed against it.`,
-            confirmText: 'Close',
-        });
+    // Close, cancel and reopen are all a status PUT; only the wording differs.
+    const ORDER_ACTIONS = {
+        COMPLETED: { title: 'Close Packing Order', confirmText: 'Close', variant: 'primary', done: 'Packing order closed',
+                     message: (c: string) => `Close ${c}? No further cartons can be packed against it.` },
+        CANCELLED: { title: 'Cancel Packing Order', confirmText: 'Cancel Order', variant: 'danger', done: 'Packing order cancelled',
+                     message: (c: string) => `Cancel ${c}? Cartons already packed stay in stock, and lots it held are released to other orders.` },
+        IN_PROGRESS: { title: 'Reopen Packing Order', confirmText: 'Reopen', variant: 'primary', done: 'Packing order reopened',
+                       message: (c: string) => `Reopen ${c} so more cartons can be packed against it?` },
+    } as const;
+    const setOrderStatus = async (po: any, status: keyof typeof ORDER_ACTIONS) => {
+        const a = ORDER_ACTIONS[status];
+        const ok = await confirm({ title: a.title, message: a.message(po.code), confirmText: a.confirmText, variant: a.variant });
         if (!ok) return;
         const res = await authFetch(`${API_BASE}/packing/${po.id}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: 'COMPLETED' }),
+            body: JSON.stringify({ status }),
         });
-        if (res.ok) { showToast('Packing order closed', 'success'); loadAll(); }
+        if (res.ok) { showToast(a.done, 'success'); loadAll(); }
         else { const e = await res.json().catch(() => ({})); showToast(`Error: ${e.detail || 'failed'}`, 'danger'); }
     };
+    const closeOrder = (po: any) => setOrderStatus(po, 'COMPLETED');
 
     const pages = Math.max(1, Math.ceil(total / PO_PAGE_SIZE));
     const clampedPage = Math.min(page, pages);
@@ -896,6 +903,8 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                             { key: 'open', label: closed ? 'View' : 'Pack', icon: 'bi-box-seam', hidden: canPack && !closed, onClick: () => { menuClose(); setDetail(po); } },
                             { key: 'card', label: 'Print Packing Card', icon: 'bi-printer', onClick: () => { menuClose(); setPrintCard(po); } },
                             { key: 'labels', label: 'Print Carton Labels', icon: 'bi-tags', hidden: !(po.packed_units || []).length, onClick: () => { menuClose(); setPrintLabels({ order: po, units: po.packed_units || [] }); } },
+                            { key: 'cancel', label: 'Cancel Order', icon: 'bi-x-octagon', danger: true, hidden: !canEdit || closed, onClick: () => { menuClose(); setOrderStatus(po, 'CANCELLED'); } },
+                            { key: 'reopen', label: 'Reopen Order', icon: 'bi-unlock', hidden: !canEdit || !closed, onClick: () => { menuClose(); setOrderStatus(po, 'IN_PROGRESS'); } },
                             { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !(canDelete && !(po.completions || []).length), onClick: () => { menuClose(); deleteOrder(po); } },
                         ]}
                     />
