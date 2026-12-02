@@ -76,6 +76,9 @@ class Batch(Base):
     )
     tare_kg: Mapped[Optional[float]] = mapped_column(Numeric(14, 4), nullable=True)
     gross_weight_kg: Mapped[Optional[float]] = mapped_column(Numeric(14, 4), nullable=True)
+    # Last time this carton's label was printed from the ERP (null = never), so
+    # the packing screen can mark which boxes are still unlabelled.
+    label_printed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     # Soft SO tag — records what the carton was packed for; does NOT reserve it.
     # Any pick list may still take this carton.
     #

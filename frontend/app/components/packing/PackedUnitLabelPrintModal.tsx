@@ -5,7 +5,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { useData } from '../../context/DataContext';
 import PrintModalShell, { PrintModalFooter } from '../shared/PrintModalShell';
 import { xpFont } from '../shared/xpTheme';
-import { STATIC_BASE } from '../shared/apiBase';
+import { API_BASE, STATIC_BASE } from '../shared/apiBase';
 import TemplateRenderer from '../shared/printTemplate/TemplateRenderer';
 import TemplatePrintPortal from '../shared/printTemplate/TemplatePrintPortal';
 import { resolveLayout } from '../shared/printTemplate/templateStore';
@@ -27,11 +27,15 @@ export default function PackedUnitLabelPrintModal({
     po,
     units,
     companyProfile,
+    authFetch,
+    onPrinted,
     onClose,
 }: {
     po: any;
     units: any[];
     companyProfile?: any;
+    authFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+    onPrinted?: () => void;
     onClose: () => void;
 }) {
     const { formatCustom: tzFmt } = useTimezone();
@@ -64,6 +68,14 @@ export default function PackedUnitLabelPrintModal({
     })), [units, po, qrUrls, barcodes, companyProfile, tzFmt]);
 
     const doPrint = () => {
+        // Stamp label_printed_at so the carton list marks these boxes as labelled.
+        // Fire-and-forget: a failed stamp must not block the print.
+        try {
+            authFetch?.(`${API_BASE}/packing/${po.id}/labels-printed`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(units.map(u => u.id)),
+            }).then(r => { if (r.ok) onPrinted?.(); }).catch(() => {});
+        } catch { /* noop */ }
         window.addEventListener('afterprint', onClose, { once: true });
         window.print();
     };

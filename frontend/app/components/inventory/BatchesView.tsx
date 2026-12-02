@@ -1794,6 +1794,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
           po={cartonLabel.order}
           units={cartonLabel.units}
           companyProfile={companyProfile}
+          authFetch={authFetch}
           onClose={() => setCartonLabel(null)}
         />
       )}

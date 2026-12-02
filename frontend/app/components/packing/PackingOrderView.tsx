@@ -8,6 +8,7 @@ import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { useUser } from '../../context/UserContext';
 import { useTimezone } from '../../context/TimezoneContext';
+import { PrintChip } from '../manufacturing/WorkOrderPanel';
 import { useToast } from '../shared/Toast';
 import { useConfirm } from '../../context/ConfirmContext';
 import { XPStatusBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, StatusChip, useFloatingMenu, MenuTriggerButton, FloatingMenu, SectionTitle, XPActionButton, LegendPanel, ProgressBar, CodeChip, Chip, ToggleChip, CODE_FONT, CHIP_RADIUS, XP_BTN } from '../shared/xpTheme';
@@ -648,7 +649,14 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                 consumed, which the desk bounds. */}
                             <div style={{ padding: '6px 8px', background: '#f5f4ef', overflow: 'hidden' }}>
                                 <div style={{ ...colHeader, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                    <span>{po.package_label}s ({units.length})</span>
+                                    <span>
+                                        {po.package_label}s ({units.length})
+                                        {units.length > 0 && (
+                                            <span style={{ fontWeight: 'normal', color: '#555', marginLeft: 6 }}>
+                                                · {units.filter((u: any) => u.label_printed_at).length} labelled
+                                            </span>
+                                        )}
+                                    </span>
                                     {units.length > 0 && (
                                         <button type="button" onClick={() => setPrintLabels({ order: po, units })}
                                             style={miniBtn} title={`Print a label for every ${po.package_label.toLowerCase()} on this order`}>
@@ -669,7 +677,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                                     <th style={{ ...th, width: 74 }}>{po.package_label}</th>
                                                     <th style={{ ...th, textAlign: 'right', width: 62 }}>Gross</th>
                                                     <th style={{ ...th, textAlign: 'right', width: 60 }}>On hand</th>
-                                                    <th style={{ ...th, width: 46 }} />
+                                                    <th style={{ ...th, width: 96 }} />
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -713,7 +721,13 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                                         <td style={{ ...td, textAlign: 'right', fontWeight: 'bold', color: num(u.qty) > 0 ? '#0a3e0a' : '#999' }}>
                                                             {num(u.qty) > 0 ? num(u.qty).toFixed(2) : 'shipped'}
                                                         </td>
-                                                        <td style={{ ...td, padding: '1px 4px', textAlign: 'right' }}>
+                                                        <td style={{ ...td, padding: '1px 4px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                                            {u.label_printed_at && (
+                                                                <span style={{ marginRight: 4 }}>
+                                                                    <PrintChip variant="green" label="Printed"
+                                                                        title={`Label printed ${tzDateTime(u.label_printed_at)}`} />
+                                                                </span>
+                                                            )}
                                                             <button type="button" style={miniBtn}
                                                                 onClick={() => setPrintLabels({ order: po, units: [u] })}
                                                                 title={`Print the label for ${u.batch_number}`}>
@@ -969,6 +983,8 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                     po={printLabels.order}
                     units={printLabels.units}
                     companyProfile={companyProfile}
+                    authFetch={authFetch}
+                    onPrinted={loadAll}
                     onClose={() => setPrintLabels(null)}
                 />
             )}

@@ -3780,6 +3780,7 @@ class PackedUnitResponse(BaseModel):
     packed_for_so_id: UUID | None = None
     quality_status: str = "GOOD"
     created_at: datetime | None = None
+    label_printed_at: datetime | None = None
 
     # --- Variant identity ---------------------------------------------------
     # A carton is a lot and must label itself like one: these are the same field
