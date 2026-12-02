@@ -29,7 +29,7 @@ import uuid as _uuid
 
 # reference_types whose reference_id is a raw entity UUID (str(entity.id)) rather
 # than a human-readable code — these need a resolved label for display.
-_WO_REF_TYPES = {"Staging", "Beam Merge", "Work Order"}
+_WO_REF_TYPES = {"Staging", "Staging On Line", "Beam Merge", "Work Order"}
 # Beam movements are pegged to the loom (beam_service stamps the work center id).
 _WC_REF_TYPES = {"Beam Mount", "Beam Dismount", "Beam Leftover", "Beam Leftover Variance"}
 

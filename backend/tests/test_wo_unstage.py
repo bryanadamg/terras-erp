@@ -78,3 +78,66 @@ def test_return_goes_back_to_the_store_the_lot_was_staged_from(client, auth_head
     r = client.post(f"/api/work-orders/{wo['id']}/unstage",
                     json={"lines": [{**line, "destination_location_id": wip_id}]}, headers=auth_headers)
     assert r.status_code == 422, r.text
+
+
+def test_staging_a_lot_already_on_the_line_counts_as_staged(client, auth_headers, async_db_session):
+    """Prod shape (PR-P-150/48-SIM-00001-001-WO-01): the cheese lot was Stock
+    Transferred into the dyeing WO's input location before the WO existed, so
+    staging it was a WIP -> WIP move. Both legs were tagged "Staging" at one
+    location, netted to 0, and the WO stayed NOT_STAGED behind a 200."""
+    from app.models.batch import Batch
+    from app.models.location import Location
+    from app.models.routing import WorkCenter
+    from app.models.stock_balance import StockBalance
+
+    tag = str(uuid.uuid4())[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    wip = Location(code=f"WIP-{tag}", name="Winding WIP")
+
+    async def _setup():
+        async_db_session.add(wip)
+        await async_db_session.flush()
+        wc = WorkCenter(code=f"WC-{tag}", name="CB", center_type="GENERAL", node_type="MACHINE")
+        async_db_session.add(wc)
+        await async_db_session.flush()
+        return str(wip.id), str(wc.id)
+    wip_id, wc_id = client.portal.call(_setup)
+
+    client.post("/api/items", json={"code": f"FG-{tag}", "name": "Dyed", "uom": "kg"}, headers=auth_headers)
+    rm = client.post("/api/items", json={"code": f"RM-{tag}", "name": "Cheese", "uom": "kg", "lot_tracked": True},
+                     headers=auth_headers).json()
+    bom = client.post("/api/boms", json={"code": f"BOM-{tag}", "item_code": f"FG-{tag}", "qty": 1,
+                                         "lines": [{"item_code": f"RM-{tag}", "qty": 0, "percentage": 100.0}]},
+                      headers=auth_headers).json()
+    mo = client.post("/api/manufacturing-orders", json={
+        "code": f"MO-{tag}", "bom_id": bom["id"], "location_code": f"WIP-{tag}",
+        "source_location_code": f"WIP-{tag}", "qty": 20,
+    }, headers=auth_headers).json()
+    wo = client.post("/api/work-orders", json={
+        "manufacturing_order_id": mo["id"], "qty": 20, "work_center_id": wc_id,
+        "input_location_id": wip_id, "output_location_id": wip_id,
+    }, headers=auth_headers).json()
+
+    async def _lot():
+        lot = Batch(batch_number=f"LOT-{tag}", item_id=uuid.UUID(rm["id"]))
+        async_db_session.add(lot)
+        await async_db_session.flush()
+        async_db_session.add(StockBalance(item_id=lot.item_id, location_id=wip.id, variant_key="",
+                                          batch_key=str(lot.id), qty=20))
+        await async_db_session.flush()
+        return str(lot.id)
+    lot_id = client.portal.call(_lot)
+
+    line = {"item_id": rm["id"], "qty": 20, "batch_id": lot_id, "source_location_id": wip_id}
+    r = client.post(f"/api/work-orders/{wo['id']}/stage", json={"lines": [line]}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["staging_status"] == "STAGED"
+
+    req = client.get(f"/api/work-orders/{wo['id']}/required-materials", headers=auth_headers).json()
+    assert req[0]["staged"] == 20
+    assert [l["batch_id"] for l in req[0]["staged_lots"]] == [lot_id]
+
+    # Nothing moved, so the lot is still 20 kg on the line — and it can't be
+    # claimed twice by the same WO.
+    r = client.post(f"/api/work-orders/{wo['id']}/stage", json={"lines": [line]}, headers=auth_headers)
+    assert r.status_code == 409, r.text

@@ -102,6 +102,11 @@ async def _resolve_dye_recipe(db: AsyncSession, mo) -> DyeRecipe:
 
 router = APIRouter()
 
+# Source leg of a stage whose lot already sits at the WO's input location. Kept
+# out of "Staging" on purpose: every staged-qty/claim reader sums "Staging" rows
+# at the input location, and an in-place pair under one tag nets to nothing.
+STAGING_IN_PLACE_REF = "Staging On Line"
+
 def _wo_options():
     return [joinedload(WorkOrder.work_center), selectinload(WorkOrder.completions)]
 
@@ -1348,10 +1353,27 @@ async def stage_wo_materials(
                            f"work order's line before this one can take it",
                 )
 
+        # Staging a lot that already sits on this WO's line (moved there by a plain
+        # Stock Transfer, or the previous step's output landing here) moves nothing
+        # physically — it only claims the lot. A -qty/+qty pair both tagged
+        # "Staging" at one location nets to 0 in every staged-qty reader, so the WO
+        # stayed NOT_STAGED behind a 200. Tag the source leg differently instead:
+        # the balance still nets to 0, and the "Staging" +qty leg is the claim.
+        in_place = str(src) == str(wo.input_location_id)
+        if in_place and line.batch_id:
+            mine = await staging_service.batch_reservations(db, src, [line.batch_id])
+            if mine.get(str(line.batch_id)) == str(wo.id):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"{rr.item_code or 'That lot'} is already staged to this work order",
+                )
+        # ponytail: a batch-less in-place stage can't be recognised as already
+        # claimed, so re-staging it double counts; give it a claim check if it shows up.
+
         # Two-sided transfer: out of source store, into the WO's input location.
         await stock_service.add_stock_entry(
             db, item_id=line.item_id, location_id=src, qty_change=-move_qty,
-            reference_type="Staging", reference_id=str(wo.id),
+            reference_type=STAGING_IN_PLACE_REF if in_place else "Staging", reference_id=str(wo.id),
             attribute_value_ids=attrs, color_id=move_color,
             batch_id=line.batch_id,
         )

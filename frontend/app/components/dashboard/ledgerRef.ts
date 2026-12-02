@@ -23,6 +23,7 @@ const REF_META: Record<string, RefMeta> = {
     'Manufacturing Order':    { label: 'Manufacturing',       tone: T.blue },
     'Work Order':             { label: 'Work Order',          tone: T.purple },
     'Staging':                { label: 'Staging',             tone: T.purple },
+    'Staging On Line':        { label: 'Staged on Line',      tone: T.purple },
     'Beam Mount':             { label: 'Beam Mount',          tone: T.purple },
     'Beam Dismount':          { label: 'Beam Dismount',       tone: T.purple },
     'Beam Merge':             { label: 'Beam Merge',          tone: T.purple },
