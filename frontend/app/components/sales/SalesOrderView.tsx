@@ -1858,8 +1858,11 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                            <SearchField value={colorSearch} onChange={setColorSearch}
                                                placeholder="Search approved color, or pick a pending lab dip below..."
                                                style={{display:'flex',width:'100%'}} />
+                                           {/* In flow, not absolute: the TintCard clips overflow, so an
+                                               absolute list showed as a thin strip hidden under the
+                                               No Color Swatch row. Pushing the rows below down is fine here. */}
                                            {colorFocused && (colorResults.length > 0 || labdipResults.length > 0) && (
-                                               <div style={{position:'absolute',zIndex:20,top:'100%',left:0,right:0,maxHeight:220,overflowY:'auto',background:'var(--terras-table-bg, #fff)',border:'1px solid var(--terras-table-line, #d6d3ce)'}}>
+                                               <div style={{marginTop:2,maxHeight:220,overflowY:'auto',background:'var(--terras-table-bg, #fff)',border:'1px solid var(--terras-table-line, #d6d3ce)'}}>
                                                    {labdipResults.length > 0 && (
                                                        <>
                                                            <div style={{padding:'2px 6px',fontFamily:xpFont,fontSize:'10px',fontWeight:'bold',color:'var(--terras-chip-amber-text, #8a6d00)',background:'var(--terras-chip-amber-bg, #fbf4dd)',borderBottom:'1px solid var(--terras-chip-amber-border, #e8dca8)'}}>Pending (Lab Dip) — not yet approved</div>
