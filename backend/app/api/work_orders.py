@@ -586,6 +586,7 @@ async def mark_work_order_printed(
     wo = result.scalars().first()
     if not wo:
         raise HTTPException(status_code=404, detail="Work Order not found")
+    _require_wo_scope(current_user, wo.work_center.center_type if wo.work_center else None)
 
     now = datetime.utcnow()
     if kind == "card":
