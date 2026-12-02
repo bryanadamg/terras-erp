@@ -143,7 +143,10 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   const [lineageReservations, setLineageReservations] = useState<any[]>([]);
   const [allocatingSO, setAllocatingSO] = useState<any>(null);
   // Short-closing a PARTIAL order: the backend refuses it without a reason.
-  const [shortClose, setShortClose] = useState<{ so: any; reason: string } | null>(null);
+  // One reason modal for both ways an order is closed early: a short close of a
+  // partly shipped order, or a customer cancel (PR/MOs, if any, are left as they are).
+  const [shortClose, setShortClose] = useState<{ so: any; reason: string; mode?: 'cancel' } | null>(null);
+  const canClose = hasPermission('sales_order.close');
 
   const openLineage = async (so: any) => {
     setLineageSO(so);
@@ -1296,7 +1299,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
       () => (itemResults || []).filter((i: any) => (i.category_path || []).includes('Finished Goods')),
       [itemResults]
   );
-  const STATUS_FILTERS = ['ALL', 'PENDING', 'READY', 'PARTIAL', 'SENT', 'DELIVERED'];
+  const STATUS_FILTERS = ['ALL', 'PENDING', 'READY', 'PARTIAL', 'SENT', 'DELIVERED', 'CANCELLED'];
 
   // No client-side re-filter: the server already applies search+customer+status to
   // the page it returned, and `searchTerm`/`customerSearch` here are the *live input
@@ -1380,20 +1383,24 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
            <ModalWrapper
                isOpen
                onClose={() => setShortClose(null)}
-               title={<><i className="bi bi-check2-square me-2"></i>Close Short — {shortClose.so.po_number}</>}
+               title={shortClose.mode === 'cancel'
+                   ? <><i className="bi bi-x-octagon me-2"></i>Cancel Order — {shortClose.so.po_number}</>
+                   : <><i className="bi bi-check2-square me-2"></i>Close Short — {shortClose.so.po_number}</>}
                size="sm"
                modeless
                footer={<>
                    <button type="button" className={XP_BTN} style={xpBtn()} onClick={() => setShortClose(null)}>{t('cancel')}</button>
                    <button type="button" className={XP_BTN} disabled={!shortClose.reason.trim()}
-                       style={shortClose.reason.trim() ? xpBtn({ ...BTN_TONES.primary, padding: '2px 16px' }) : { ...xpBtn(), opacity: 0.5 }}
-                       onClick={async () => { await onUpdateSOStatus(shortClose.so.id, 'DELIVERED', shortClose.reason.trim()); setShortClose(null); }}>
-                       Close Order
+                       style={shortClose.reason.trim() ? xpBtn({ ...(shortClose.mode === 'cancel' ? BTN_TONES.danger : BTN_TONES.primary), padding: '2px 16px' }) : { ...xpBtn(), opacity: 0.5 }}
+                       onClick={async () => { await onUpdateSOStatus(shortClose.so.id, shortClose.mode === 'cancel' ? 'CANCELLED' : 'DELIVERED', shortClose.reason.trim()); setShortClose(null); }}>
+                       {shortClose.mode === 'cancel' ? 'Cancel Order' : 'Close Order'}
                    </button>
                </>}
            >
                <p style={{ fontFamily: xpFont, fontSize: 12, marginBottom: 8 }}>
-                   This order is only partly shipped. Closing it marks it delivered and releases its remaining stock holds.
+                   {shortClose.mode === 'cancel'
+                       ? 'The customer cancelled this order. It is marked cancelled and its stock holds are released. Its production run and manufacturing orders are left as they are — cancel them in Manufacturing, or let them finish to stock.'
+                       : 'This order is only partly shipped. Closing it marks it delivered and releases its remaining stock holds.'}
                </p>
                <FieldLabel>Reason</FieldLabel>
                <textarea autoFocus rows={3} style={xpInput({ width: '100%', resize: 'vertical' })}
@@ -2466,6 +2473,11 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                key: 'print', icon: 'bi-printer', label: 'Print',
                                hidden: !canPrint,
                                onClick: () => { closeMenu(); handlePrintSO(menuSo); },
+                           },
+                           {
+                               key: 'cancel', icon: 'bi-x-octagon', label: 'Cancel Order', danger: true,
+                               hidden: !(canClose && ['PENDING', 'READY', 'PARTIAL'].includes(menuSo.status)),
+                               onClick: () => { closeMenu(); setShortClose({ so: menuSo, reason: '', mode: 'cancel' }); },
                            },
                            {
                                key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true,

@@ -57,7 +57,9 @@ def test_derived_statuses_cannot_be_forced(client, auth_headers):
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "PENDING"
 
-    assert client.put(f"{url}?status=CANCELLED", headers=auth_headers).json()["status"] == "CANCELLED"
+    # Cancelling says why.
+    assert client.put(f"{url}?status=CANCELLED", headers=auth_headers).status_code == 400
+    assert client.put(f"{url}?status=CANCELLED&reason=customer+cancelled", headers=auth_headers).json()["status"] == "CANCELLED"
     # Re-deriving is how a cancelled order reopens.
     assert client.put(f"{url}?status=PENDING", headers=auth_headers).json()["status"] == "PENDING"
 
@@ -91,3 +93,40 @@ def test_closing_needs_sent_or_a_reasoned_short_close(client, auth_headers, asyn
     r = client.put(f"{url}&reason=customer%20cancelled%20remainder", headers=auth_headers)
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "DELIVERED"
+
+
+def test_cancel_an_order_that_already_has_a_production_run_and_mo(user_factory, client, auth_headers, async_db_session):
+    """A customer cancel after the PR/MOs exist: the order cancels (with a reason, on
+    the close authority) and its MO is left as it is."""
+    import uuid as _uuid
+    from app.models.manufacturing import ManufacturingOrder
+    from app.models.production_run import ProductionRun
+    from tests.test_dyeing_output_lot import _setup_dyeing_wo
+
+    mo_id, _wo, _runs = _setup_dyeing_wo(client, auth_headers, async_db_session, runs=0)
+    item = client.post("/api/items", json={"code": f"SOC-{_uuid.uuid4().hex[:6]}", "name": "S", "uom": "kg"},
+                       headers=auth_headers).json()
+    so = client.post("/api/sales-orders", json={
+        "po_number": f"PO-CX-{_uuid.uuid4().hex[:6]}", "customer_name": "Acme",
+        "order_date": "2026-02-04T00:00:00",
+        "lines": [{"item_id": item["id"], "qty": 5.0, "due_date": "2026-03-01T00:00:00", "attribute_value_ids": []}],
+    }, headers=auth_headers).json()
+
+    async def _link():
+        pr = ProductionRun(code=f"PR-CX-{_uuid.uuid4().hex[:6]}", sales_order_id=_uuid.UUID(so["id"]))
+        async_db_session.add(pr)
+        await async_db_session.flush()
+        mo = await async_db_session.get(ManufacturingOrder, _uuid.UUID(mo_id))
+        mo.sales_order_id, mo.production_run_id = pr.sales_order_id, pr.id
+        await async_db_session.flush()
+    client.portal.call(_link)
+
+    url = f"/api/sales-orders/{so['id']}/status?status=CANCELLED&reason=customer+cancelled"
+    _, editor = user_factory(["sales_order.edit"], "so-editor")
+    assert client.put(url, headers=editor).status_code == 403
+
+    res = client.put(url, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "CANCELLED"
+    mo = client.get(f"/api/manufacturing-orders/{mo_id}", headers=auth_headers).json()
+    assert mo["status"] != "CANCELLED"
