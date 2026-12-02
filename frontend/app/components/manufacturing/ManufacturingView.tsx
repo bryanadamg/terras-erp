@@ -64,6 +64,7 @@ export default function ManufacturingView({
   const {
       moSearch, setMoSearch, prSearch: prSearchCtx, setPrSearch: setPrSearchCtx,
       prSoFilter, setPrSoFilter, prProgressFilter, setPrProgressFilter,
+      setMoSoFilter, setMoStatusFilter,
   } = pagination;
   const [viewMode, setViewMode] = useState('list');
 
@@ -128,7 +129,7 @@ export default function ManufacturingView({
   useEffect(() => {
       // unconditional: the cleanup closure captures prSearchCtx from mount time,
       // so checking it here would read a stale value instead of the latest one
-      return () => { setPrSearchCtx(''); setPrSoFilter(''); setPrProgressFilter(''); };
+      return () => { setPrSearchCtx(''); setPrSoFilter(''); setPrProgressFilter(''); setMoSoFilter(''); setMoStatusFilter(''); };
       // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -1071,7 +1071,11 @@ export default function ManufacturingOrdersTab({
                     <>
                         {/* Every root MO under the committed search, not just this page. */}
                         <ExportExcelButton grant="manufacturing_order.export" filename="manufacturing-orders"
-                            fetchRows={() => fetchAllRows(authFetch, `${API_BASE}/manufacturing-orders`, { search: pagination?.moSearch })}
+                            fetchRows={() => fetchAllRows(authFetch, `${API_BASE}/manufacturing-orders`, {
+                                search: pagination?.moSearch,
+                                has_sales_order: pagination?.moSoFilter ? (pagination.moSoFilter === 'with' ? 'true' : 'false') : '',
+                                status: pagination?.moStatusFilter,
+                            })}
                             columns={[
                                 { label: 'MO Code', value: (mo: any) => mo.code },
                                 { label: 'Item Code', value: (mo: any) => getItemCode(mo.item_id) },
@@ -1134,7 +1138,30 @@ export default function ManufacturingOrdersTab({
                         onChange={setMoCodeFilter}
                         placeholder="Search by MO code, product, or BOM..."
                         total={totalItems}
-                        filters={viewToggle}
+                        filters={<>
+                            {viewToggle}
+                            <FilterChipBar
+                                value={pagination?.moSoFilter || ''}
+                                onChange={(v: string) => pagination?.setMoSoFilter(v === pagination.moSoFilter ? '' : v)}
+                                options={[
+                                    { value: '', label: 'All SO' },
+                                    { value: 'with', label: 'With SO' },
+                                    { value: 'without', label: 'No SO' },
+                                ]}
+                            />
+                            <FilterChipBar
+                                value={pagination?.moStatusFilter || ''}
+                                onChange={(v: string) => pagination?.setMoStatusFilter(v === pagination.moStatusFilter ? '' : v)}
+                                options={[
+                                    { value: '', label: 'All Status' },
+                                    { value: 'PENDING', label: 'Pending' },
+                                    { value: 'IN_PROGRESS', label: 'In Progress' },
+                                    { value: 'COMPLETED', label: 'Completed' },
+                                    { value: 'DELIVERED', label: 'Delivered' },
+                                    { value: 'CANCELLED', label: 'Cancelled' },
+                                ]}
+                            />
+                        </>}
                         actions={moActions}
                     />
                     <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>

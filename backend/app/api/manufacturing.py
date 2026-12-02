@@ -531,6 +531,9 @@ async def get_manufacturing_orders(
     start_date: Optional[datetime] = Query(None),
     end_date: Optional[datetime] = Query(None),
     search: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    # An MO reaches its sales order directly or through its production run.
+    has_sales_order: Optional[bool] = Query(None),
     all_levels: bool = False,
     slim: bool = False,  # dashboard-only: skip load_mo_tree, return minimal fields
     # max_size is deliberately far above the usual 500: this route was uncapped and the
@@ -554,6 +557,23 @@ async def get_manufacturing_orders(
         id_query = id_query.filter(ManufacturingOrder.created_at >= start_date)
     if end_date:
         id_query = id_query.filter(ManufacturingOrder.created_at <= end_date)
+    if status:
+        id_query = id_query.filter(ManufacturingOrder.status == status)
+    if has_sales_order is not None:
+        so_runs = select(ProductionRun.id).where(ProductionRun.sales_order_id.isnot(None))
+        if has_sales_order:
+            id_query = id_query.filter(or_(
+                ManufacturingOrder.sales_order_id.isnot(None),
+                ManufacturingOrder.production_run_id.in_(so_runs),
+            ))
+        else:
+            # Spelled out rather than ~(…): NULL production_run_id IN (…) is NULL,
+            # and NOT NULL would drop every MO without a run.
+            id_query = id_query.filter(
+                ManufacturingOrder.sales_order_id.is_(None),
+                or_(ManufacturingOrder.production_run_id.is_(None),
+                    ManufacturingOrder.production_run_id.notin_(so_runs)),
+            )
 
     if search and search.strip():
         like = f"%{search.strip()}%"
