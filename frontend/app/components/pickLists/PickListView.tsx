@@ -47,6 +47,10 @@ const td: React.CSSProperties = lvTd();
 const xpLabel: React.CSSProperties = lvLabel();
 
 const num = (v: any) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+const PL_STATUS_FILTERS = [
+    { value: '', label: 'All' }, { value: 'DRAFT', label: 'Draft' }, { value: 'PICKING', label: 'Picking' },
+    { value: 'PICKED', label: 'Picked' }, { value: 'DISPATCHED', label: 'Dispatched' }, { value: 'CANCELLED', label: 'Cancelled' },
+];
 const PL_PAGE_SIZE = 20;
 const OPEN_STATUSES = ['DRAFT', 'PICKING', 'PICKED'];
 type PLTab = 'lists' | 'topick';
@@ -75,6 +79,7 @@ export default function PickListView() {
     // Page window, fetch, loading flag and the stale-response race guard all come
     // from the shared hook (context/usePaginatedList.ts), including the debounced
     // server-side `?search=`. Otherwise unfiltered — every pick list, newest first.
+    const [plStatus, setPlStatus] = useState('');
     const {
         rows: pickLists, total: plTotal, loading, page: plPage, setPage: setPlPage,
         refetch: reloadPickLists, searchInput: plSearch, setSearch: setPlSearch, fetchAll: fetchAllPickLists,
@@ -82,6 +87,7 @@ export default function PickListView() {
         endpoint: `${API_BASE}/pick-lists`,
         authFetch,
         pageSize: PL_PAGE_SIZE,
+        params: { status: plStatus },
     });
 
     const [openCount, setOpenCount] = useState(0);
@@ -502,6 +508,7 @@ export default function PickListView() {
             <>
             <div style={xpToolbar()}>
                 <SearchField value={plSearch} onChange={setPlSearch} placeholder="Search code, SO, customer, SJ…" width={240} />
+                <FilterChipBar options={PL_STATUS_FILTERS} value={plStatus} onChange={setPlStatus} />
                 <ToolbarCount right>
                     {plTotal.toLocaleString()} pick list{plTotal !== 1 ? 's' : ''}
                 </ToolbarCount>

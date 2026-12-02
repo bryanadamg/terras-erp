@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useData } from '../../context/DataContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
+import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { useUser } from '../../context/UserContext';
 import { useTimezone } from '../../context/TimezoneContext';
 import { useToast } from '../shared/Toast';
@@ -85,6 +86,10 @@ const miniBtn: React.CSSProperties = {
 };
 
 const num = (v: any) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+const STATUS_FILTERS = [
+    { value: '', label: 'All' }, { value: 'PENDING', label: 'Pending' }, { value: 'IN_PROGRESS', label: 'In Progress' },
+    { value: 'DELIVERED', label: 'Delivered' }, { value: 'COMPLETED', label: 'Completed' }, { value: 'CANCELLED', label: 'Cancelled' },
+];
 const PO_PAGE_SIZE = 20;
 // Width of the carton-count column on the pack form — the input and the header
 // above it, which drift apart the moment either is typed as a literal. Sized for
@@ -290,6 +295,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
     // loader rather than "none yet") and the stale-response race guard all come from
     // the shared hook (context/usePaginatedList.ts), including the debounced
     // server-side `?search=`; the footer's open/closed tallies are counted separately below.
+    const [statusFilter, setStatusFilter] = useState('');
     const {
         rows: orders, total, loading, page, setPage, refetch: reloadOrders,
         searchInput, setSearch, fetchAll,
@@ -297,6 +303,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
         endpoint: `${API_BASE}/packing`,
         authFetch,
         pageSize: PO_PAGE_SIZE,
+        params: { status: statusFilter },
     });
     const [openCount, setOpenCount] = useState(0);
     const [doneCount, setDoneCount] = useState(0);
@@ -731,6 +738,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
         <ShellWindow fill="page" className="fade-in" style={{ fontFamily: xpFont }}>
             <div style={xpToolbar()}>
                 <SearchField value={searchInput} onChange={setSearch} placeholder="Search code, item, colour, SO, customer…" width={260} />
+                <FilterChipBar options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
                 <ToolbarCount right>
                     {total.toLocaleString()} order{total !== 1 ? 's' : ''}
                 </ToolbarCount>
