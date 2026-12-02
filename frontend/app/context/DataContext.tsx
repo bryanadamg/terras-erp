@@ -567,6 +567,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // SPK QR) fires a second request, and whichever lands LAST used to win — the
     // slower unfiltered one, so the list showed every MO under the typed code.
     const moGenRef = useRef(0);
+    // Same guard for the sales order list: a ?so= link commits its search while the
+    // unfiltered first load is still in flight, and that slower response must not win.
+    const soGenRef = useRef(0);
 
     // In-flight counter for the productionRuns slice. `loadedOnce` alone can't gate
     // the PR list's empty state: a SUPERSEDED response (dropped by the generation
@@ -630,6 +633,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             const requestTypes: string[] = [];
             let myPrGen = 0;
             let myMoGen = 0;
+            let mySoGen = 0;
 
             // 1. MASTER DATA (Locations, Partners, etc.)
             // Fetch if initial load OR explicitly targeted OR on Settings/Locations page
@@ -782,6 +786,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             if (fetchTarget.includes('sales-orders')) {
                 requests.push(authFetch(`${API_BASE}/sales-orders?${soQuery(soPage)}`, { headers }));
                 requestTypes.push('sales-orders');
+                mySoGen = ++soGenRef.current;
             }
             // NOT samples: the samples list is server-paginated + server-filtered
             // (tens of thousands of rows), so SampleRequestView drives its own
@@ -872,7 +877,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                         break;
                     case 'balance': setStockBalance(data); break;
                     case 'stock-ledger': setStockEntries(data.items || []); setReportTotal(data.total || 0); break;
-                    case 'sales-orders': setSalesOrders(data.items || []); setSoTotal(data.total || 0); setSoStatusCounts(data.status_counts || {}); break;
+                    case 'sales-orders':
+                        if (mySoGen === soGenRef.current) { setSalesOrders(data.items || []); setSoTotal(data.total || 0); setSoStatusCounts(data.status_counts || {}); }
+                        break;
                     case 'purchase-orders': setPurchaseOrders(data.items || []); setPoTotal(data.total || 0); setPoStatusCounts(data.status_counts || {}); break;
                     case 'audit-logs': setAuditLogs(data.items); setAuditTotal(data.total); break;
                 }
@@ -987,8 +994,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         try {
             const token = localStorage.getItem('access_token');
             const headers = { 'Authorization': `Bearer ${token}` };
+            const mySoGen = ++soGenRef.current;
             const res = await authFetch(`${API_BASE}/sales-orders?${soQuery(soPage)}`, { headers, cache: 'no-store' });
-            if (res.ok) { const d = await res.json(); setSalesOrders(d.items || []); setSoTotal(d.total || 0); setSoStatusCounts(d.status_counts || {}); }
+            if (res.ok && mySoGen === soGenRef.current) { const d = await res.json(); setSalesOrders(d.items || []); setSoTotal(d.total || 0); setSoStatusCounts(d.status_counts || {}); }
         } catch (e) { reportRefreshError('sales orders', e); }
     }, [currentUser, soPage, soQuery, reportRefreshError]);
 
