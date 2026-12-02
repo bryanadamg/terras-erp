@@ -356,9 +356,14 @@ async def get_lab_dips(
     # page forever. Reporting the page instead lets the client jump once and then page
     # freely.
     # The rank below is computed in the default order only; a deep link lands before
-    # anyone clicks a header, so a user-chosen sort just skips the jump.
+    # anyone clicks a header, so a user-chosen sort just skips the jump. The view
+    # starts on `updated` desc — that IS the default order, so it must not count as
+    # a user sort or no deep link would ever jump.
+    in_default_order = sort_col is None or (
+        sort_by == "updated" and (sort_dir or "").lower().startswith("d")
+    )
     focus_page = None
-    if focus_id and sort_col is None:
+    if focus_id and in_default_order:
         try:
             focus_uuid = uuid_lib.UUID(str(focus_id))
         except ValueError:
