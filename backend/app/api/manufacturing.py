@@ -44,7 +44,7 @@ from app.models.item import Item
 from app.models.stock_balance import StockBalance
 from app.models.batch import Batch, BatchConsumption
 from app.models.dyeing_setting import DyeingRun
-from app.api.batches import generate_batch_number
+from app.api.batches import generate_batch_number, _require_lot_scope
 from datetime import datetime
 from typing import Optional
 from app.core.ws_manager import manager
@@ -531,6 +531,9 @@ async def get_manufacturing_orders(
     start_date: Optional[datetime] = Query(None),
     end_date: Optional[datetime] = Query(None),
     search: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    # An MO reaches its sales order directly or through its production run.
+    has_sales_order: Optional[bool] = Query(None),
     all_levels: bool = False,
     slim: bool = False,  # dashboard-only: skip load_mo_tree, return minimal fields
     # max_size is deliberately far above the usual 500: this route was uncapped and the
@@ -554,6 +557,23 @@ async def get_manufacturing_orders(
         id_query = id_query.filter(ManufacturingOrder.created_at >= start_date)
     if end_date:
         id_query = id_query.filter(ManufacturingOrder.created_at <= end_date)
+    if status:
+        id_query = id_query.filter(ManufacturingOrder.status == status)
+    if has_sales_order is not None:
+        so_runs = select(ProductionRun.id).where(ProductionRun.sales_order_id.isnot(None))
+        if has_sales_order:
+            id_query = id_query.filter(or_(
+                ManufacturingOrder.sales_order_id.isnot(None),
+                ManufacturingOrder.production_run_id.in_(so_runs),
+            ))
+        else:
+            # Spelled out rather than ~(…): NULL production_run_id IN (…) is NULL,
+            # and NOT NULL would drop every MO without a run.
+            id_query = id_query.filter(
+                ManufacturingOrder.sales_order_id.is_(None),
+                or_(ManufacturingOrder.production_run_id.is_(None),
+                    ManufacturingOrder.production_run_id.notin_(so_runs)),
+            )
 
     if search and search.strip():
         like = f"%{search.strip()}%"
@@ -1175,9 +1195,10 @@ async def update_manufacturing_order_status(mo_id: str, status: str, db: AsyncSe
     if status not in valid_statuses:
         raise HTTPException(status_code=400, detail="Invalid status")
 
-    # Closing and reopening a closed order are the same authority: otherwise `edit`
-    # alone undoes a close it could never have made.
-    if (status == "COMPLETED" or previous_status == "COMPLETED") and status != previous_status             and not user_has_permission(current_user, 'manufacturing_order.close'):
+    # Closing, cancelling and reopening either are the same authority: otherwise
+    # `edit` alone undoes a close it could never have made.
+    if ({"COMPLETED", "CANCELLED"} & {status, previous_status}) and status != previous_status \
+            and not user_has_permission(current_user, 'manufacturing_order.close'):
         raise HTTPException(status_code=403, detail="Missing permission: manufacturing_order.close")
 
     if status == "IN_PROGRESS" and previous_status != "IN_PROGRESS":
@@ -1198,6 +1219,13 @@ async def update_manufacturing_order_status(mo_id: str, status: str, db: AsyncSe
         # Stock movement is owned by WO completions — no bulk deduct/credit here.
 
     mo.status = status
+
+    # A cancel stops the whole order: its child MOs and every open work order under
+    # them (which frees their staged lots, loom runs and dye baths).
+    cancelled_mos, cancelled_wos, cancel_stops, cancel_dyed = [], [], [], []
+    if status == "CANCELLED" and previous_status != "CANCELLED":
+        cancelled_mos, cancelled_wos, cancel_stops, cancel_dyed = await mrp_service.cancel_mo_tree(
+            db, [mo.id], username=current_user.username)
 
     # Closing an MO does not cascade to its work orders in this codebase, so the loom
     # runs have to be closed from here too — by mo_id, which also catches runs started
@@ -1223,8 +1251,9 @@ async def update_manufacturing_order_status(mo_id: str, status: str, db: AsyncSe
     await db.commit()
 
     await audit_service.log_activity(db, current_user.id, "STATUS_CHANGE", "ManufacturingOrder", mo_id, f"{previous_status} -> {status}")
+    await mrp_service.audit_cancel_cascade(db, current_user.id, mo.code, cancelled_mos, cancelled_wos, cancel_dyed, skip_mo_id=mo.id)
     await weaving_service.audit_and_broadcast_stops(
-        db, current_user.id, stopped_runs, f"MO {status.lower()}")
+        db, current_user.id, stopped_runs + cancel_stops, f"MO {status.lower()}")
     await manager.broadcast({"type": "MANUFACTURING_ORDER_UPDATE", "mo_id": mo_id, "status": status, "code": mo.code})
 
     await kpi_service.invalidate_and_broadcast(db, {"type": "KPI_UPDATE"})
@@ -2108,6 +2137,10 @@ async def reject_mo_completion(
         batch = b_res.scalars().first()
         if payload.output_batch_id and not batch:
             raise HTTPException(status_code=404, detail="Output lot not found")
+    # Same wall as Lot Management: the item's category, the lot's bins and a hand-picked
+    # defect store. The routed store is configuration, not the operator's choice.
+    await _require_lot_scope(db, current_user, batch.id if batch else None,
+                             payload.reject_location_id, item_id=mo.item_id)
 
     comp.rejected = True
     comp.reject_reason = (payload.reason or "").strip() or None

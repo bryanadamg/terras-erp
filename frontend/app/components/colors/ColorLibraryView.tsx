@@ -87,8 +87,10 @@ export default function ColorLibraryView({
     colorVariantValues,
 }: Props) {
     const { confirm } = useConfirm();
-    const { hasPermission, hasAnyPermission } = useUser();
-    const canManage = hasAnyPermission('color_code.create', 'color_code.edit', 'color_code.archive');
+    const { hasPermission } = useUser();
+    const canEdit = hasPermission('color_code.edit');
+    const canArchive = hasPermission('color_code.archive');
+    const canManage = canEdit || canArchive;
     // The New Color button needs create specifically — an edit/archive-only role saw it and 403'd on submit.
     const canCreate = hasPermission('color_code.create');
     // The shortcut opens the recipe form prefilled; saving it is still dye_recipe.create.
@@ -355,7 +357,7 @@ export default function ColorLibraryView({
                                 <td style={lvTd()}><StatusChip status={c.status} /></td>
                                 <td style={{ ...lvTd(), borderRight: 'none', textAlign: 'right' }}>
                                     <div style={{ display: 'flex', gap: 3, justifyContent: 'flex-end', alignItems: 'center' }}>
-                                        {canManage && c.l_star == null && (
+                                        {canEdit && c.l_star == null && (
                                         <XPActionButton
                                             tone="warning"
                                             icon="bi-rulers"
@@ -390,8 +392,8 @@ export default function ColorLibraryView({
                     <FloatingMenu
                         pos={menuPos}
                         items={[
-                            { key: 'edit', label: 'Edit', icon: 'bi-pencil', onClick: () => { menuClose(); openEdit(c); } },
-                            { key: 'delete', label: c.recipe_count > 0 ? 'Archive' : 'Delete', icon: c.recipe_count > 0 ? 'bi-archive' : 'bi-trash', danger: true, onClick: () => { menuClose(); handleDelete(c); } },
+                            { key: 'edit', label: 'Edit', icon: 'bi-pencil', hidden: !canEdit, onClick: () => { menuClose(); openEdit(c); } },
+                            { key: 'delete', label: c.recipe_count > 0 ? 'Archive' : 'Delete', icon: c.recipe_count > 0 ? 'bi-archive' : 'bi-trash', danger: true, hidden: !canArchive, onClick: () => { menuClose(); handleDelete(c); } },
                         ]}
                     />
                 );

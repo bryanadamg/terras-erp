@@ -487,6 +487,7 @@ async def set_loom_prep(
     `status: null` resets a loom back to STAGED after a mis-click.
     """
     wc = await _get_wc(db, wc_id)
+    await work_center_service.require_scope(db, current_user, work_center_id=wc.id)
     target = (payload.status or "").strip().upper() or None
     current = await _loom_status(db, wc)
     err = weaving_service.prep_transition_error(target, current)

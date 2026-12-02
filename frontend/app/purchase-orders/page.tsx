@@ -53,21 +53,27 @@ export default function PurchaseOrdersPage() {
         await refreshPurchaseOrders();
     };
 
-    const handleClosePO = async (id: string) => {
-        const confirmed = await confirm({
-            title: 'Close Purchase Order',
-            message: 'Mark this PO as RECEIVED even though received quantities are short of what was ordered? This cannot be undone.',
-            confirmText: 'Close as Received',
-            variant: 'warning'
-        });
+    // Close short, cancel (supplier cancelled before delivery) and reopen (undo
+    // either — a late delivery turned up) all go through this one confirm + PATCH.
+    const PO_ACTIONS = {
+        close: { title: 'Close Purchase Order', confirmText: 'Close as Received', variant: 'warning', done: 'PO closed as received',
+                 message: 'Mark this PO as RECEIVED even though received quantities are short of what was ordered? You can reopen it if the rest arrives later.' },
+        cancel: { title: 'Cancel Purchase Order', confirmText: 'Cancel PO', variant: 'danger', done: 'PO cancelled',
+                  message: 'The supplier cancelled this order? Nothing has been received on it, so it is marked cancelled and stops counting as incoming stock.' },
+        reopen: { title: 'Reopen Purchase Order', confirmText: 'Reopen', variant: 'primary', done: 'PO reopened',
+                  message: 'Reopen this PO so the rest of it can be received? It goes back to Draft or Receiving according to what has arrived.' },
+    } as const;
+    const handlePOAction = async (id: string, action: keyof typeof PO_ACTIONS) => {
+        const a = PO_ACTIONS[action];
+        const confirmed = await confirm({ title: a.title, message: a.message, confirmText: a.confirmText, variant: a.variant });
         if (!confirmed) return;
-        const res = await authFetch(`${API_BASE}/purchase-orders/${id}/close`, { method: 'PATCH' });
+        const res = await authFetch(`${API_BASE}/purchase-orders/${id}/${action}`, { method: 'PATCH' });
         if (res.ok) {
-            showToast('PO closed as received', 'success');
+            showToast(a.done, 'success');
             await refreshPurchaseOrders();
         } else {
             const err = await res.json().catch(() => ({}));
-            showToast(err.detail || 'Failed to close PO', 'error');
+            showToast(err.detail || `Failed to ${action} PO`, 'error');
         }
     };
 
@@ -113,7 +119,7 @@ export default function PurchaseOrdersPage() {
                 onCreatePO={handleCreatePO}
                 onEditPO={handleEditPO}
                 onCreateReceipt={handleCreateReceipt}
-                onClosePO={handleClosePO}
+                onPOAction={handlePOAction}
                 onVoidReceipt={handleVoidReceipt}
                 onDeletePO={handleDeletePO}
                 companyProfile={companyProfile}

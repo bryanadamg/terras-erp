@@ -455,11 +455,13 @@ def seed_rbac(db):
             ("packaging_type.edit", "Edit Packaging Types"),
             ("packaging_type.archive", "Delete/Deactivate Packaging Types"),
             ("packaging_type.view", "View Packaging Types"),
-            # Lot Management (scoped by Role.allowed_locations)
+            # Lot Management (scoped by Role.allowed_categories and Role.allowed_locations)
             ("lot.create", "Create Lots"),
             ("lot.split", "Split Lots"),
             ("lot.delete", "Delete Lots"),
             ("lot.qc_reject", "QC Reject Lots"),
+            ("lot.change_size", "Change Lot Size"),
+            ("lot.print_label", "Print Lot Labels"),
             ("lot.view", "View Lots"),
             # Quarantine Packing — QC hold desk. set_status is the release decision
             # that lets a lot be packed, so it is deliberately separate from lot.*.
@@ -542,6 +544,8 @@ def seed_rbac(db):
             # Dyeing Monitor. View only: a dye batch is started and completed from
             # the Dyeing Orders tab under work_order.log, so this grid adds no
             # lifecycle verbs of its own.
+            ("dyeing_monitor.start", "Start Dyeing Batches"),
+            ("dyeing_monitor.stop", "Stop Dyeing Batches"),
             ("dyeing_monitor.export", "Export Dyeing Monitor Excel"),
             ("dyeing_monitor.view", "View Dyeing Monitor"),
             # Calender
@@ -557,7 +561,12 @@ def seed_rbac(db):
             ("dye_recipe.print", "Print Dye Recipes"),
             ("dye_recipe.view", "View Dye Recipes"),
             # Dye Order / Setting Order (view-only floor status)
+            ("dye_order.edit", "Set Up Dye Baths & Record Chemicals"),
+            ("dye_order.record_shade", "Record Dye Shade Results"),
             ("dye_order.view", "View Dye Orders"),
+            ("setting_order.edit", "Set Up Setting Runs"),
+            ("setting_order.start", "Start Setting Runs"),
+            ("setting_order.stop", "Complete Setting Runs"),
             ("setting_order.view", "View Setting Orders"),
             # Color
             ("color_code.create", "Create Color Codes"),
@@ -612,7 +621,7 @@ def seed_rbac(db):
                 "uom.create", "uom.edit", "uom.delete", "uom.view",
                 "combo_library.create", "combo_library.edit", "combo_library.delete", "combo_library.view",
                 "packaging_type.create", "packaging_type.edit", "packaging_type.archive", "packaging_type.view",
-                "lot.create", "lot.split", "lot.delete", "lot.qc_reject", "lot.view",
+                "lot.create", "lot.split", "lot.delete", "lot.qc_reject", "lot.change_size", "lot.print_label", "lot.view",
                 "quarantine.view", "quarantine.set_status",
                 "stock_on_hand.create", "stock_on_hand.adjust", "stock_on_hand.move", "stock_on_hand.view",
                 "booking_stock.view", "booking_stock.export",
@@ -633,10 +642,11 @@ def seed_rbac(db):
                 "work_order.create", "work_order.log", "work_order.edit", "work_order.delete",
                 "work_order.print_card", "work_order.print_label", "work_order.view", "work_order.stage", "work_order.export",
                 "weaving_monitor.start", "weaving_monitor.stop", "weaving_monitor.export", "weaving_monitor.view",
-                "dyeing_monitor.export", "dyeing_monitor.view",
+                "dyeing_monitor.start", "dyeing_monitor.stop", "dyeing_monitor.export", "dyeing_monitor.view",
                 "calendar.edit", "calendar.view", "beam.unmount", "beam.view",
                 "dye_recipe.create", "dye_recipe.edit", "dye_recipe.delete", "dye_recipe.print", "dye_recipe.view",
-                "dye_order.view", "setting_order.view",
+                "dye_order.edit", "dye_order.record_shade", "dye_order.view",
+                "setting_order.edit", "setting_order.start", "setting_order.stop", "setting_order.view",
                 "color_code.create", "color_code.edit", "color_code.archive", "color_code.create_recipe", "color_code.view",
                 "color_variant.create", "color_variant.edit", "color_variant.delete",
                 "lab_dip_request.create", "lab_dip_request.edit", "lab_dip_request.delete",
@@ -650,13 +660,16 @@ def seed_rbac(db):
             # site actually wants operators editing/deleting WOs.
             "Operator": ["work_order.log", "work_order.view", "work_order.stage",
                          "weaving_monitor.view", "dyeing_monitor.view",
+                         "dyeing_monitor.start", "dyeing_monitor.stop",
+                         "dye_order.edit", "dye_order.record_shade",
+                         "setting_order.edit", "setting_order.start", "setting_order.stop",
                          "calendar.view", "beam.view"],
             # QC desk: dispositions held stock on the Quarantine Packing page and
             # scraps bad lots. Read-only everywhere else — releasing to packing is
             # the only write this role owns.
             "QC Inspector": [
                 "quarantine.view", "quarantine.set_status",
-                "lot.qc_reject", "lot.view",
+                "lot.qc_reject", "lot.change_size", "lot.print_label", "lot.view",
                 "stock_on_hand.view", "manufacturing_order.view", "work_order.view",
                 "item.view",
                 "production_output.view",

@@ -47,6 +47,10 @@ const td: React.CSSProperties = lvTd();
 const xpLabel: React.CSSProperties = lvLabel();
 
 const num = (v: any) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+const PL_STATUS_FILTERS = [
+    { value: '', label: 'All' }, { value: 'DRAFT', label: 'Draft' }, { value: 'PICKING', label: 'Picking' },
+    { value: 'PICKED', label: 'Picked' }, { value: 'DISPATCHED', label: 'Dispatched' }, { value: 'CANCELLED', label: 'Cancelled' },
+];
 const PL_PAGE_SIZE = 20;
 const OPEN_STATUSES = ['DRAFT', 'PICKING', 'PICKED'];
 type PLTab = 'lists' | 'topick';
@@ -75,6 +79,7 @@ export default function PickListView() {
     // Page window, fetch, loading flag and the stale-response race guard all come
     // from the shared hook (context/usePaginatedList.ts), including the debounced
     // server-side `?search=`. Otherwise unfiltered — every pick list, newest first.
+    const [plStatus, setPlStatus] = useState('');
     const {
         rows: pickLists, total: plTotal, loading, page: plPage, setPage: setPlPage,
         refetch: reloadPickLists, searchInput: plSearch, setSearch: setPlSearch, fetchAll: fetchAllPickLists,
@@ -82,6 +87,7 @@ export default function PickListView() {
         endpoint: `${API_BASE}/pick-lists`,
         authFetch,
         pageSize: PL_PAGE_SIZE,
+        params: { status: plStatus },
     });
 
     const [openCount, setOpenCount] = useState(0);
@@ -502,6 +508,7 @@ export default function PickListView() {
             <>
             <div style={xpToolbar()}>
                 <SearchField value={plSearch} onChange={setPlSearch} placeholder="Search code, SO, customer, SJ…" width={240} />
+                <FilterChipBar options={PL_STATUS_FILTERS} value={plStatus} onChange={setPlStatus} />
                 <ToolbarCount right>
                     {plTotal.toLocaleString()} pick list{plTotal !== 1 ? 's' : ''}
                 </ToolbarCount>
@@ -1276,6 +1283,8 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
     // ever racing an unsaved local edit.
     const [pl, setPl] = useState<any>(initialPl);
     const readOnly = pl.status === 'DISPATCHED' || pl.status === 'CANCELLED' || !canManage;
+    // Confirming a carton is POST /scan (pick_list.scan) — a picker may hold it without edit.
+    const canScan = pl.status !== 'DISPATCHED' && pl.status !== 'CANCELLED' && hasPermission('pick_list.scan');
 
     const [so, setSo] = useState<any | null>(null);
     const [soLoading, setSoLoading] = useState(true);
@@ -1333,7 +1342,7 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
     // Re-focus once the box is re-enabled after a scan — focusing in scan()'s
     // finally ran while it was still disabled, so every scan after the first
     // went nowhere.
-    useEffect(() => { if (!readOnly && !scanning) scanRef.current?.focus(); }, [readOnly, scanning]);
+    useEffect(() => { if (canScan && !scanning) scanRef.current?.focus(); }, [canScan, scanning]);
 
     const applyServer = (fresh: any) => {
         setPl(fresh);
@@ -1452,7 +1461,7 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
                 </div>
 
                 {/* Scan */}
-                {!readOnly && (
+                {canScan && (
                     <>
                         <div style={sectionTitle}>Scan Cartons</div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1595,7 +1604,7 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
                                             ) : (
                                                 <RowCheckboxCell
                                                     checked={false}
-                                                    disabled={readOnly || scanning}
+                                                    disabled={!canScan || scanning}
                                                     onChange={() => scan(r.batch_number)}
                                                     label={`carton ${r.batch_number}`}
                                                     tdStyle={td}

@@ -108,12 +108,14 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       pagination: { soPage, setSoPage, soTotal, pageSize: soPageSize },
       filters: { soSearch: searchTerm, setSoSearch: setSearchTerm, soCustomerSearch: customerSearch, setSoCustomerSearch: setCustomerSearch, soStatusFilter: statusFilter, setSoStatusFilter: setStatusFilter, soSort, setSoSort },
   } = useData();
-  const { hasPermission, hasAnyPermission } = useUser();
+  const { hasPermission } = useUser();
   const canPrint = hasPermission('sales_order.print');
   const canExport = hasPermission('sales_order.export');
   // The SO-side shortcut; the run itself is still saved under production_run.create.
   const canCreatePR = hasPermission('sales_order.create_pr') && hasPermission('production_run.create');
-  const canManage = hasAnyPermission('sales_order.create', 'sales_order.edit', 'sales_order.delete', 'sales_order.close');
+  const canCreate = hasPermission('sales_order.create');
+  const canEdit = hasPermission('sales_order.edit');
+  const canDelete = hasPermission('sales_order.delete');
 
   // Floating "more actions" menu (Edit / Print / Delete)
   const { openId: openMenuId, pos: menuPos, toggle: toggleMenu, close: closeMenu } = useFloatingMenu();
@@ -143,7 +145,11 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   const [lineageReservations, setLineageReservations] = useState<any[]>([]);
   const [allocatingSO, setAllocatingSO] = useState<any>(null);
   // Short-closing a PARTIAL order: the backend refuses it without a reason.
-  const [shortClose, setShortClose] = useState<{ so: any; reason: string } | null>(null);
+  // One reason modal for both ways an order is closed early: a short close of a
+  // partly shipped order, or a customer cancel (PR/MOs, if any, are left as they are).
+  const [shortClose, setShortClose] = useState<{ so: any; reason: string; mode?: 'cancel' } | null>(null);
+  // PUT /status needs edit; moving to or from DELIVERED/CANCELLED also needs close.
+  const canClose = hasPermission('sales_order.edit') && hasPermission('sales_order.close');
 
   const openLineage = async (so: any) => {
     setLineageSO(so);
@@ -1296,7 +1302,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
       () => (itemResults || []).filter((i: any) => (i.category_path || []).includes('Finished Goods')),
       [itemResults]
   );
-  const STATUS_FILTERS = ['ALL', 'PENDING', 'READY', 'PARTIAL', 'SENT', 'DELIVERED'];
+  const STATUS_FILTERS = ['ALL', 'PENDING', 'READY', 'PARTIAL', 'SENT', 'DELIVERED', 'CANCELLED'];
 
   // No client-side re-filter: the server already applies search+customer+status to
   // the page it returned, and `searchTerm`/`customerSearch` here are the *live input
@@ -1380,20 +1386,24 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
            <ModalWrapper
                isOpen
                onClose={() => setShortClose(null)}
-               title={<><i className="bi bi-check2-square me-2"></i>Close Short — {shortClose.so.po_number}</>}
+               title={shortClose.mode === 'cancel'
+                   ? <><i className="bi bi-x-octagon me-2"></i>Cancel Order — {shortClose.so.po_number}</>
+                   : <><i className="bi bi-check2-square me-2"></i>Close Short — {shortClose.so.po_number}</>}
                size="sm"
                modeless
                footer={<>
                    <button type="button" className={XP_BTN} style={xpBtn()} onClick={() => setShortClose(null)}>{t('cancel')}</button>
                    <button type="button" className={XP_BTN} disabled={!shortClose.reason.trim()}
-                       style={shortClose.reason.trim() ? xpBtn({ ...BTN_TONES.primary, padding: '2px 16px' }) : { ...xpBtn(), opacity: 0.5 }}
-                       onClick={async () => { await onUpdateSOStatus(shortClose.so.id, 'DELIVERED', shortClose.reason.trim()); setShortClose(null); }}>
-                       Close Order
+                       style={shortClose.reason.trim() ? xpBtn({ ...(shortClose.mode === 'cancel' ? BTN_TONES.danger : BTN_TONES.primary), padding: '2px 16px' }) : { ...xpBtn(), opacity: 0.5 }}
+                       onClick={async () => { await onUpdateSOStatus(shortClose.so.id, shortClose.mode === 'cancel' ? 'CANCELLED' : 'DELIVERED', shortClose.reason.trim()); setShortClose(null); }}>
+                       {shortClose.mode === 'cancel' ? 'Cancel Order' : 'Close Order'}
                    </button>
                </>}
            >
                <p style={{ fontFamily: xpFont, fontSize: 12, marginBottom: 8 }}>
-                   This order is only partly shipped. Closing it marks it delivered and releases its remaining stock holds.
+                   {shortClose.mode === 'cancel'
+                       ? 'The customer cancelled this order. It is marked cancelled and its stock holds are released. Its production run and manufacturing orders are left as they are — cancel them in Manufacturing, or let them finish to stock.'
+                       : 'This order is only partly shipped. Closing it marks it delivered and releases its remaining stock holds.'}
                </p>
                <FieldLabel>Reason</FieldLabel>
                <textarea autoFocus rows={3} style={xpInput({ width: '100%', resize: 'vertical' })}
@@ -1478,7 +1488,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                                                    : <span style={{ color: '#999' }}>&mdash;</span>}
                                                        </td>
                                                        <td style={{ ...tdStyle, textAlign: 'right' }}>
-                                                           {canManage && r.status === 'ACTIVE' && (
+                                                           {canEdit && r.status === 'ACTIVE' && (
                                                                <XPActionButton tone="danger" icon="bi-unlock"
                                                                    title="Release this stock back to the free pool - other orders may then plan against it"
                                                                    onClick={() => releaseReservation(lineageSO?.id || r.sales_order_id, r.id)} />
@@ -1848,8 +1858,11 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                            <SearchField value={colorSearch} onChange={setColorSearch}
                                                placeholder="Search approved color, or pick a pending lab dip below..."
                                                style={{display:'flex',width:'100%'}} />
+                                           {/* In flow, not absolute: the TintCard clips overflow, so an
+                                               absolute list showed as a thin strip hidden under the
+                                               No Color Swatch row. Pushing the rows below down is fine here. */}
                                            {colorFocused && (colorResults.length > 0 || labdipResults.length > 0) && (
-                                               <div style={{position:'absolute',zIndex:20,top:'100%',left:0,right:0,maxHeight:220,overflowY:'auto',background:'var(--terras-table-bg, #fff)',border:'1px solid var(--terras-table-line, #d6d3ce)'}}>
+                                               <div style={{marginTop:2,maxHeight:220,overflowY:'auto',background:'var(--terras-table-bg, #fff)',border:'1px solid var(--terras-table-line, #d6d3ce)'}}>
                                                    {labdipResults.length > 0 && (
                                                        <>
                                                            <div style={{padding:'2px 6px',fontFamily:xpFont,fontSize:'10px',fontWeight:'bold',color:'var(--terras-chip-amber-text, #8a6d00)',background:'var(--terras-chip-amber-bg, #fbf4dd)',borderBottom:'1px solid var(--terras-chip-amber-border, #e8dca8)'}}>Pending (Lab Dip) — not yet approved</div>
@@ -2131,7 +2144,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                        {printLoading ? 'Loading…' : 'Print Table'}
                    </ToolbarButton>
                    )}
-                   {canManage && (
+                   {canCreate && (
                        <ToolbarButton tone="create" icon="bi-plus-lg" onClick={() => setIsCreateOpen(true)}>
                            {t('new_sales_order')}
                        </ToolbarButton>
@@ -2266,11 +2279,11 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                            <XPActionButton tone="primary" icon="bi-collection-play"
                                                title="Create Production Run" onClick={() => onGenerateWO(so)} />
                                        )}
-                                       {canManage && so.status === 'SENT' && (
+                                       {canClose && so.status === 'SENT' && (
                                            <XPActionButton tone="success" icon="bi-check2-all"
                                                title="Mark as Delivered" onClick={() => onUpdateSOStatus(so.id, 'DELIVERED')} />
                                        )}
-                                       {canManage && so.status === 'PARTIAL' && (
+                                       {canClose && so.status === 'PARTIAL' && (
                                            <XPActionButton tone="warning" icon="bi-check2-square"
                                                title="Close short — mark delivered without shipping the rest"
                                                onClick={() => setShortClose({ so, reason: '' })} />
@@ -2459,7 +2472,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                        items={[
                            {
                                key: 'edit', icon: 'bi-pencil', label: 'Edit',
-                               hidden: !(canManage && (menuSo.status === 'PENDING' || menuSo.status === 'READY')),
+                               hidden: !(canEdit && (menuSo.status === 'PENDING' || menuSo.status === 'READY')),
                                onClick: () => { closeMenu(); handleEditOpen(menuSo); },
                            },
                            {
@@ -2468,8 +2481,13 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                onClick: () => { closeMenu(); handlePrintSO(menuSo); },
                            },
                            {
+                               key: 'cancel', icon: 'bi-x-octagon', label: 'Cancel Order', danger: true,
+                               hidden: !(canClose && ['PENDING', 'READY', 'PARTIAL'].includes(menuSo.status)),
+                               onClick: () => { closeMenu(); setShortClose({ so: menuSo, reason: '', mode: 'cancel' }); },
+                           },
+                           {
                                key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true,
-                               hidden: !canManage,
+                               hidden: !canDelete,
                                onClick: () => { closeMenu(); onDeleteSO(menuSo.id); },
                            },
                        ]}

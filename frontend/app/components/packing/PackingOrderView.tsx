@@ -5,8 +5,10 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useData } from '../../context/DataContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
+import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { useUser } from '../../context/UserContext';
 import { useTimezone } from '../../context/TimezoneContext';
+import { PrintChip } from '../manufacturing/WorkOrderPanel';
 import { useToast } from '../shared/Toast';
 import { useConfirm } from '../../context/ConfirmContext';
 import { XPStatusBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, StatusChip, useFloatingMenu, MenuTriggerButton, FloatingMenu, SectionTitle, XPActionButton, LegendPanel, ProgressBar, CodeChip, Chip, ToggleChip, CODE_FONT, CHIP_RADIUS, XP_BTN } from '../shared/xpTheme';
@@ -85,6 +87,10 @@ const miniBtn: React.CSSProperties = {
 };
 
 const num = (v: any) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+const STATUS_FILTERS = [
+    { value: '', label: 'All' }, { value: 'PENDING', label: 'Pending' }, { value: 'IN_PROGRESS', label: 'In Progress' },
+    { value: 'DELIVERED', label: 'Delivered' }, { value: 'COMPLETED', label: 'Completed' }, { value: 'CANCELLED', label: 'Cancelled' },
+];
 const PO_PAGE_SIZE = 20;
 // Width of the carton-count column on the pack form — the input and the header
 // above it, which drift apart the moment either is typed as a literal. Sized for
@@ -281,14 +287,16 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
     const canCreate = hasPermission('packing_order.create');
     const canEdit = hasPermission('packing_order.edit');
     const canDelete = hasPermission('packing_order.delete');
-    // Packing cartons is `log`; edit also opens the pack screen (setup fields).
-    const canPack = hasPermission('packing_order.log') || canEdit;
+    // Packing cartons, rejecting them and the pack screen's setup all post under `log`;
+    // edit alone opens the order read-only.
+    const canPack = hasPermission('packing_order.log');
     const router = useRouter();
 
     // Page window, fetch, `loading` (true from first paint, so the list shows the
     // loader rather than "none yet") and the stale-response race guard all come from
     // the shared hook (context/usePaginatedList.ts), including the debounced
     // server-side `?search=`; the footer's open/closed tallies are counted separately below.
+    const [statusFilter, setStatusFilter] = useState('');
     const {
         rows: orders, total, loading, page, setPage, refetch: reloadOrders,
         searchInput, setSearch, fetchAll,
@@ -296,6 +304,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
         endpoint: `${API_BASE}/packing`,
         authFetch,
         pageSize: PO_PAGE_SIZE,
+        params: { status: statusFilter },
     });
     const [openCount, setOpenCount] = useState(0);
     const [doneCount, setDoneCount] = useState(0);
@@ -380,20 +389,27 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
         else { const e = await res.json().catch(() => ({})); showToast(`Error: ${e.detail || 'failed'}`, 'danger'); }
     };
 
-    const closeOrder = async (po: any) => {
-        const ok = await confirm({
-            title: 'Close Packing Order',
-            message: `Close ${po.code}? No further cartons can be packed against it.`,
-            confirmText: 'Close',
-        });
+    // Close, cancel and reopen are all a status PUT; only the wording differs.
+    const ORDER_ACTIONS = {
+        COMPLETED: { title: 'Close Packing Order', confirmText: 'Close', variant: 'primary', done: 'Packing order closed',
+                     message: (c: string) => `Close ${c}? No further cartons can be packed against it.` },
+        CANCELLED: { title: 'Cancel Packing Order', confirmText: 'Cancel Order', variant: 'danger', done: 'Packing order cancelled',
+                     message: (c: string) => `Cancel ${c}? Cartons already packed stay in stock, and lots it held are released to other orders.` },
+        IN_PROGRESS: { title: 'Reopen Packing Order', confirmText: 'Reopen', variant: 'primary', done: 'Packing order reopened',
+                       message: (c: string) => `Reopen ${c} so more cartons can be packed against it?` },
+    } as const;
+    const setOrderStatus = async (po: any, status: keyof typeof ORDER_ACTIONS) => {
+        const a = ORDER_ACTIONS[status];
+        const ok = await confirm({ title: a.title, message: a.message(po.code), confirmText: a.confirmText, variant: a.variant });
         if (!ok) return;
         const res = await authFetch(`${API_BASE}/packing/${po.id}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: 'COMPLETED' }),
+            body: JSON.stringify({ status }),
         });
-        if (res.ok) { showToast('Packing order closed', 'success'); loadAll(); }
+        if (res.ok) { showToast(a.done, 'success'); loadAll(); }
         else { const e = await res.json().catch(() => ({})); showToast(`Error: ${e.detail || 'failed'}`, 'danger'); }
     };
+    const closeOrder = (po: any) => setOrderStatus(po, 'COMPLETED');
 
     const pages = Math.max(1, Math.ceil(total / PO_PAGE_SIZE));
     const clampedPage = Math.min(page, pages);
@@ -633,7 +649,14 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                 consumed, which the desk bounds. */}
                             <div style={{ padding: '6px 8px', background: '#f5f4ef', overflow: 'hidden' }}>
                                 <div style={{ ...colHeader, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                    <span>{po.package_label}s ({units.length})</span>
+                                    <span>
+                                        {po.package_label}s ({units.length})
+                                        {units.length > 0 && (
+                                            <span style={{ fontWeight: 'normal', color: '#555', marginLeft: 6 }}>
+                                                · {units.filter((u: any) => u.label_printed_at).length} labelled
+                                            </span>
+                                        )}
+                                    </span>
                                     {units.length > 0 && (
                                         <button type="button" onClick={() => setPrintLabels({ order: po, units })}
                                             style={miniBtn} title={`Print a label for every ${po.package_label.toLowerCase()} on this order`}>
@@ -654,7 +677,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                                     <th style={{ ...th, width: 74 }}>{po.package_label}</th>
                                                     <th style={{ ...th, textAlign: 'right', width: 62 }}>Gross</th>
                                                     <th style={{ ...th, textAlign: 'right', width: 60 }}>On hand</th>
-                                                    <th style={{ ...th, width: 46 }} />
+                                                    <th style={{ ...th, width: 96 }} />
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -698,7 +721,13 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                                         <td style={{ ...td, textAlign: 'right', fontWeight: 'bold', color: num(u.qty) > 0 ? '#0a3e0a' : '#999' }}>
                                                             {num(u.qty) > 0 ? num(u.qty).toFixed(2) : 'shipped'}
                                                         </td>
-                                                        <td style={{ ...td, padding: '1px 4px', textAlign: 'right' }}>
+                                                        <td style={{ ...td, padding: '1px 4px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                                            {u.label_printed_at && (
+                                                                <span style={{ marginRight: 4 }}>
+                                                                    <PrintChip variant="green" label="Printed"
+                                                                        title={`Label printed ${tzDateTime(u.label_printed_at)}`} />
+                                                                </span>
+                                                            )}
                                                             <button type="button" style={miniBtn}
                                                                 onClick={() => setPrintLabels({ order: po, units: [u] })}
                                                                 title={`Print the label for ${u.batch_number}`}>
@@ -723,6 +752,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
         <ShellWindow fill="page" className="fade-in" style={{ fontFamily: xpFont }}>
             <div style={xpToolbar()}>
                 <SearchField value={searchInput} onChange={setSearch} placeholder="Search code, item, colour, SO, customer…" width={260} />
+                <FilterChipBar options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
                 <ToolbarCount right>
                     {total.toLocaleString()} order{total !== 1 ? 's' : ''}
                 </ToolbarCount>
@@ -893,9 +923,11 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                         items={[
                             // Open/Pack is inline on the row for anyone who can pack; the menu
                             // still carries it for closed orders and read-only users.
-                            { key: 'open', label: closed ? 'View' : 'Pack', icon: 'bi-box-seam', hidden: canPack && !closed, onClick: () => { menuClose(); setDetail(po); } },
+                            { key: 'open', label: 'View', icon: 'bi-eye', hidden: canPack && !closed, onClick: () => { menuClose(); setDetail(po); } },
                             { key: 'card', label: 'Print Packing Card', icon: 'bi-printer', onClick: () => { menuClose(); setPrintCard(po); } },
                             { key: 'labels', label: 'Print Carton Labels', icon: 'bi-tags', hidden: !(po.packed_units || []).length, onClick: () => { menuClose(); setPrintLabels({ order: po, units: po.packed_units || [] }); } },
+                            { key: 'cancel', label: 'Cancel Order', icon: 'bi-x-octagon', danger: true, hidden: !canEdit || closed, onClick: () => { menuClose(); setOrderStatus(po, 'CANCELLED'); } },
+                            { key: 'reopen', label: 'Reopen Order', icon: 'bi-unlock', hidden: !canEdit || !closed, onClick: () => { menuClose(); setOrderStatus(po, 'IN_PROGRESS'); } },
                             { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !(canDelete && !(po.completions || []).length), onClick: () => { menuClose(); deleteOrder(po); } },
                         ]}
                     />
@@ -951,6 +983,8 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                     po={printLabels.order}
                     units={printLabels.units}
                     companyProfile={companyProfile}
+                    authFetch={authFetch}
+                    onPrinted={loadAll}
                     onClose={() => setPrintLabels(null)}
                 />
             )}
@@ -1916,7 +1950,7 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
 function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById, locPickerTreeOptions, machineOptions, authFetch, showToast, onClose, onChanged, onPrintCard, onPrintLabels }: any) {
     const { hasPermission } = useUser();
     const { formatDateTime: tzDateTime } = useTimezone();
-    const canPack = hasPermission('packing_order.log') || hasPermission('packing_order.edit');
+    const canPack = hasPermission('packing_order.log');
     const [po, setPo] = useState<any>(initialPo);
     const closed = po.status === 'COMPLETED' || po.status === 'CANCELLED';
     const readOnly = closed || !canPack;

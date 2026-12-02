@@ -23,3 +23,19 @@ def test_lab_dip_search_matches_colour_item_and_variant(client, auth_headers):
     assert code in hits(f"LDS1-{sfx}")        # second item's code
     assert code in hits(f"{seq}-B")           # derived variant code of the second item
     assert code not in hits(f"{seq}-C")       # no third variant
+
+
+def test_open_link_finds_its_page_under_the_views_default_sort(client, auth_headers):
+    """The view always sends sort_by=updated&sort_dir=desc — the server's own default
+    order — so a ?open= deep link must still report the page holding the request."""
+    sfx = uuid.uuid4().hex[:6].upper()
+    item = client.post("/api/items", json={"code": f"LDF-{sfx}", "name": "Ldf", "uom": "KG"}, headers=auth_headers).json()["id"]
+    ids = [client.post("/api/lab-dips", json={"kind": "FG", "items": [{"item_id": item, "order": 0}]},
+                       headers=auth_headers).json()["id"] for _ in range(3)]
+    oldest = ids[0]   # last-touched first, so the first one made sits furthest down
+    res = client.get("/api/lab-dips", params={
+        "kind": "FG", "size": 1, "page": 1, "focus_id": oldest,
+        "sort_by": "updated", "sort_dir": "desc",
+    }, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert (res.json().get("focus_page") or 1) > 1

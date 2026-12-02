@@ -89,6 +89,7 @@ interface Props {
 
 interface FlatWO {
     id: string;
+    code?: string | null;
     sequence: number;
     name: string;
     work_center_id?: string;
@@ -174,8 +175,11 @@ export default function WorkOrderListView({
     // Dense: the completion log shares its row with the other detail panes.
     const subTh = lvSubTh();
     const subTd = lvSubTd();
-    const { hasPermission, hasAnyPermission } = useUser();
-    const canManage = hasAnyPermission('work_order.edit', 'work_order.delete', 'work_order.print_card', 'work_order.stage');
+    const { hasPermission } = useUser();
+    // One code per route: PUT (edit), DELETE (delete), /stage (stage), /status and the output log (log).
+    const canEdit = hasPermission('work_order.edit');
+    const canDelete = hasPermission('work_order.delete');
+    const canLog = hasPermission('work_order.log');
     const canPrintCard = hasPermission('work_order.print_card');
     const canPrintLabel = hasPermission('work_order.print_label');
     const canExport = hasPermission('work_order.export');
@@ -244,11 +248,6 @@ export default function WorkOrderListView({
         () => Object.entries(itemIndex).map(([id, it]) => ({ value: id, label: it.name, subLabel: it.code })),
         [itemIndex]
     );
-
-    useEffect(() => {
-        const woId = new URLSearchParams(window.location.search).get('wo');
-        if (woId) setHighlightWOId(woId);
-    }, []);
 
     useEffect(() => {
         if (!expandedWOId || woQrUrls[expandedWOId]) return;
@@ -343,10 +342,12 @@ export default function WorkOrderListView({
     }), []);
     const { sorted: sortedWOs, sort, toggle: toggleSort } = useSortable(filtered, sortCols, { key: 'created', dir: -1 });
 
-    // A scanned WO card QR (the WO's id) in the search box opens that WO.
+    // A scanned WO card QR (the WO's id) or a ?wo=<code> link (page.tsx puts the
+    // code in the search box) opens that WO once its row has loaded.
     useEffect(() => {
-        const id = woSearch.trim();
-        if (flatWOs.some(w => w.id === id)) setHighlightWOId(id);
+        const q = woSearch.trim();
+        const hit = q && flatWOs.find(w => w.id === q || w.code === q);
+        if (hit) setHighlightWOId(hit.id);
     }, [woSearch, flatWOs]);
 
     useEffect(() => {
@@ -413,7 +414,7 @@ export default function WorkOrderListView({
         onUpdateStatus(wo.id, 'COMPLETED');
     };
     const canStage = (wo: FlatWO) =>
-        canManage && woHasStaging(wo) &&
+        hasPermission('work_order.stage') && woHasStaging(wo) &&
         wo.status !== 'COMPLETED' && wo.status !== 'CANCELLED';
     // Scan-to-stage is for the steps whose input arrives as printed, individually
     // numbered units the operator scans in rather than picking by hand: greige bags
@@ -1059,7 +1060,7 @@ export default function WorkOrderListView({
                                                                 <ActionSlot width={22} show={canStage(wo)}>
                                                                     <XPActionButton tone="primary" icon="bi-box-seam" title="Stage — issue this step's materials to the line" onClick={() => (canScanStage(wo) ? setScanStageWO(wo) : setStageWO(wo))} />
                                                                 </ActionSlot>
-                                                                <ActionSlot width={22} show={canManage && (wo.status === 'PENDING' || wo.status === 'IN_PROGRESS')}>
+                                                                <ActionSlot width={22} show={canLog && (wo.status === 'PENDING' || wo.status === 'IN_PROGRESS')}>
                                                                     <XPActionButton tone="success" icon="bi-plus-lg" title="Log production output" onClick={() => openLog(wo)} />
                                                                 </ActionSlot>
                                                                 <MenuTriggerButton onClick={(e) => toggleMenu(wo.id, e)} />
@@ -1085,12 +1086,12 @@ export default function WorkOrderListView({
                                 items={[
                                     {
                                         key: 'edit', icon: 'bi-pencil', label: 'Edit',
-                                        hidden: !canManage,
+                                        hidden: !canEdit,
                                         onClick: () => { closeMenu(); startEdit(menuWO); },
                                     },
                                     {
                                         key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true,
-                                        hidden: !canManage,
+                                        hidden: !canDelete,
                                         onClick: () => { closeMenu(); onDelete(menuWO.id); },
                                     },
                                 ]}
@@ -1113,7 +1114,7 @@ export default function WorkOrderListView({
                                         key: `status-${s}`,
                                         icon: s === menuWO.status ? 'bi-check2' : undefined,
                                         label: s.replace('_', ' '),
-                                        hidden: !canManage,
+                                        hidden: !canLog,
                                         onClick: () => {
                                             closeStatusMenu();
                                             if (s === 'COMPLETED') { handleComplete(menuWO); return; }

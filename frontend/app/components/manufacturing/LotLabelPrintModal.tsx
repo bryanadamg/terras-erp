@@ -5,7 +5,7 @@ import { useData } from '../../context/DataContext';
 import { useTimezone } from '../../context/TimezoneContext';
 import PrintModalShell, { PrintModalFooter } from '../shared/PrintModalShell';
 import { xpFont } from '../shared/xpTheme';
-import { STATIC_BASE } from '../shared/apiBase';
+import { API_BASE, STATIC_BASE } from '../shared/apiBase';
 import TemplateRenderer from '../shared/printTemplate/TemplateRenderer';
 import TemplatePrintPortal from '../shared/printTemplate/TemplatePrintPortal';
 import { resolveLayout } from '../shared/printTemplate/templateStore';
@@ -23,16 +23,29 @@ import { LOT_LABEL_DOC, LOT_LABEL_HEADING, buildLotLabelContext } from '../share
 export default function LotLabelPrintModal({
     lots,
     heading = LOT_LABEL_HEADING,
+    onPrinted,
     onClose,
 }: {
     lots: any[];
     heading?: string;
+    onPrinted?: () => void;
     onClose: () => void;
 }) {
-    const { companyProfile, printTemplates } = useData() as any;
+    const { companyProfile, printTemplates, authFetch } = useData() as any;
     const { formatCustom } = useTimezone();
 
     const doPrint = () => {
+        // Stamp label_printed_at so the Lots list marks these lots as labelled.
+        // Fire-and-forget: a failed stamp must not block the print.
+        const ids = lots.map(l => l.id).filter(Boolean);
+        if (ids.length) {
+            try {
+                authFetch?.(`${API_BASE}/batches/labels-printed`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(ids),
+                }).then((r: Response) => { if (r.ok) onPrinted?.(); }).catch(() => {});
+            } catch { /* noop */ }
+        }
         window.addEventListener('afterprint', onClose, { once: true });
         window.print();
     };

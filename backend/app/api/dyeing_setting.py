@@ -22,7 +22,7 @@ from app.models.batch import Batch
 from app.models.work_order import WorkOrder
 from app.models.routing import WorkCenter
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission
+from app.api.auth import get_current_user, require_permission, require_any_permission, user_has_permission
 from app.services import audit_service, dyeing_dose_service, dyeing_run_service, work_center_service
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
@@ -549,7 +549,7 @@ async def list_dyeing_runs(
 async def create_dyeing_run(
     payload: DyeingRunCreate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dye_order.edit')),
 ):
     wo_result = await db.execute(select(WorkOrder).filter(WorkOrder.id == payload.work_order_id))
     wo = wo_result.scalars().first()
@@ -608,7 +608,7 @@ async def create_dyeing_run(
 async def configure_dyeing_bath_bulk(
     payload: DyeingRunBulkCreate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dye_order.edit')),
 ):
     """Set up one bath across several work orders.
 
@@ -725,7 +725,7 @@ async def update_dyeing_run(
     run_id: str,
     payload: DyeingRunUpdate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dye_order.edit')),
 ):
     """Configure the bath: volume, ropes, speed, load, recipe.
 
@@ -828,7 +828,7 @@ async def update_dyeing_run(
 async def start_color_matching(
     run_id: str,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dyeing_monitor.start')),
 ):
     """Stamp the moment the shade started being matched at the vessel.
 
@@ -885,7 +885,7 @@ async def update_dyeing_run_bath(
     run_id: str,
     payload: DyeingRunBathUpdate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dye_order.edit')),
 ):
     """Record the bath the operator actually filled.
 
@@ -966,7 +966,7 @@ async def start_dyeing_run(
     run_id: str,
     payload: DyeingRunStartPayload | None = None,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dyeing_monitor.start')),
 ):
     """Start the clock. A stamp, not a production act.
 
@@ -1052,7 +1052,7 @@ async def update_dyeing_run_chemicals(
     run_id: str,
     payload: DyeingRunChemicalsUpdate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('dye_order.edit')),
 ):
     """Record what actually went into the vessel.
 
@@ -1130,7 +1130,7 @@ async def complete_dyeing_run(
     run_id: str,
     payload: DyeingRunCompletePayload,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_any_permission('dye_order.record_shade', 'dyeing_monitor.stop')),
 ):
     result = await db.execute(
         select(DyeingRun).options(*_dyeing_run_opts()).filter(DyeingRun.id == run_id)
@@ -1147,6 +1147,10 @@ async def complete_dyeing_run(
     # writes, so the shade is what it declines to overwrite.
     if run.shade_result is not None:
         raise HTTPException(status_code=400, detail="Shade result already recorded for this run")
+    # Closing the bath is the monitor's Stop; recording a shade on one already
+    # closed is QC's (dye_order.record_shade).
+    if run.completed_at is None and not user_has_permission(current_user, 'dyeing_monitor.stop'):
+        raise HTTPException(status_code=403, detail="Missing permission: dyeing_monitor.stop")
 
     # Output lot — ONE per physical dye lot. This route used to mint its own Batch
     # from a typed number while add_mo_completion separately minted the `DYE-` lot,
@@ -1277,7 +1281,7 @@ async def list_setting_runs(
 async def create_setting_run(
     payload: SettingRunCreate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('setting_order.edit')),
 ):
     wo_result = await db.execute(select(WorkOrder).filter(WorkOrder.id == payload.work_order_id))
     if not wo_result.scalars().first():
@@ -1316,7 +1320,7 @@ async def create_setting_run(
 async def configure_setting_runs_bulk(
     payload: SettingRunBulkCreate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('setting_order.edit')),
 ):
     """Set one stenter up for several work orders at once.
 
@@ -1410,7 +1414,7 @@ async def configure_setting_runs_bulk(
 async def start_setting_run(
     run_id: str,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('setting_order.start')),
 ):
     result = await db.execute(
         select(SettingRun).options(*_setting_run_opts()).filter(SettingRun.id == run_id)
@@ -1439,7 +1443,7 @@ async def complete_setting_run(
     run_id: str,
     payload: SettingRunCompletePayload,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.log')),
+    current_user: User = Depends(require_permission('setting_order.stop')),
 ):
     result = await db.execute(
         select(SettingRun).options(*_setting_run_opts()).filter(SettingRun.id == run_id)

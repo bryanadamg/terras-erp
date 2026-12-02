@@ -182,7 +182,11 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     const { formatCustom: tzFmt } = useTimezone();
     const { workCenters, attributes } = useData();
     const { hasPermission } = useUser();
-    const canManage = hasPermission('work_order.log');
+    // Setup (bath, ropes, chemicals) and the shade are separate jobs. Closing a bath that
+    // is still running is the monitor's Stop, so an open one also needs dyeing_monitor.stop.
+    const canManage = hasPermission('dye_order.edit');
+    const canShade = (run?: { completed_at?: string | null } | null) =>
+        hasPermission('dyeing_monitor.stop') || (!!run?.completed_at && hasPermission('dye_order.record_shade'));
 
     const xpInput = makeInput();
     const xpBtn = makeBtn();
@@ -877,9 +881,9 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                                     />
                                                                 )}
                                                                 <XPActionButton
-                                                                    tone={!bathClosed && bathFilled && canManage ? 'primary' : 'neutral'}
-                                                                    icon={bathClosed || !canManage ? 'bi-eye' : 'bi-eyedropper'}
-                                                                    title={bathClosed || !canManage
+                                                                    tone={!bathClosed && bathFilled && canShade(run) ? 'primary' : 'neutral'}
+                                                                    icon={bathClosed || !canShade(run) ? 'bi-eye' : 'bi-eyedropper'}
+                                                                    title={bathClosed || !canShade(run)
                                                                         ? 'View the bath, its dose sheet and the chemicals used'
                                                                         : bathFilled
                                                                             ? 'Record the shade result and close this bath'
@@ -905,6 +909,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     // Read-only once the SHADE is recorded, not once the bath is closed: a batch
     // completed at the vessel is still waiting for QC to look at it.
     const shadeModalClosed = !!showCompleteModal?.shade_result;
+    const canShadeModal = canShade(showCompleteModal);
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, fontFamily: xpFont}}>
@@ -1195,9 +1200,9 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                 WO's open bath; every bath is reachable in the expanded row. */}
                                             {sum.open ? (
                                                 <XPActionButton
-                                                    tone={canManage ? 'primary' : 'neutral'}
-                                                    icon={canManage ? 'bi-eyedropper' : 'bi-eye'}
-                                                    title={canManage
+                                                    tone={canShade(sum.open) ? 'primary' : 'neutral'}
+                                                    icon={canShade(sum.open) ? 'bi-eyedropper' : 'bi-eye'}
+                                                    title={canShade(sum.open)
                                                         ? `Record the shade result for bath #${sum.open.run_number}`
                                                         : 'View the bath and the chemicals used'}
                                                     onClick={() => handleOpenShade(sum.open)}
@@ -1475,7 +1480,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                     size="lg"
                     modeless
                     footer={<>
-                        {!shadeModalClosed && canManage && (
+                        {!shadeModalClosed && canShadeModal && (
                             <button
                                 className={XP_BTN}
                                 style={{ ...xpBtn, padding: '3px 16px' }}
@@ -1491,7 +1496,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                             onClick={() => { setShowCompleteModal(null); setErrorMsg(null); }}
                             disabled={saving}
                         >
-                            {shadeModalClosed || !canManage ? 'Close' : 'Cancel'}
+                            {shadeModalClosed || !canShadeModal ? 'Close' : 'Cancel'}
                         </button>
                     </>}
                 >
@@ -1509,7 +1514,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                     style={{ ...xpInput, height: 22 }}
                                     value={completeForm.shade_result}
                                     onChange={e => handleCompleteFormChange('shade_result', e.target.value)}
-                                    disabled={shadeModalClosed || !canManage}
+                                    disabled={shadeModalClosed || !canShadeModal}
                                     autoFocus
                                 >
                                     <option value="">-- select --</option>
@@ -1535,7 +1540,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                     style={{ ...xpInput, height: 48, resize: 'vertical' }}
                                     value={completeForm.shade_notes}
                                     onChange={e => handleCompleteFormChange('shade_notes', e.target.value)}
-                                    disabled={shadeModalClosed || !canManage}
+                                    disabled={shadeModalClosed || !canShadeModal}
                                     placeholder="optional notes"
                                 />
                             </label>

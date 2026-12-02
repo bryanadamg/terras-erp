@@ -269,7 +269,8 @@ export default function InventoryView({
 
   const { authFetch, categories, locations, loading: dataLoading, filters: { categoryL1, setCategoryL1, categoryL2, setCategoryL2, categoryL3, setCategoryL3, itemSearch, setItemSearch } } = useData();
   const { hasPermission, hasAnyPermission, users, refreshUsers } = useUser();
-  const canManage = hasAnyPermission('item.create', 'item.edit');
+  const canCreate = hasPermission('item.create');
+  const canEdit = hasPermission('item.edit');
   const canDelete = hasPermission('item.delete');
   const canImport = hasPermission('item.import');
   const { openId: openMenuId, pos: menuPos, toggle: toggleMenu, close: closeMenu } = useFloatingMenu();
@@ -1144,7 +1145,7 @@ export default function InventoryView({
                       ? all.filter((i: any) => (i.category_path?.length ? i.category_path.includes(forcedCategory) : i.category === forcedCategory))
                       : all;
               }} />
-              {(canManage || canImport) && (
+              {(canCreate || canImport) && (
                 <div style={{ display: 'flex', gap: 4 }}>
                   {canImport && (
                       <div style={{ display: 'flex' }}>
@@ -1166,7 +1167,7 @@ export default function InventoryView({
                           </span>
                       </div>
                   )}
-                  {canManage && <ToolbarButton tone="create" icon="bi-plus-lg" testId="create-item-btn" onClick={openCreateModal}>{t('new_item')}</ToolbarButton>}
+                  {canCreate && <ToolbarButton tone="create" icon="bi-plus-lg" testId="create-item-btn" onClick={openCreateModal}>{t('new_item')}</ToolbarButton>}
                 </div>
               )}
             </div>
@@ -1550,7 +1551,7 @@ export default function InventoryView({
               <FloatingMenu
                   pos={menuPos}
                   items={[
-                      { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canManage, onClick: () => { closeMenu(); handleEdit(menuItem); } },
+                      { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canEdit, onClick: () => { closeMenu(); handleEdit(menuItem); } },
                       { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !canDelete, onClick: () => { closeMenu(); onDeleteItem(menuItem.id); } },
                   ]}
               />

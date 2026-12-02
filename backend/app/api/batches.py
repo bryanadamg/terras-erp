@@ -7,6 +7,7 @@ from app.db.session import get_async_db
 from app.models.batch import Batch, BatchConsumption, BeamMount
 from app.models.manufacturing import MOCompletion, MOCompletionItem
 from app.models.item import Item
+from app.services.item_service import category_scope_allows, category_scope_clause, category_scope_ids
 from app.models.stock_balance import StockBalance
 from app.models.location import Location
 from app.models.work_order import WorkOrder
@@ -32,10 +33,20 @@ import uuid
 router = APIRouter(prefix="/batches", tags=["batches"])
 
 
-async def _require_lot_scope(db: AsyncSession, user: User, batch_id=None, *location_ids) -> None:
-    """403 unless every location this lot action touches is inside the role's
-    ``allowed_locations`` — the lot's current stock rows plus any explicit
-    target bin. A picked warehouse/zone covers every bin beneath it."""
+async def _require_lot_scope(db: AsyncSession, user: User, batch_id=None, *location_ids, item_id=None) -> None:
+    """403 unless this lot action stays inside the role's scope on both axes:
+    the lot's item (or `item_id`, a lot being made or recycled into) is in
+    ``allowed_categories``, and every location it touches — the lot's current
+    stock rows plus any explicit target bin — is in ``allowed_locations``. A
+    picked category/warehouse covers everything beneath it."""
+    item_ids = {item_id} if item_id else set()
+    if batch_id is not None:
+        item_ids.add((await db.execute(select(Batch.item_id).filter(Batch.id == batch_id))).scalar())
+    for iid in filter(None, item_ids):
+        cat = (await db.execute(select(Item.category_id).filter(Item.id == iid))).scalar()
+        if not await category_scope_allows(db, user, cat):
+            raise HTTPException(status_code=403, detail="This lot's item is outside your role's category scope")
+
     allowed = user.role.allowed_locations if user.role else None
     if not allowed:
         return
@@ -357,6 +368,29 @@ async def _child_lot_number(db: AsyncSession, parent: Batch, kind: str) -> str:
     return code
 
 
+@router.post("/labels-printed")
+async def mark_lot_labels_printed(
+    batch_ids: list[uuid.UUID],
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_any_permission("lot.print_label", "work_order.print_label", "lot.view")),
+):
+    """Stamp `label_printed_at` on lots whose sticker was just printed — the lot
+    twin of /packing/{id}/labels-printed, called by the lot label modal from every
+    screen that prints one (Lots, bag scan, loom monitor, leftover beam)."""
+    if not batch_ids:
+        return {"updated": 0}
+    lots = (await db.execute(select(Batch).where(Batch.id.in_(batch_ids)))).scalars().all()
+    now = datetime.utcnow()
+    for b in lots:
+        b.label_printed_at = now
+        await audit_service.log_activity(
+            db, current_user.id, "PRINT", "Batch", str(b.id),
+            f"Printed lot label for {b.batch_number}", commit=False,
+        )
+    await db.commit()
+    return {"updated": len(lots)}
+
+
 @router.post("", response_model=BatchResponse)
 async def create_batch(
     payload: BatchCreate,
@@ -367,6 +401,7 @@ async def create_batch(
     item = item_result.scalars().first()
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
+    await _require_lot_scope(db, current_user, item_id=item.id)
 
     qty = float(payload.qty or 0)
     if qty < 0:
@@ -676,6 +711,11 @@ async def list_batches_paginated(
                 raise HTTPException(status_code=422, detail=f"Invalid location id '{part}'")
 
     filters = []
+    # The role's item-category scope hides other categories' lots, as it does
+    # their items and stock. (Location scope gates lot actions, not this list.)
+    scope = category_scope_clause(Item.category_id, await category_scope_ids(db, current_user))
+    if scope is not None:
+        filters.append(Batch.item_id.in_(select(Item.id).where(scope)))
     if item_id:
         filters.append(Batch.item_id == item_id)
     if loc_ids:
@@ -1292,7 +1332,7 @@ async def change_batch_size(
     batch_id: uuid.UUID,
     payload: BatchSizeChange,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('lot.qc_reject')),
+    current_user: User = Depends(require_permission('lot.change_size')),
 ):
     """Change a lot's size; the item and its stock stay as they are.
 
@@ -1394,6 +1434,7 @@ async def reassign_batch(
     target = (await db.execute(select(Item).filter(Item.id == payload.item_id))).scalars().first()
     if not target:
         raise HTTPException(status_code=404, detail="Item not found")
+    await _require_lot_scope(db, current_user, item_id=target.id)
 
     dest_loc = None
     if payload.location_id:

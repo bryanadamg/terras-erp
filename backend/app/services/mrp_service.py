@@ -532,3 +532,68 @@ async def create_consolidated_component_mos(
 
         await db.flush()
         current_gen = next_gen
+
+
+async def cancel_mo_tree(db: AsyncSession, mo_ids, username: Optional[str] = None):
+    """Cancel these MOs, every child MO under them (any depth, via parent_mo_id) and
+    all their open work orders — a customer cancel stops the whole order, not just
+    its header. Finished work (COMPLETED/DELIVERED MOs, COMPLETED WOs) is left as is.
+
+    Cancelling a WO is what frees its staged lots (staging_service), stops its loom
+    run and drops its dye baths, so this goes through the same two hooks the work
+    order status route uses. Shared component MOs are not children: they serve other
+    orders too and are cancelled only through their own production run.
+
+    Returns (cancelled MOs, cancelled WOs, stopped loom runs, synced dye runs); the
+    caller commits, audits and broadcasts.
+    """
+    from app.models.work_order import WorkOrder
+    from app.services import weaving_service, dyeing_run_service
+
+    closed = ("COMPLETED", "DELIVERED", "CANCELLED")
+    ids, frontier = set(), {m for m in mo_ids if m}
+    while frontier:
+        ids |= frontier
+        frontier = set((await db.execute(
+            select(ManufacturingOrder.id).where(ManufacturingOrder.parent_mo_id.in_(frontier))
+        )).scalars().all()) - ids
+
+    mos = (await db.execute(
+        select(ManufacturingOrder).where(ManufacturingOrder.id.in_(ids), ManufacturingOrder.status.notin_(closed))
+    )).scalars().all()
+    wos = (await db.execute(
+        select(WorkOrder).where(WorkOrder.manufacturing_order_id.in_(ids),
+                                WorkOrder.status.notin_(("COMPLETED", "CANCELLED")))
+    )).scalars().all()
+
+    stopped, dyed = [], []
+    for wo in wos:
+        wo.status = "CANCELLED"
+        stopped += await weaving_service.stop_runs(db, work_order_id=wo.id, username=username)
+        dyed += await dyeing_run_service.sync_wo_runs(db, wo.id, wo_status="CANCELLED")
+    for mo in mos:
+        mo.status = "CANCELLED"
+        # Runs started against the MO directly, with no WO.
+        stopped += await weaving_service.stop_runs(db, mo_id=mo.id, username=username)
+    return mos, wos, stopped, dyed
+
+
+async def audit_cancel_cascade(db, user_id, source: str, mos, wos, dyed, skip_mo_id=None) -> None:
+    """Audit + broadcast what cancel_mo_tree cancelled alongside `source`."""
+    from app.services import audit_service
+    from app.core.ws_manager import manager
+    for m in mos:
+        if m.id == skip_mo_id:
+            continue
+        await audit_service.log_activity(db, user_id, "STATUS_CHANGE", "ManufacturingOrder", str(m.id),
+                                         f"-> CANCELLED (with {source})")
+        await manager.broadcast({"type": "MANUFACTURING_ORDER_UPDATE", "mo_id": str(m.id), "status": "CANCELLED", "code": m.code})
+    for w in wos:
+        await audit_service.log_activity(db, user_id, "STATUS_CHANGE", "WorkOrder", str(w.id),
+                                         f"-> CANCELLED (with {source})")
+        await manager.broadcast({"type": "WORK_ORDER_UPDATE", "wo_id": str(w.id), "status": "CANCELLED"})
+    for run, was, now in dyed:
+        await audit_service.log_activity(db, user_id, "STATUS_CHANGE", "DyeingRun", str(run.id),
+                                         details=f"{was} -> {now} (automatic, {source} cancelled)")
+    if dyed:
+        await manager.broadcast({"type": "DYEING_RUN_UPDATE"})

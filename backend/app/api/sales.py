@@ -1201,14 +1201,19 @@ async def update_sales_order_status(so_id: uuid.UUID, status: str, reason: str |
     if status not in valid_statuses:
         raise HTTPException(status_code=400, detail="Invalid status")
 
-    # Closing a delivered order, and undoing that, are the same authority.
-    if "DELIVERED" in (status, prev_status) and status != prev_status             and not user_has_permission(current_user, 'sales_order.close'):
+    # Closing a delivered or cancelled order, and undoing that, are the same authority.
+    if ({"DELIVERED", "CANCELLED"} & {status, prev_status}) and status != prev_status \
+            and not user_has_permission(current_user, 'sales_order.close'):
         raise HTTPException(status_code=403, detail="Missing permission: sales_order.close")
 
     # Closing is "the customer has it all" (SENT), or a deliberate short-close of
     # a partly shipped order — which has to say why. Anything earlier would
     # close an order nobody shipped.
     reason = (reason or "").strip()
+    # A customer cancel can come after the PR and MOs exist; those are left as
+    # they are (cancel them, or finish them to stock), so the order says why.
+    if status == "CANCELLED" and prev_status != "CANCELLED" and not reason:
+        raise HTTPException(status_code=400, detail="A reason is required to cancel an order")
     if status == "DELIVERED" and prev_status != "DELIVERED":
         if prev_status == "PARTIAL" and not reason:
             raise HTTPException(status_code=400, detail="A reason is required to close a partially shipped order")

@@ -220,7 +220,7 @@ export const manufacturingPage: DocPage = {
                 'Sort By date or By readiness, or click Have to sort by how much of its gating material each order holds. Overdue shows only orders past their planned date and not yet started. Search by WO, order, item or variant.',
                 'Expand a row for the material table: Required, Staged, Free pool, Allocated, Incoming, with each component\'s attributes as chips. Stock is matched per size and per variant.',
                 'Material on hand (collapsible) shows the stock side of the same allocation: On hand, Claimed, Free, Short, Orders and Lots per material.',
-                'Only the step\'s main material decides the verdict — greige for dyeing, yarn for warping, mounted beams (counted against the loom\'s beam slots) for weaving. Short auxiliary chemicals are flagged on the row but never block it.',
+                'Only the step\'s main material decides the verdict — greige for dyeing, yarn for warping, warp beams for weaving (mounted beams are STAGED; warped beams still in the beam store read READY — mount them on the loom; counted against the loom\'s beam slots). Short auxiliary chemicals are flagged on the row but never block it.',
                 'The queue is read-only: stage, mount and log from Work Orders or the scanner.',
             ],
         },

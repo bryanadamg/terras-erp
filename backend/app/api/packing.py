@@ -27,6 +27,7 @@ from app.models.routing import WorkCenter
 from app.models.uom import UOM, UOMFactor
 from app.api.auth import require_permission, require_any_permission, user_has_permission
 from app.api.sales import line_size_measurement
+from app.api.batches import _require_lot_scope
 from app.models.auth import User
 from app.services import (
     audit_service, kpi_service, stock_service, packing_service, so_fulfilment_service,
@@ -127,6 +128,7 @@ def _pu_response(b, bal, po_code=None, loc_name=None, variant=None) -> PackedUni
         packed_for_so_id=b.packed_for_so_id,
         quality_status=b.quality_status,
         created_at=b.created_at,
+        label_printed_at=b.label_printed_at,
         # Shade/combo/attributes come from the carton's own stock key; size from
         # the Batch row it was stamped with at mint. See PackedUnitResponse.
         variant_key=(bal.variant_key if bal else None) or None,
@@ -1495,6 +1497,9 @@ async def reject_packing_completion(
     else:
         targets = good_units
     whole = len(targets) >= len(good_units)
+    # Same wall as Lot Management, per carton; the routed defect store is configuration.
+    for b in targets:
+        await _require_lot_scope(db, current_user, b.id, payload.reject_location_id)
 
     grade = reject_service.normalize_grade(payload.usable)
     reject_loc = await reject_service.resolve_reject_location(
@@ -1585,6 +1590,34 @@ async def mark_card_printed(
     )
     po = await _load(db, po_id)
     return await _response(db, po)
+
+
+@router.post("/{po_id}/labels-printed", response_model=PackingOrderResponse)
+async def mark_labels_printed(
+    po_id: uuid.UUID,
+    batch_ids: list[uuid.UUID],
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_any_permission(*PACKING_READ)),
+):
+    """Stamp `label_printed_at` on the cartons whose labels were just printed —
+    only this order's own cartons, whatever ids the client sends."""
+    po = await _load(db, po_id)
+    if not po:
+        raise HTTPException(status_code=404, detail="Packing order not found")
+    cartons = (await db.execute(
+        select(Batch).where(Batch.packing_order_id == po.id, Batch.id.in_(batch_ids))
+    )).scalars().all()
+    now = datetime.utcnow()
+    for b in cartons:
+        b.label_printed_at = now
+    await db.commit()
+    await audit_service.log_activity(
+        db, current_user.id, "PRINT", "PackingOrder", str(po_id),
+        f"Printed {len(cartons)} carton label(s) for {po.code}",
+    )
+    po = await _load(db, po_id)
+    units = await _packed_units_for(db, [po.id])
+    return await _response(db, po, units.get(str(po.id), []))
 
 
 @router.delete("/{po_id}")

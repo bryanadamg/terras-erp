@@ -250,6 +250,10 @@ interface DataContextType {
         soPage: number; setSoPage: (p: number) => void; soTotal: number;
         poPage: number; setPoPage: (p: number) => void; poTotal: number;
         moSearch: string; setMoSearch: (s: string) => void;
+        /** '' = all, 'with' = tied to a sales order (directly or via its run), 'without' = to stock. */
+        moSoFilter: string; setMoSoFilter: (v: string) => void;
+        /** '' = every status, else one MO status. */
+        moStatusFilter: string; setMoStatusFilter: (v: string) => void;
         prSearch: string; setPrSearch: (s: string) => void;
         /** '' = all, 'with' = has a Sales Order, 'without' = made to stock. */
         prSoFilter: string; setPrSoFilter: (v: string) => void;
@@ -289,8 +293,9 @@ interface DataContextType {
     refreshPurchaseOrders: () => Promise<void>;
     refreshSalesOrders: () => Promise<void>;
     /** Server-paginated samples fetch; omit the query to replay the last one. */
-    loadSamples: (q?: SampleQuery) => Promise<void>;
-    refreshSamples: () => Promise<void>;
+    /** Resolves true only when this call's response was the one applied. */
+    loadSamples: (q?: SampleQuery) => Promise<boolean>;
+    refreshSamples: () => Promise<boolean>;
     refreshItemMetadata: () => Promise<void>;
     refreshRouting: () => Promise<void>;
     handleTabHover: (tab: string) => void;
@@ -374,6 +379,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // 350ms delay, same "commit resets to page 1" rule — see usePaginatedList.ts.
     const { input: itemSearchInput, committed: itemSearch, setSearch: handleSetItemSearch } = useDebouncedSearch(setItemPage);
     const [moSearch, setMoSearch] = useState('');
+    const [moSoFilter, setMoSoFilter] = useState('');         // '' | 'with' | 'without'
+    const [moStatusFilter, setMoStatusFilter] = useState('');
     const [prSearch, setPrSearch] = useState('');
     const { input: soSearchInput, committed: soSearch, setSearch: handleSetSoSearch } = useDebouncedSearch(setSoPage);
     const { input: soCustomerSearchInput, committed: soCustomerSearch, setSearch: handleSetSoCustomerSearch } = useDebouncedSearch(setSoPage);
@@ -411,6 +418,24 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const handleSetMoSearch = useCallback((v: string) => {
         setMoSearch(v); setWoPage(1);
     }, []);
+
+    const handleSetMoSoFilter = useCallback((v: string) => {
+        setMoSoFilter(v); setWoPage(1);
+    }, []);
+
+    const handleSetMoStatusFilter = useCallback((v: string) => {
+        setMoStatusFilter(v); setWoPage(1);
+    }, []);
+
+    // Every narrowing of the MO list as one query string, like prFilterQuery below.
+    const moFilterQuery = useMemo(() => {
+        const p = new URLSearchParams();
+        if (moSearch) p.set('search', moSearch);
+        if (moSoFilter) p.set('has_sales_order', moSoFilter === 'with' ? 'true' : 'false');
+        if (moStatusFilter) p.set('status', moStatusFilter);
+        const s = p.toString();
+        return s ? `&${s}` : '';
+    }, [moSearch, moSoFilter, moStatusFilter]);
 
     const handleSetPrSearch = useCallback((v: string) => {
         setPrSearch(v); setPrPage(1);
@@ -519,7 +544,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // character could also appear inside a value and collapse two distinct windows.
     const windowKey = JSON.stringify([
         itemPage, woPage, prPage, auditPage, reportPage, soPage, poPage, pageSize,
-        itemSearch, moSearch, prFilterQuery, soSearch, soCustomerSearch, soStatusFilter, soSort,
+        itemSearch, moFilterQuery, prFilterQuery, soSearch, soCustomerSearch, soStatusFilter, soSort,
         poSearch, poStatusFilter, categoryL1, categoryL2, categoryL3, auditType,
     ]);
 
@@ -542,6 +567,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // SPK QR) fires a second request, and whichever lands LAST used to win — the
     // slower unfiltered one, so the list showed every MO under the typed code.
     const moGenRef = useRef(0);
+    // Same guard for the sales order list: a ?so= link commits its search while the
+    // unfiltered first load is still in flight, and that slower response must not win.
+    const soGenRef = useRef(0);
 
     // In-flight counter for the productionRuns slice. `loadedOnce` alone can't gate
     // the PR list's empty state: a SUPERSEDED response (dropped by the generation
@@ -605,6 +633,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             const requestTypes: string[] = [];
             let myPrGen = 0;
             let myMoGen = 0;
+            let mySoGen = 0;
 
             // 1. MASTER DATA (Locations, Partners, etc.)
             // Fetch if initial load OR explicitly targeted OR on Settings/Locations page
@@ -718,8 +747,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             if (fetchTarget.includes('manufacturing') || fetchTarget.includes('production-runs') || isDashboard || fetchTarget.includes('reports')) {
                 const moSkip = (woPage - 1) * pageSize;
                 const moSlim = isDashboard ? '&slim=true' : '';
-                const moSearchParam = moSearch ? `&search=${encodeURIComponent(moSearch)}` : '';
-                requests.push(authFetch(`${API_BASE}/manufacturing-orders?skip=${moSkip}&limit=${pageSize}${moSlim}${moSearchParam}`, { headers }));
+                requests.push(authFetch(`${API_BASE}/manufacturing-orders?skip=${moSkip}&limit=${pageSize}${moSlim}${moFilterQuery}`, { headers }));
                 requestTypes.push(isDashboard ? 'manufacturing-orders-slim' : 'manufacturing-orders');
                 if (!isDashboard) myMoGen = ++moGenRef.current;
             }
@@ -758,6 +786,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             if (fetchTarget.includes('sales-orders')) {
                 requests.push(authFetch(`${API_BASE}/sales-orders?${soQuery(soPage)}`, { headers }));
                 requestTypes.push('sales-orders');
+                mySoGen = ++soGenRef.current;
             }
             // NOT samples: the samples list is server-paginated + server-filtered
             // (tens of thousands of rows), so SampleRequestView drives its own
@@ -848,7 +877,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                         break;
                     case 'balance': setStockBalance(data); break;
                     case 'stock-ledger': setStockEntries(data.items || []); setReportTotal(data.total || 0); break;
-                    case 'sales-orders': setSalesOrders(data.items || []); setSoTotal(data.total || 0); setSoStatusCounts(data.status_counts || {}); break;
+                    case 'sales-orders':
+                        if (mySoGen === soGenRef.current) { setSalesOrders(data.items || []); setSoTotal(data.total || 0); setSoStatusCounts(data.status_counts || {}); }
+                        break;
                     case 'purchase-orders': setPurchaseOrders(data.items || []); setPoTotal(data.total || 0); setPoStatusCounts(data.status_counts || {}); break;
                     case 'audit-logs': setAuditLogs(data.items); setAuditTotal(data.total); break;
                 }
@@ -896,7 +927,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         const p = run().finally(() => { delete inFlightRef.current[inFlightKey]; });
         inFlightRef.current[inFlightKey] = p;
         return p;
-    }, [currentUser, windowKey, itemPage, woPage, prPage, auditPage, reportPage, soPage, poPage, itemSearch, moSearch, prFilterQuery, soQuery, poQuery, categoryL1, categoryL2, categoryL3, auditType, pageSize, showToast]);
+    }, [currentUser, windowKey, itemPage, woPage, prPage, auditPage, reportPage, soPage, poPage, itemSearch, moFilterQuery, prFilterQuery, soQuery, poQuery, categoryL1, categoryL2, categoryL3, auditType, pageSize, showToast]);
 
     // Every targeted refresh below used to swallow its failure with a
     // console.error: the screen kept showing the rows it already had, with
@@ -924,19 +955,18 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             const token = localStorage.getItem('access_token');
             const headers = { 'Authorization': `Bearer ${token}` };
             const moSkip = (woPage - 1) * pageSize;
-            const moSearchParam = moSearch ? `&search=${encodeURIComponent(moSearch)}` : '';
             const prSkip = (prPage - 1) * pageSize;
             const myPrGen = ++prGenRef.current;
             const myMoGen = ++moGenRef.current;
             const [moRes, prRes] = await Promise.all([
-                authFetch(`${API_BASE}/manufacturing-orders?skip=${moSkip}&limit=${pageSize}${moSearchParam}`, { headers }),
+                authFetch(`${API_BASE}/manufacturing-orders?skip=${moSkip}&limit=${pageSize}${moFilterQuery}`, { headers }),
                 authFetch(`${API_BASE}/production-runs?skip=${prSkip}&limit=${pageSize}${prFilterQuery}`, { headers }),
             ]);
             if (moRes.ok && myMoGen === moGenRef.current) { const d = await moRes.json(); setManufacturingOrders(d.items); setWoTotal(d.total); }
             if (prRes.ok && myPrGen === prGenRef.current) { const d = await prRes.json(); setProductionRuns(d.items); setPrTotal(d.total); }
         } catch (e) { reportRefreshError('manufacturing orders', e); }
         finally { setPrPending(n => n - 1); }
-    }, [currentUser, woPage, prPage, moSearch, prFilterQuery, pageSize, reportRefreshError]);
+    }, [currentUser, woPage, prPage, moFilterQuery, prFilterQuery, pageSize, reportRefreshError]);
 
     // Targeted refresh for the Purchase Orders page after a PO mutation. Goes
     // straight to /purchase-orders instead of the broad fetchData(): fetchData
@@ -964,8 +994,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         try {
             const token = localStorage.getItem('access_token');
             const headers = { 'Authorization': `Bearer ${token}` };
+            const mySoGen = ++soGenRef.current;
             const res = await authFetch(`${API_BASE}/sales-orders?${soQuery(soPage)}`, { headers, cache: 'no-store' });
-            if (res.ok) { const d = await res.json(); setSalesOrders(d.items || []); setSoTotal(d.total || 0); setSoStatusCounts(d.status_counts || {}); }
+            if (res.ok && mySoGen === soGenRef.current) { const d = await res.json(); setSalesOrders(d.items || []); setSoTotal(d.total || 0); setSoStatusCounts(d.status_counts || {}); }
         } catch (e) { reportRefreshError('sales orders', e); }
     }, [currentUser, soPage, soQuery, reportRefreshError]);
 
@@ -979,8 +1010,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // can overwrite the list with the wrong page.
     const sampleGenRef = useRef(0);
 
-    const loadSamples = useCallback(async (q?: SampleQuery) => {
-        if (!currentUser) return;
+    const loadSamples = useCallback(async (q?: SampleQuery): Promise<boolean> => {
+        if (!currentUser) return false;
         const query = q ? { ...q } : sampleQueryRef.current;
         // focus_id is a one-shot deep-link jump — don't replay it on refresh.
         sampleQueryRef.current = { ...query, focusId: undefined };
@@ -1008,12 +1039,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     colorStats: d.color_stats || {},
                     page: d.page || 1,
                 });
+                return true;
             }
         } catch (e) {
             reportRefreshError('samples', e);
         } finally {
             if (myGen === sampleGenRef.current) setLoadedOnce(prev => ({ ...prev, samples: true }));
         }
+        return false;
     }, [currentUser, reportRefreshError]);
 
     /** Re-run the current samples query after a mutation. */
@@ -1127,7 +1160,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // useData() consumer re-rendered on unrelated provider state changes.
     const handleTabHover = useCallback((tab: string) => fetchData(tab), [fetchData]);
 
-    useEffect(() => { if (currentUser) fetchData(); }, [currentUser, itemPage, woPage, prPage, auditPage, reportPage, soPage, poPage, itemSearch, moSearch, prFilterQuery, soSearch, soCustomerSearch, soStatusFilter, soSort, poSearch, poStatusFilter, categoryL1, categoryL2, categoryL3, auditType, fetchData]);
+    useEffect(() => { if (currentUser) fetchData(); }, [currentUser, itemPage, woPage, prPage, auditPage, reportPage, soPage, poPage, itemSearch, moFilterQuery, prFilterQuery, soSearch, soCustomerSearch, soStatusFilter, soSort, poSearch, poStatusFilter, categoryL1, categoryL2, categoryL3, auditType, fetchData]);
 
     // When the manufacturing PR filter is CLEARED (e.g. leaving /production-runs
     // after a deep-link PR-badge click narrowed the shared list to one PR), the
@@ -1554,7 +1587,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         wsStatus,
         loading,
         loadProgress,
-        pagination: { itemPage, setItemPage, itemTotal, woPage, setWoPage, woTotal, prPage, setPrPage, prTotal, auditPage, setAuditPage, auditTotal, reportPage, setReportPage, reportTotal, soPage, setSoPage, soTotal, poPage, setPoPage, poTotal, moSearch, setMoSearch: handleSetMoSearch, prSearch, setPrSearch: handleSetPrSearch, prSoFilter, setPrSoFilter: handleSetPrSoFilter, prProgressFilter, setPrProgressFilter: handleSetPrProgressFilter, pageSize },
+        pagination: { itemPage, setItemPage, itemTotal, woPage, setWoPage, woTotal, prPage, setPrPage, prTotal, auditPage, setAuditPage, auditTotal, reportPage, setReportPage, reportTotal, soPage, setSoPage, soTotal, poPage, setPoPage, poTotal, moSearch, setMoSearch: handleSetMoSearch, moSoFilter, setMoSoFilter: handleSetMoSoFilter, moStatusFilter, setMoStatusFilter: handleSetMoStatusFilter, prSearch, setPrSearch: handleSetPrSearch, prSoFilter, setPrSoFilter: handleSetPrSoFilter, prProgressFilter, setPrProgressFilter: handleSetPrProgressFilter, pageSize },
         filters: { itemSearch: itemSearchInput, setItemSearch: handleSetItemSearch, categoryL1, setCategoryL1: handleSetCategoryL1, categoryL2, setCategoryL2: handleSetCategoryL2, categoryL3, setCategoryL3, auditType, setAuditType, soSearch: soSearchInput, setSoSearch: handleSetSoSearch, soCustomerSearch: soCustomerSearchInput, setSoCustomerSearch: handleSetSoCustomerSearch, soStatusFilter, setSoStatusFilter: handleSetSoStatusFilter, soSort, setSoSort: handleSetSoSort, poSearch: poSearchInput, setPoSearch: handleSetPoSearch, poStatusFilter, setPoStatusFilter: handleSetPoStatusFilter },
         soQuery,
         fetchData, refreshManufacturing, refreshPurchaseOrders, refreshSalesOrders, loadSamples, refreshSamples, refreshItemMetadata, refreshRouting, handleTabHover, authFetch, subscribeLiveEvents
@@ -1564,9 +1597,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         partners, dashboardKPIs, dashboardSummary, dashboardOutlook, dashboardKpiHistory, dashboardWorkOrders, itemIndex, companyProfile,
         printTemplates, refreshPrintTemplates, wsStatus, loading, loadProgress,
         itemPage, itemTotal, woPage, woTotal, prPage, prTotal, auditPage, auditTotal, reportPage, reportTotal, soPage, soTotal, poPage, poTotal, pageSize,
-        itemSearchInput, moSearch, prSearch, prSoFilter, prProgressFilter, categoryL1, categoryL2, categoryL3, auditType,
+        itemSearchInput, moSearch, moSoFilter, moStatusFilter, prSearch, prSoFilter, prProgressFilter, categoryL1, categoryL2, categoryL3, auditType,
         soSearchInput, soCustomerSearchInput, soStatusFilter, soSort, soQuery, poSearchInput, poStatusFilter, fetchData, refreshManufacturing, refreshPurchaseOrders, refreshSalesOrders, loadSamples, refreshSamples, refreshItemMetadata, refreshRouting, handleTabHover, authFetch,
-        handleSetCategoryL1, handleSetCategoryL2, handleSetMoSearch, handleSetPrSearch, handleSetPrSoFilter, handleSetPrProgressFilter, handleSetItemSearch,
+        handleSetCategoryL1, handleSetCategoryL2, handleSetMoSearch, handleSetMoSoFilter, handleSetMoStatusFilter, handleSetPrSearch, handleSetPrSoFilter, handleSetPrProgressFilter, handleSetItemSearch,
         handleSetSoSearch, handleSetSoCustomerSearch, handleSetSoStatusFilter, handleSetSoSort, handleSetPoSearch, handleSetPoStatusFilter, subscribeLiveEvents
     ]);
 

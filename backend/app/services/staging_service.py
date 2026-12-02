@@ -125,15 +125,22 @@ async def _claims(
     # clips a picked qty), so a run routinely ends with surplus of its last lot still
     # on the line — that remnant is the next order's material, and a claim by a
     # COMPLETED/CANCELLED WO would strand it there with no way to hand it over.
+    #
+    # And a claim only lives on the holder's own line. Unstage returns a lot with a
+    # +qty "Staging" row at the STORE; when that store isn't where the lot was staged
+    # from (in-place stage, or an explicit return bin) nothing nets it out, and the
+    # lot read as reserved to the WO while sitting in the store.
     holders = {h for _at, h in best.values()}
-    closed = await db.execute(
-        select(WorkOrder.id).where(
+    rows = await db.execute(
+        select(WorkOrder.id, WorkOrder.status, WorkOrder.input_location_id).where(
             WorkOrder.id.in_({_as_uuid(h) for h in holders if _as_uuid(h)}),
-            WorkOrder.status.in_(("COMPLETED", "CANCELLED")),
         )
     )
-    dead = {str(i) for (i,) in closed.all()}
-    return {key: value for key, value in best.items() if value[1] not in dead}
+    line = {
+        str(i): str(loc) for i, status, loc in rows.all()
+        if status not in ("COMPLETED", "CANCELLED") and loc
+    }
+    return {key: value for key, value in best.items() if line.get(value[1]) == key[1]}
 
 
 async def batch_reservations(

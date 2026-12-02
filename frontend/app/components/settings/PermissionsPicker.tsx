@@ -157,7 +157,7 @@ export default function PermissionsPicker({
                     return [{
                         key: r.resource,
                         label: r.label,
-                        hint: r.scope ? SCOPE_BADGE[r.scope] : undefined,
+                        hint: r.scope ? ([] as PermissionScope[]).concat(r.scope).map(s => SCOPE_BADGE[s]).join(' & ') : undefined,
                         chips: rowActions.map(({ action, id }) => {
                             const inherited = disabledSet.has(id);
                             const pinned = action.code === 'view' && !inherited && isViewRequired(r.resource);

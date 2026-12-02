@@ -118,7 +118,9 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
     const { workCenters } = useData();
     const { formatCustom: tzFmt } = useTimezone();
     const { hasPermission } = useUser();
-    const canManage = hasPermission('work_order.log');
+    const canManage = hasPermission('setting_order.edit');
+    const canStart = hasPermission('setting_order.start');
+    const canComplete = hasPermission('setting_order.stop');
 
     const formInput: React.CSSProperties = xpInputBase({ padding: '1px 4px' });
 
@@ -520,13 +522,13 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
                                                         <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(run.started_at)}</td>
                                                         <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(run.completed_at)}</td>
                                                         <td style={{ ...subTd, textAlign: 'right' }}>
-                                                            {canManage && (!run.status || run.status === 'PENDING') && (
+                                                            {canStart && (!run.status || run.status === 'PENDING') && (
                                                                 <XPActionButton tone="primary" icon="bi-play-fill"
                                                                     title="Start this setting run"
                                                                     onClick={() => handleStartRun(run)}
                                                                 />
                                                             )}
-                                                            {canManage && run.status === 'IN_PROGRESS' && (
+                                                            {canComplete && run.status === 'IN_PROGRESS' && (
                                                                 <XPActionButton tone="success" icon="bi-check-lg"
                                                                     title="Complete this run and record the output lot"
                                                                     onClick={() => { setShowCompleteModal(run); setCompleteForm(EMPTY_COMPLETE); setErrorMsg(null); }}
@@ -813,13 +815,13 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
                                             {/* Acts on the WO's open run; every run is reachable in the
                                                 expanded panel. Nothing shows when there is no run yet —
                                                 cutting one is a deliberate act, from the panel. */}
-                                            {canManage && sum.open && (!sum.open.status || sum.open.status === 'PENDING') && (
+                                            {canStart && sum.open && (!sum.open.status || sum.open.status === 'PENDING') && (
                                                 <XPActionButton tone="primary" icon="bi-play-fill"
                                                     title={`Start run #${sum.open.run_number}`}
                                                     onClick={() => handleStartRun(sum.open)}
                                                 />
                                             )}
-                                            {canManage && sum.open?.status === 'IN_PROGRESS' && (
+                                            {canComplete && sum.open?.status === 'IN_PROGRESS' && (
                                                 <XPActionButton tone="success" icon="bi-check-lg"
                                                     title={`Complete run #${sum.open.run_number} and record the output lot`}
                                                     onClick={() => { setShowCompleteModal(sum.open); setCompleteForm(EMPTY_COMPLETE); setErrorMsg(null); }}

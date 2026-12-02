@@ -388,12 +388,7 @@ async def void_goods_receipt(
             po_line.qty_received = max(0.0, float(po_line.qty_received or 0) - float(ln.qty_received))
 
     await db.delete(gr)
-    if all(float(line.qty_received or 0) <= 0 for line in po.lines):
-        po.status = "DRAFT"
-    elif all(float(line.qty_received or 0) >= float(line.qty) for line in po.lines):
-        po.status = "RECEIVED"
-    else:
-        po.status = "RECEIVING"
+    po.status = _received_status(po)
 
     await audit_service.log_activity(
         db,
@@ -512,6 +507,24 @@ def _net_price(price, po_vat, incl) -> Optional[float]:
     return price
 
 
+def _po_header_search(like: str):
+    """The PO-level half of the list search: its own codes, supplier, and any receipt's
+    surat jalan no. or vendor lot. Shared with the Excel export so a PO the list finds
+    exports with the same search."""
+    return or_(
+        PurchaseOrder.po_number.ilike(like),
+        PurchaseOrder.code.ilike(like),
+        PurchaseOrder.supplier_id.in_(select(Partner.id).filter(Partner.name.ilike(like))),
+        PurchaseOrder.id.in_(select(GoodsReceipt.po_id).filter(GoodsReceipt.delivery_note_number.ilike(like))),
+        PurchaseOrder.id.in_(
+            select(GoodsReceipt.po_id)
+            .join(GoodsReceiptLine, GoodsReceiptLine.receipt_id == GoodsReceipt.id)
+            .join(Batch, Batch.id == GoodsReceiptLine.batch_id)
+            .filter(Batch.vendor_lot.ilike(like))
+        ),
+    )
+
+
 async def purchase_report_rows(
     db: AsyncSession, kind: str, date_from: Optional[date], date_to: Optional[date],
     supplier_id: Optional[uuid.UUID], search: Optional[str], status: Optional[str],
@@ -542,7 +555,7 @@ async def purchase_report_rows(
         if cats:
             q = q.where(Item.category_id.in_(cats))
         if term:
-            q = q.where(or_(Item.code.ilike(term), Item.name.ilike(term), PurchaseOrder.po_number.ilike(term), Partner.name.ilike(term)))
+            q = q.where(or_(Item.code.ilike(term), Item.name.ilike(term), _po_header_search(term)))
         res = (await db.execute(q.order_by(PurchaseOrder.order_date.desc(), PurchaseOrder.po_number, Item.code))).all()
         variants = await _variant_names(db, {r[0].id for r in res})
         for line, po, sup, item, cat in res:
@@ -586,7 +599,9 @@ async def purchase_report_rows(
         q = q.where(Item.category_id.in_(cats))
     if term:
         q = q.where(or_(Item.code.ilike(term), Item.name.ilike(term), PurchaseOrder.po_number.ilike(term),
-                        Partner.name.ilike(term), GoodsReceipt.delivery_note_number.ilike(term)))
+                        PurchaseOrder.code.ilike(term), Partner.name.ilike(term),
+                        GoodsReceipt.delivery_note_number.ilike(term),
+                        Batch.batch_number.ilike(term), Batch.vendor_lot.ilike(term)))
     res = (await db.execute(q.order_by(GoodsReceipt.receipt_date.desc(), PurchaseOrder.po_number, Item.code))).all()
     variants = await _variant_names(db, {r[4] for r in res})
     rows = []
@@ -685,20 +700,11 @@ async def get_purchase_orders(
         # carry their PO line's item, so the PO-line item match covers both.
         like = f"%{search}%"
         cond = or_(
-            PurchaseOrder.po_number.ilike(like),
-            PurchaseOrder.code.ilike(like),
-            PurchaseOrder.supplier_id.in_(select(Partner.id).filter(Partner.name.ilike(like))),
+            _po_header_search(like),
             PurchaseOrder.id.in_(
                 select(PurchaseOrderLine.purchase_order_id)
                 .join(Item, Item.id == PurchaseOrderLine.item_id)
                 .filter(Item.code.ilike(like))
-            ),
-            PurchaseOrder.id.in_(select(GoodsReceipt.po_id).filter(GoodsReceipt.delivery_note_number.ilike(like))),
-            PurchaseOrder.id.in_(
-                select(GoodsReceipt.po_id)
-                .join(GoodsReceiptLine, GoodsReceiptLine.receipt_id == GoodsReceipt.id)
-                .join(Batch, Batch.id == GoodsReceiptLine.batch_id)
-                .filter(Batch.vendor_lot.ilike(like))
             ),
         )
         query = query.filter(cond)
@@ -726,6 +732,68 @@ async def get_purchase_orders(
     status_counts = {s: c for s, c in status_rows}
 
     return window.envelope(pos, total, status_counts=status_counts)
+
+
+def _received_status(po) -> str:
+    """A PO's status as its received quantities stand."""
+    if all(float(line.qty_received or 0) <= 0 for line in po.lines):
+        return "DRAFT"
+    if all(float(line.qty_received or 0) >= float(line.qty) for line in po.lines):
+        return "RECEIVED"
+    return "RECEIVING"
+
+
+async def _set_po_status(db, po_id, user, new_status_of, details_of):
+    result = await db.execute(_po_query().filter(PurchaseOrder.id == po_id))
+    po = result.scalars().first()
+    if not po:
+        raise HTTPException(status_code=404, detail="PO not found")
+    prev_status = po.status
+    po.status = new_status_of(po)
+    await db.commit()
+    await manager.broadcast({"type": "STOCK_UPDATE"})  # open PO lines count as Booking Stock incoming
+    await audit_service.log_activity(
+        db, user_id=user.id, action="UPDATE", entity_type="PurchaseOrder", entity_id=str(po.id),
+        details=details_of(po), changes={"status": [prev_status, po.status]},
+    )
+    result = await db.execute(_po_query().filter(PurchaseOrder.id == po_id))
+    return _populate_line_attrs(result.scalars().first())
+
+
+@router.patch("/{po_id}/cancel", response_model=PurchaseOrderResponse)
+async def cancel_purchase_order(
+    po_id: uuid.UUID,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission('purchase_order.close')),
+):
+    """The supplier cancelled before anything arrived. Once goods are received the
+    PO is closed short instead (or its receipts voided first) — a cancelled PO must
+    not hold stock that came in against it."""
+    def to_cancelled(po):
+        if po.status in ("RECEIVED", "CANCELLED"):
+            raise HTTPException(status_code=400, detail=f"PO already {po.status}")
+        if any(float(line.qty_received or 0) > 0 for line in po.lines):
+            raise HTTPException(status_code=400, detail="Goods were already received on this PO — close it short instead, or void its receipts first")
+        return "CANCELLED"
+    return await _set_po_status(db, po_id, current_user, to_cancelled, lambda po: f"Cancelled PO {po.po_number}")
+
+
+@router.patch("/{po_id}/reopen", response_model=PurchaseOrderResponse)
+async def reopen_purchase_order(
+    po_id: uuid.UUID,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission('purchase_order.close')),
+):
+    """Undo a cancel or a short close — e.g. the late delivery turned up after all.
+    The status goes back to what the received quantities say."""
+    def reopened(po):
+        if po.status not in ("RECEIVED", "CANCELLED"):
+            raise HTTPException(status_code=400, detail=f"PO is {po.status}, not closed")
+        status = _received_status(po)
+        if status == "RECEIVED":
+            raise HTTPException(status_code=400, detail="Every line is fully received — nothing left to reopen for")
+        return status
+    return await _set_po_status(db, po_id, current_user, reopened, lambda po: f"Reopened PO {po.po_number}")
 
 
 @router.patch("/{po_id}/close", response_model=PurchaseOrderResponse)
@@ -771,6 +839,10 @@ async def delete_purchase_order(
     po = result.scalars().first()
     if not po:
         raise HTTPException(status_code=404, detail="PO not found")
+    # Deleting cascades the receipts away but not the stock they booked.
+    receipts = await db.scalar(select(func.count()).select_from(GoodsReceipt).where(GoodsReceipt.po_id == po.id))
+    if receipts:
+        raise HTTPException(status_code=400, detail=f"PO has {receipts} goods receipt(s) — void them first, or close or cancel the PO instead")
 
     await audit_service.log_activity(
         db,

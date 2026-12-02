@@ -8,6 +8,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { ShellWindow, SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
+import { centerTypeRank } from '../shared/workCenterTree';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
@@ -54,6 +55,7 @@ interface QueueMaterial {
     is_beam: boolean;
     is_substrate: boolean;
     mounted_pcs: number;
+    store_pcs: number;
     required_pcs: number;
     incoming_qty: number;
     incoming_mo_code: string | null;
@@ -239,7 +241,8 @@ export default function WorkQueueView() {
             const t = (wc.center_type || '').trim();
             if (t) seen.add(t.toUpperCase());
         });
-        return Array.from(seen).sort();
+        // Production flow order; any type not listed falls after, alphabetically.
+        return Array.from(seen).sort((a, b) => centerTypeRank(a) - centerTypeRank(b) || a.localeCompare(b));
     }, [workCenters]);
 
     // Page window, the debounced search box, the loading flag and the stale-response
@@ -537,11 +540,11 @@ export default function WorkQueueView() {
                                 </td>
                                 {m.is_beam ? (
                                     <>
-                                        {/* Warp is loom-mounted, never staged to the WO, so Staged is
-                                            n/a and Free pool / Allocated are the kg left on the mounts.
+                                        {/* Mounting is a beam's staging: Staged = kg up on this loom,
+                                            Free pool / Allocated = warped lots still in the beam store.
                                             Slot counts are deliberately not shown. */}
                                         <td style={{ ...lvSubTd(), textAlign: 'right' }}>{withUom(m.required_qty, m.uom)}</td>
-                                        <td style={{ ...lvSubTd(), textAlign: 'right' }}>{'—'}</td>
+                                        <td style={{ ...lvSubTd(), textAlign: 'right' }}>{m.mounted_pcs > 0 ? num(m.staged_qty) : '—'}</td>
                                         <td style={{ ...lvSubTd(), textAlign: 'right' }}>{num(m.on_hand_qty)}</td>
                                         <td style={{ ...lvSubTd(), textAlign: 'right' }}>{num(m.allocated_qty)}</td>
                                         <td style={{
@@ -549,16 +552,18 @@ export default function WorkQueueView() {
                                             // Amber, not red: a warp running out mid-run is normal — the
                                             // floor mounts the next beam — so it must not read like a
                                             // blocking substrate shortfall.
-                                            color: m.required_qty - m.on_hand_qty > 1e-6 ? '#b8860b' : undefined,
+                                            color: m.shortfall_qty > 1e-6 ? '#b8860b' : undefined,
                                         }}>
-                                            {m.required_qty - m.on_hand_qty > 1e-6
-                                                ? num(m.required_qty - m.on_hand_qty)
-                                                : '—'}
+                                            {m.shortfall_qty > 1e-6 ? num(m.shortfall_qty) : '—'}
                                         </td>
                                         <td style={lvSubTd()}>
-                                            {m.required_qty - m.on_hand_qty > 1e-6
-                                                ? 'mounted · runs out mid-order'
-                                                : 'mounted on loom'}
+                                            {m.mounted_pcs > 0
+                                                ? (m.shortfall_qty > 1e-6 ? 'mounted · runs out mid-order' : 'mounted on loom')
+                                                : m.store_pcs > 0
+                                                    ? `${m.store_pcs} beam${m.store_pcs > 1 ? 's' : ''} warped, in beam store — mount on loom`
+                                                    : m.on_hand_qty > 1e-6
+                                                        ? 'warped beams taken by earlier orders'
+                                                        : 'not warped yet'}
                                         </td>
                                     </>
                                 ) : (
@@ -585,7 +590,8 @@ export default function WorkQueueView() {
                 </table>
                 <div style={{ marginTop: 6, fontSize: 10, color: '#666' }}>
                     Free pool is what remained after higher-priority orders in this queue took their share —
-                    not the plant total for the item.
+                    not the plant total for the item. For warp beams, Staged is what is mounted on the loom and
+                    Free pool is warped beams still in the beam store.
                 </div>
             </ExpandedRowPanelBody>
         </ExpandedRowPanel>

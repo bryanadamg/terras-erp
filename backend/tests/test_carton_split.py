@@ -117,3 +117,27 @@ def test_split_cannot_empty_the_carton(client, auth_headers, cartons):
     target = cartons["units"][0]
     res = client.post(f"/api/batches/{target['id']}/split", json={"qty": 3}, headers=auth_headers)
     assert res.status_code == 400, res.text
+
+
+def test_printing_labels_marks_only_this_orders_cartons(client, auth_headers, cartons):
+    """Client ask: a carton whose label was printed gets a mark on the packing screen."""
+    po, units = cartons["po"], cartons["units"]
+    picked = [units[0]["id"], units[1]["id"]]
+    res = client.post(f"/api/packing/{po['id']}/labels-printed",
+                      json=picked + [str(uuid.uuid4())], headers=auth_headers)
+    assert res.status_code == 200, res.text
+    printed = {u["id"] for u in res.json()["packed_units"] if u["label_printed_at"]}
+    assert printed == set(picked)
+
+
+def test_lot_label_print_stamps_any_lot_and_shows_on_lot_list(client, auth_headers, cartons):
+    """Lot labels print from Lots, bag scan, loom monitor and leftover beam; each
+    stamps the lot so the Lots list can mark it."""
+    unit = cartons["units"][2]
+    res = client.post("/api/batches/labels-printed", json=[unit["id"], str(uuid.uuid4())], headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert res.json() == {"updated": 1}
+    lots = client.get(f"/api/batches?item_id={cartons['item']['id']}&include_packed_units=true&limit=50", headers=auth_headers).json()
+    rows = lots["items"] if isinstance(lots, dict) else lots
+    stamped = {r["id"] for r in rows if r.get("label_printed_at")}
+    assert stamped == {unit["id"]}

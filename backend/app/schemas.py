@@ -3469,6 +3469,8 @@ class BatchResponse(BaseModel):
     # The beam-side twin of reserved_wo_id/reserved_wo_code above.
     mounted_wc_id: Optional[UUID] = None
     mounted_wc_code: Optional[str] = None
+    # Last time this lot's sticker (lot label or carton label) was printed from the ERP.
+    label_printed_at: Optional[datetime] = None
     # Warp beams only: the yarns the beam was warped from — the BEAMING completion's
     # actual items, read off the root BM- lot so a leftover (LFT-) inherits them.
     # [{item_code, item_name}]; printed as "Komponen Benang" on the lot label.
@@ -3780,6 +3782,7 @@ class PackedUnitResponse(BaseModel):
     packed_for_so_id: UUID | None = None
     quality_status: str = "GOOD"
     created_at: datetime | None = None
+    label_printed_at: datetime | None = None
 
     # --- Variant identity ---------------------------------------------------
     # A carton is a lot and must label itself like one: these are the same field
@@ -4594,6 +4597,9 @@ class WorkQueueMaterial(BaseModel):
     # Auxiliary chemicals are reported but never block the order.
     is_substrate: bool = False
     mounted_pcs: int = 0
+    # Beam rows: warped beam lots in the beam store claimed for this order (not
+    # yet mounted). Staged = kg on the loom, Free pool / Allocated = store lots.
+    store_pcs: int = 0
     required_pcs: int = 0
     incoming_qty: float = 0
     incoming_mo_code: str | None = None

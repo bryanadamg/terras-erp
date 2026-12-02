@@ -164,7 +164,7 @@ export default function RoleFormModal({
     }, [selectedCodes]);
 
     const hasCategoryScopedPerm = useMemo(() => {
-        for (const c of selectedCodes) if (c.startsWith('item.') || c.startsWith('stock_on_hand.')) return true;
+        for (const c of selectedCodes) if (c.startsWith('item.') || c.startsWith('stock_on_hand.') || c.startsWith('lot.')) return true;
         return false;
     }, [selectedCodes]);
 
@@ -285,8 +285,8 @@ export default function RoleFormModal({
 
             {hasCategoryScopedPerm && categories.length > 0 && (
                 <div className="mt-3">
-                    <FieldLabel hint="Leave all off for every category. Turn on one or more top-level categories to limit this role to them and everything under them — Items, Stock On-Hand, Stock Ledger and Booking Stock show and change only those.">
-                        Item/Stock Category Scope
+                    <FieldLabel hint="Leave all off for every category. Turn on one or more top-level categories to limit this role to them and everything under them — Items, Stock On-Hand, Stock Ledger, Booking Stock and Lot Management show and change only those.">
+                        Item/Stock/Lot Category Scope
                     </FieldLabel>
                     <ScopePicker title="Categories" anyLabel="any category" selected={allowedCategories} onChange={setAllowedCategories}
                         options={categories

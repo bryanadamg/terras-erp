@@ -548,6 +548,34 @@ async def _beam_readiness(db: AsyncSession, wcs: set, item_ids: set) -> dict[tup
     return out
 
 
+async def _beams_in_store(db: AsyncSession, item_ids: set) -> dict[str, list[float]]:
+    """item_id -> kg of each warped beam lot that is NOT mounted on any loom.
+
+    A warped beam waiting in the beam store is the loom's equivalent of greige on
+    the shelf: the order can start once someone mounts it. Without this a weaving
+    row read SHORT ("no warp mounted") the moment beaming finished, which the
+    floor read as "the system lost my beams". Good grade only, like every pool."""
+    if not item_ids:
+        return {}
+    mounted = select(cast(BeamMount.batch_id, String)).where(BeamMount.dismounted_at.is_(None))
+    rows = await db.execute(
+        select(StockBalance.item_id, StockBalance.batch_key, func.sum(StockBalance.qty))
+        .where(
+            StockBalance.item_id.in_(list(item_ids)),
+            StockBalance.batch_key != "",
+            StockBalance.batch_key.notin_(mounted),
+            StockBalance.batch_key.notin_(netting_service.rejected_batch_keys()),
+        )
+        .group_by(StockBalance.item_id, StockBalance.batch_key)
+        .order_by(StockBalance.batch_key)
+    )
+    out: dict[str, list[float]] = {}
+    for item_id, _key, qty in rows.all():
+        if float(qty or 0) > EPS:
+            out.setdefault(str(item_id), []).append(float(qty))
+    return out
+
+
 async def build_queue(
     db: AsyncSession,
     center_type: str = "",
@@ -656,6 +684,9 @@ async def build_queue(
         {r["wo"].work_center_id for r in resolved if r["wo"] is not None and r["wo"].work_center_id},
         {m["comp"].item_id for r in resolved for m in r["mats"] if m["is_beam"]},
     )
+    beam_store = await _beams_in_store(
+        db, {m["comp"].item_id for r in resolved for m in r["mats"] if m["is_beam"]}
+    )
     pool = await _on_hand_pool(
         db, {str(m["comp"].item_id) for r in resolved for m in r["mats"] if not m["is_beam"]}
     )
@@ -688,13 +719,23 @@ async def build_queue(
     # Beam readiness has to be known BEFORE the substrate is picked: a loom fed by
     # two warps (BEAM A + BEAM B) is gated by whichever one is missing, not by
     # whichever one is bigger.
+    # Warped beams still in the store are claimed in the same date order, whole
+    # lots at a time, so two looms waiting on one beam item can't both read READY.
     for r in resolved:
+        wc = r["wo"].work_center if r["wo"] is not None else None
+        slots = max(1, int((wc.beam_slots if wc else 1) or 1))
         for m in r["mats"]:
             if m["is_beam"]:
                 wc_id = r["wo"].work_center_id if r["wo"] is not None else None
-                m["mounted_pcs"] = beam_state.get(
+                m["mounted_pcs"], m["mounted_kg"] = beam_state.get(
                     (str(wc_id), str(m["comp"].item_id)), (0, 0.0)
-                )[0] if wc_id else 0
+                ) if wc_id else (0, 0.0)
+                lots = beam_store.get(str(m["comp"].item_id), [])
+                m["store_free_kg"] = sum(lots)
+                # Only a released order has a loom to mount on.
+                want = max(0, slots - m["mounted_pcs"]) if wc_id else 0
+                taken = [lots.pop(0) for _ in range(min(want, len(lots)))]
+                m["store_pcs"], m["store_kg"] = len(taken), sum(taken)
 
     rows: list[dict] = []
     for r in resolved:
@@ -713,17 +754,20 @@ async def build_queue(
             c = m["comp"]
             gates = substrate is not None and m is substrate
             if m["is_beam"]:
-                pcs, kg = beam_state.get((str(wc_id), str(c.item_id)), (0, 0.0)) if wc_id else (0, 0.0)
+                # Mounting is a beam's staging, so Staged = kg up on the loom; Free
+                # pool / Allocated are warped lots still in the beam store.
                 materials_out.append({
                     "item_id": c.item_id,
                     "item_code": c.item.code if c.item else None,
                     "item_name": c.item.name if c.item else None,
                     "uom": c.item.uom if c.item else None,
                     "attribute_value_ids": [str(v) for v in (c.attribute_value_ids or [])],
-                    "required_qty": m["required"], "staged_qty": 0.0,
-                    "on_hand_qty": kg, "allocated_qty": kg, "shortfall_qty": 0.0,
+                    "required_qty": m["required"], "staged_qty": m["mounted_kg"],
+                    "on_hand_qty": m["store_free_kg"], "allocated_qty": m["store_kg"],
+                    "shortfall_qty": max(0.0, m["required"] - m["mounted_kg"] - m["store_kg"]),
                     "is_beam": True, "is_substrate": gates,
-                    "mounted_pcs": pcs,
+                    "mounted_pcs": m["mounted_pcs"],
+                    "store_pcs": m["store_pcs"],
                     "required_pcs": slots,
                     "incoming_qty": 0.0, "incoming_mo_code": None, "incoming_eta": None,
                 })
@@ -752,7 +796,7 @@ async def build_queue(
                 "allocated_qty": got,
                 "shortfall_qty": max(0.0, need - got),
                 "is_beam": False, "is_substrate": gates,
-                "mounted_pcs": 0, "required_pcs": 0,
+                "mounted_pcs": 0, "store_pcs": 0, "required_pcs": 0,
                 "incoming_qty": float(peg.get("qty") or 0),
                 "incoming_mo_code": peg.get("mo_code"),
                 "incoming_eta": peg.get("eta"),
@@ -815,8 +859,8 @@ async def build_queue(
             ),
             "substrate_required_qty": float(substrate["required"]) if substrate else 0.0,
             "substrate_available_qty": (
-                float(beam_state.get((str(wc_id), str(substrate["comp"].item_id)), (0, 0.0))[1])
-                if substrate and substrate["is_beam"] and wc_id
+                float(substrate["mounted_kg"] + substrate["store_kg"])
+                if substrate and substrate["is_beam"]
                 else (allocated_map.get(str(substrate["comp"].item_id), 0.0) + substrate["staged"]
                       if substrate and not substrate["is_beam"] else 0.0)
             ),
@@ -887,7 +931,7 @@ def _pick_substrate(mats: list[dict]) -> Optional[dict]:
         return None
     beams = [m for m in mats if m["is_beam"]]
     if beams:
-        return min(beams, key=lambda m: (m.get("mounted_pcs", 0), -m["required"]))
+        return min(beams, key=lambda m: (m.get("mounted_pcs", 0) + m.get("store_pcs", 0), -m["required"]))
     return max(mats, key=lambda m: m["required"])
 
 
@@ -1001,7 +1045,9 @@ def _unreleased_verdict(substrate: Optional[dict], materials: list[dict],
         return VERDICT_NOT_RELEASED, "No work order"
 
     if row["is_beam"]:
-        mat = "beam mounted" if row["mounted_pcs"] > 0 else "no beam mounted"
+        mat = ("beam mounted" if row["mounted_pcs"] > 0
+               else "warp in beam store" if row["on_hand_qty"] > EPS
+               else "no beam mounted")
     elif row["shortfall_qty"] <= EPS:
         mat = "material ready"
     elif row["allocated_qty"] > EPS:
@@ -1034,7 +1080,13 @@ def _verdict(wo: WorkOrder, substrate: Optional[dict], materials: list[dict]) ->
             return VERDICT_STAGED, "warp mounted"
         if row["mounted_pcs"] > 0:
             return VERDICT_PARTIAL, "warp partly mounted"
-        return VERDICT_SHORT, "no warp mounted"
+        # Warped but still in the beam store: startable once mounted, the same way
+        # greige on the shelf reads READY before it is staged.
+        if row["store_pcs"] >= need_pcs:
+            return VERDICT_READY, "warp in beam store - mount it on the loom"
+        if row["store_pcs"] > 0:
+            return VERDICT_PARTIAL, "some warp in beam store - mount it on the loom"
+        return VERDICT_SHORT, "no warp mounted or in beam store"
 
     need = row["required_qty"] - row["staged_qty"]
     if need <= EPS:

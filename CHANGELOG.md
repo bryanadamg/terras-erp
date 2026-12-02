@@ -15,6 +15,37 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-02
+
+### Added
+- Cancel a production run or manufacturing order from the screen, taking its child orders and open work orders with it
+- Cancel a sales order with a reason even after its production run and manufacturing orders exist
+- Cancel a purchase order the supplier called off, or reopen a cancelled or short-closed one; a purchase order with goods receipts can no longer be deleted
+- Cancel a packing order, or reopen a closed or cancelled one, from its row menu
+- Filter the manufacturing order list by status and by with or without a sales order; filter packing orders and pick lists by status
+- Lots and packing order cartons whose label has been printed are marked, from every screen that prints a lot or carton label
+- Dyeing Orders, Setting Orders, the Dyeing Monitor and Lot Management have their own permissions (setup, shade, start, complete, stop, change size, print label), granted to everyone who could do it before
+- Lot Management can be limited by the role's item categories as well as its locations
+- Work Queue tabs, lot type tabs and the work order group picker follow production flow: Beaming, Weaving, Dyeing, Setting, Packing, General
+
+### Changed
+- The frontend runs on Next.js 16 and React 19
+
+### Fixed
+- Create, edit, delete, stage, carton scan, packing and close buttons show only to users the server will let do it, each following its own permission
+- Rejecting lots, transferring lots, importing items, loom prep steps and printing a single work order's Kartu Kerja or labels respect the role's category, location and work center scope
+- The production run quantity formula is editable by whoever the server lets save it, not only full admins
+- Staging a lot that already sits on the work order's line counts as staged, never draws on other lots, and a lot returned from the line no longer reads as reserved in the store
+- A reject into the bin the lot already sits in keeps the stock
+- A weaving order whose beams are warped but not yet mounted reads Ready to mount in the Work Queue instead of Short
+- Disposing a lot asks once more before writing it off, and cancelling a shipment names it in a danger confirm
+- Reprinting a verified or dispatched delivery note no longer tries to save its details and shows an error
+- Work order, sales order, lab dip and source sample links open the linked record, clearing leftover filters and jumping to the page that holds it
+- A sales order search typed while the list is loading is no longer overwritten by the slower unfiltered load
+- The sales order colour code search list shows in full instead of hiding behind the No Color Swatch row
+- Purchase order Excel export finds the same orders as the list search, including by Surat Jalan no. and vendor lot
+- Manufacturing order detail buttons (reopen, cancel) use the same raised button style as start and print
+
 ## [1.17.0] - 2026-12-01
 
 ### Added

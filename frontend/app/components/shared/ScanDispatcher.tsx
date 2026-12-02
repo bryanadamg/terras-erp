@@ -58,7 +58,7 @@ const BRANCHES: Record<ScanMode, Branch> = {
     },
     packing: {
         mode: 'packing',
-        permissions: ['packing_order.log', 'packing_order.edit'],
+        permissions: ['packing_order.log'],
         denied: 'That is a packing code, but your account cannot pack.',
     },
 };

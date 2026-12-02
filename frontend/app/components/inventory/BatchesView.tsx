@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { Fragment, useState, useRef } from 'react';
 import { useToast } from '../shared/Toast';
 import ModalWrapper from '../shared/ModalWrapper';
 import Pager from '../shared/Pager';
+import { centerTypeRank } from '../shared/workCenterTree';
 import { useTimezone } from '../../context/TimezoneContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
@@ -29,6 +30,7 @@ const LOT_STATUS_FILTERS = [
 import TreeSelect, { buildLocationFilterTree, buildLocationPickerTree, expandLocationFilterValue, buildCategoryTree } from '../shared/TreeSelect';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import { useItemSearch, itemToOption } from '../shared/useEntitySearch';
+import { PrintChip } from '../manufacturing/WorkOrderPanel';
 import { lotSizeText, lotComboLabel, lotColorLabel, type LotVariantAttr } from '../shared/LotChips';
 import { isRejectGrade } from '../shared/rejectDisplay';
 import { useUser } from '../../context/UserContext';
@@ -57,6 +59,7 @@ interface Batch {
   created_at: string;
   ends: number | null;
   source_wo_id: string | null;
+  label_printed_at?: string | null;
   // Produced-lot size (sized greige/dyed lots); snapshot carries the human label.
   bom_size_id?: string | null;
   bom_size_snapshot?: { size_name?: string | null; label?: string | null } | null;
@@ -129,7 +132,7 @@ interface BatchesViewProps {
 
 export default function BatchesView({ items, locations, categories, workCenters, authFetch, apiBase }: BatchesViewProps) {
   const { showToast } = useToast();
-  const { formatDate: tzDate } = useTimezone();
+  const { formatDate: tzDate, formatDateTime: tzDateTime } = useTimezone();
   const { confirm } = useConfirm();
   const { companyProfile, attributes = [], sizes = [], uoms = [] } = useData() as any;
   const { hasPermission } = useUser();
@@ -137,6 +140,8 @@ export default function BatchesView({ items, locations, categories, workCenters,
   const canSplit = hasPermission('lot.split');
   const canDelete = hasPermission('lot.delete');      // delete + write-off dispose
   const canQcReject = hasPermission('lot.qc_reject'); // reject + reassign dispose
+  const canChangeSize = hasPermission('lot.change_size');
+  const canPrintLabel = hasPermission('lot.print_label');
 
   const PAGE_SIZE = 50;
   const [itemFilter, setItemFilter] = useState('');
@@ -198,7 +203,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
     const centerTypeTabs = (workCenters || [])
       .filter((wc: any) => wc.node_type === 'TYPE' && wc.center_type)
       .filter((wc: any) => (seen.has(wc.center_type) ? false : (seen.add(wc.center_type), true)))
-      .sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''))
+      .sort((a: any, b: any) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || (a.name || '').localeCompare(b.name || ''))
       .map((wc: any) => ({ key: wc.center_type as string, label: wc.name, icon: LOT_TYPE_ICON[wc.center_type] || 'bi-gear' }));
     return [
       { key: 'ALL', label: 'All', icon: 'bi-collection' },
@@ -657,6 +662,12 @@ export default function BatchesView({ items, locations, categories, workCenters,
         setLotLabels([newLot]);   // the recycled goods need a new label on the rack
         return;
       }
+      // Writing a lot off zeroes its stock for good — a second step, as a delete gets.
+      if (!(await confirm({
+        title: `Dispose ${batch.batch_number}`,
+        message: `Write off ${Number(batch.remaining ?? 0).toFixed(2)} of ${batch.batch_number}? Its stock is zeroed and this cannot be undone.`,
+        confirmText: 'Dispose', variant: 'danger',
+      }))) return;
       const res = await authFetch(`${apiBase}/batches/${batch.id}/dispose`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1183,7 +1194,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
                   <TableEmpty colSpan={colSpan} tdStyle={xpTd(false)} message="No lots found." />
                 )}
                 {sortedBatches.map((b, i) => (
-                  <>
+                  <Fragment key={b.id}>
                     <tr
                       key={b.id}
                       style={{ background: expandedRows[b.id] ? rowStateBg('expanded') : lvZebra(i), cursor: 'pointer', color: isDepleted(b) ? '#9a9a9a' : undefined, height: ROW_H }}
@@ -1195,6 +1206,11 @@ export default function BatchesView({ items, locations, categories, workCenters,
                       <td style={{ ...xpTd(i % 2 === 1), background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>
                         <strong>{b.batch_number}</strong>
                         {qualityChip(b)}
+                        {b.label_printed_at && (
+                          <span style={{ marginLeft: 4 }}>
+                            <PrintChip variant="green" label="Label" title={`Label printed ${tzDateTime(b.label_printed_at)}`} />
+                          </span>
+                        )}
                       </td>
                       <td style={{ ...xpTd(i % 2 === 1), background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{productCell(b)}</td>
                       <td style={{ ...xpTd(i % 2 === 1), textAlign: 'right', background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{b.ends ?? '-'}</td>
@@ -1218,7 +1234,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
                           {(canDelete || canQcReject) && isRejectGrade(b.quality_status) && (b.remaining ?? 0) > 0 && (
                             <XPActionButton tone="danger" icon="bi-trash" title={DISPOSE_TITLE} onClick={() => openDispose(b)} />
                           )}
-                          <MenuTriggerButton onClick={e => toggle(b.id, e)} />
+                          {(canPrintLabel || canChangeSize || canDelete) && <MenuTriggerButton onClick={e => toggle(b.id, e)} />}
                         </div>
                       </td>
                     </tr>
@@ -1229,7 +1245,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </ResizableTable>
@@ -1760,8 +1776,8 @@ export default function BatchesView({ items, locations, categories, workCenters,
           <FloatingMenu
             pos={pos}
             items={[
-              { key: 'label', label: 'Print Label', icon: 'bi-printer', title: labelTitle, onClick: () => { close(); openBatchLabel(b); } },
-              { key: 'size', label: 'Change Size', icon: 'bi-arrows-angle-expand', hidden: !canQcReject || b.quality_status === 'DISPOSED', onClick: () => { close(); openSizeChange(b); } },
+              { key: 'label', label: 'Print Label', icon: 'bi-printer', title: labelTitle, hidden: !canPrintLabel, onClick: () => { close(); openBatchLabel(b); } },
+              { key: 'size', label: 'Change Size', icon: 'bi-arrows-angle-expand', hidden: !canChangeSize || b.quality_status === 'DISPOSED', onClick: () => { close(); openSizeChange(b); } },
               { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !canDelete, onClick: () => { close(); handleDelete(b); } },
             ]}
           />
@@ -1785,13 +1801,15 @@ export default function BatchesView({ items, locations, categories, workCenters,
           po={cartonLabel.order}
           units={cartonLabel.units}
           companyProfile={companyProfile}
+          authFetch={authFetch}
+          onPrinted={fetchBatches}
           onClose={() => setCartonLabel(null)}
         />
       )}
 
       {/* ── Lot Label Print (everything else: split leftovers, GR, dyed, manual) ── */}
       {lotLabels && (
-        <LotLabelPrintModal lots={lotLabels} onClose={() => setLotLabels(null)} />
+        <LotLabelPrintModal lots={lotLabels} onPrinted={fetchBatches} onClose={() => setLotLabels(null)} />
       )}
     </div>
   );

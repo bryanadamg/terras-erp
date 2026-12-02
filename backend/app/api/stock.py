@@ -11,6 +11,7 @@ from app.core.pagination import PageParams, PageWindow
 from app.schemas import StockLedgerResponse, StockBalanceResponse, PaginatedStockBalanceResponse, PaginatedStockLedgerResponse, StockEntryCreate, StockTransferCreate, StockBulkTransferCreate, BookingStockRow, BookingDemandMO, BookingSupplyMO, BookingSupplyPO, BookingReservedSO, PaginatedBookingStockResponse
 from app.models.auth import User
 from app.api.auth import get_current_user, require_permission, require_any_permission, get_current_admin
+from app.api.batches import _require_lot_scope
 from app.models.item import Item
 from app.services.item_service import category_scope_allows, category_scope_ids, category_scope_clause
 from app.models.location import Location
@@ -28,7 +29,7 @@ import uuid as _uuid
 
 # reference_types whose reference_id is a raw entity UUID (str(entity.id)) rather
 # than a human-readable code — these need a resolved label for display.
-_WO_REF_TYPES = {"Staging", "Beam Merge", "Work Order"}
+_WO_REF_TYPES = {"Staging", "Staging On Line", "Beam Merge", "Work Order"}
 # Beam movements are pegged to the loom (beam_service stamps the work center id).
 _WC_REF_TYPES = {"Beam Mount", "Beam Dismount", "Beam Leftover", "Beam Leftover Variance"}
 
@@ -468,6 +469,10 @@ async def transfer_stock(
 
     if item.lot_tracked and not payload.batch_id:
         raise HTTPException(status_code=400, detail=f"Item {item.code} is lot-tracked — select a lot/batch to transfer")
+    if payload.batch_id:
+        # Moving a lot is a lot action: both bins must sit inside the role's locations,
+        # as on Lot Management (category is checked above).
+        await _require_lot_scope(db, current_user, None, payload.from_location_id, payload.to_location_id)
 
     attrs = [str(u) for u in payload.attribute_value_ids]
     ref = f"{locs[payload.from_location_id].code} -> {locs[payload.to_location_id].code}"
@@ -604,6 +609,8 @@ async def transfer_stock_bulk(
             raise HTTPException(status_code=403, detail=f"Line {idx} ({item.code}): not authorized for this category")
         if item.lot_tracked and not ln.batch_id:
             raise HTTPException(status_code=400, detail=f"Line {idx}: item {item.code} is lot-tracked — select a lot to transfer")
+        if ln.batch_id:
+            await _require_lot_scope(db, current_user, None, ln.from_location_id, payload.to_location_id)
 
     dest_code = locs[payload.to_location_id].code
     note = (payload.notes or "").strip() or None

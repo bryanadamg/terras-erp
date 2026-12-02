@@ -33,6 +33,9 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
     const [deliveryDate, setDeliveryDate] = useState(
         shipment.delivery_date ? String(shipment.delivery_date).slice(0, 10) : '',
     );
+    // Mirrors EDITABLE in api/shipments.py: once verified or dispatched the server
+    // refuses edits, so a reprint shows the saved details read-only and saves nothing.
+    const editable = shipment.status === 'DRAFT' || shipment.status === 'STAGED';
 
     const layout = resolveLayout(SURAT_JALAN_DOC, printTemplates)!;
     const ctx = useMemo(() => buildSuratJalanContext({
@@ -53,6 +56,7 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
     // fields are all edited on the same short form, so there is nothing to gain
     // from tracking which one changed.
     const persistDetails = async () => {
+        if (!editable) return;
         const res = await authFetch(`${API_BASE}/shipments/${shipment.id}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -112,16 +116,23 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
                                 ? `Prints on this note only — the shipment keeps ${shipment.delivery_note_number || shipment.code}.`
                                 : 'Issued from the Surat Jalan series. An edit prints on this note only.'}
                         </div>
+                        {!editable && (
+                            <div style={{ fontSize: 10, color: '#555555', marginTop: 14 }}>
+                                {shipment.status === 'VERIFIED'
+                                    ? 'Verified — these print as saved. Reopen the shipment to change them.'
+                                    : `${shipment.status} — these print as saved and can no longer be changed.`}
+                            </div>
+                        )}
                         <div style={fieldLabel}>Delivery Date</div>
-                        <input type="date" style={xpInput} value={deliveryDate} onChange={e => setDeliveryDate(e.target.value)} onBlur={persistDetails} />
+                        <input type="date" style={xpInput} value={deliveryDate} onChange={e => setDeliveryDate(e.target.value)} onBlur={persistDetails} readOnly={!editable} />
                         <div style={fieldLabel}>Vehicle No</div>
-                        <input style={xpInput} value={vehicle} onChange={e => setVehicle(e.target.value)} onBlur={persistDetails} placeholder="B 9751 CCB" />
+                        <input style={xpInput} value={vehicle} onChange={e => setVehicle(e.target.value)} onBlur={persistDetails} readOnly={!editable} placeholder="B 9751 CCB" />
                         <div style={fieldLabel}>Driver</div>
-                        <input style={xpInput} value={driver} onChange={e => setDriver(e.target.value)} onBlur={persistDetails} />
+                        <input style={xpInput} value={driver} onChange={e => setDriver(e.target.value)} onBlur={persistDetails} readOnly={!editable} />
                         <div style={fieldLabel}>Carrier</div>
-                        <input style={xpInput} value={carrier} onChange={e => setCarrier(e.target.value)} onBlur={persistDetails} />
+                        <input style={xpInput} value={carrier} onChange={e => setCarrier(e.target.value)} onBlur={persistDetails} readOnly={!editable} />
                         <div style={fieldLabel}>Notes</div>
-                        <input style={xpInput} value={notes} onChange={e => setNotes(e.target.value)} onBlur={persistDetails} />
+                        <input style={xpInput} value={notes} onChange={e => setNotes(e.target.value)} onBlur={persistDetails} readOnly={!editable} />
                         <div style={fieldLabel}>Prepared By</div>
                         <input style={xpInput} value={preparedBy} onChange={e => setPreparedBy(e.target.value)} placeholder="Name" />
                         <div style={{ fontSize: 10, color: '#555', marginTop: 14 }}>Paper size, margins and layout are set in Print Layouts.</div>

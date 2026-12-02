@@ -102,6 +102,11 @@ async def _resolve_dye_recipe(db: AsyncSession, mo) -> DyeRecipe:
 
 router = APIRouter()
 
+# Source leg of a stage whose lot already sits at the WO's input location. Kept
+# out of "Staging" on purpose: every staged-qty/claim reader sums "Staging" rows
+# at the input location, and an in-place pair under one tag nets to nothing.
+STAGING_IN_PLACE_REF = "Staging On Line"
+
 def _wo_options():
     return [joinedload(WorkOrder.work_center), selectinload(WorkOrder.completions)]
 
@@ -586,6 +591,7 @@ async def mark_work_order_printed(
     wo = result.scalars().first()
     if not wo:
         raise HTTPException(status_code=404, detail="Work Order not found")
+    _require_wo_scope(current_user, wo.work_center.center_type if wo.work_center else None)
 
     now = datetime.utcnow()
     if kind == "card":
@@ -1347,12 +1353,33 @@ async def stage_wo_materials(
                            f"work order's line before this one can take it",
                 )
 
+        # Staging a lot that already sits on this WO's line (moved there by a plain
+        # Stock Transfer, or the previous step's output landing here) moves nothing
+        # physically — it only claims the lot. A -qty/+qty pair both tagged
+        # "Staging" at one location nets to 0 in every staged-qty reader, so the WO
+        # stayed NOT_STAGED behind a 200. Tag the source leg differently instead:
+        # the balance still nets to 0, and the "Staging" +qty leg is the claim.
+        in_place = str(src) == str(wo.input_location_id)
+        if in_place and line.batch_id:
+            mine = await staging_service.batch_reservations(db, src, [line.batch_id])
+            if mine.get(str(line.batch_id)) == str(wo.id):
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"{rr.item_code or 'That lot'} is already staged to this work order",
+                )
+        # ponytail: a batch-less in-place stage carries no lot to claim, so a second
+        # stage (this WO or another sharing the line) double counts the same pile in
+        # the staged readout. Status is display-only; add a per-line cap if it bites.
+
         # Two-sided transfer: out of source store, into the WO's input location.
+        # In place, never spill: a batch-less deduction short on unlotted stock would
+        # draw the gap off the line's lots while the +qty lands unlotted — lots
+        # silently turned into loose stock with nothing visibly moved.
         await stock_service.add_stock_entry(
             db, item_id=line.item_id, location_id=src, qty_change=-move_qty,
-            reference_type="Staging", reference_id=str(wo.id),
+            reference_type=STAGING_IN_PLACE_REF if in_place else "Staging", reference_id=str(wo.id),
             attribute_value_ids=attrs, color_id=move_color,
-            batch_id=line.batch_id,
+            batch_id=line.batch_id, no_spill=in_place,
         )
         await stock_service.add_stock_entry(
             db, item_id=line.item_id, location_id=wo.input_location_id, qty_change=move_qty,

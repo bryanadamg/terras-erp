@@ -8,12 +8,12 @@ const nextConfig = {
   experimental: {
     proxyTimeout: 300000,
   },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   typescript: {
     ignoreBuildErrors: false,
   },
+  // Turbopack ignores WATCHPACK_POLLING; the dev overlay sets it for bind mounts
+  // that don't deliver fs events (Windows/Docker Desktop), so map it to polling here.
+  ...(process.env.WATCHPACK_POLLING === 'true' && { watchOptions: { pollIntervalMs: 1000 } }),
   async redirects() {
     return [
       // Legacy routes folded into /item-metadata (were client-side stub pages)

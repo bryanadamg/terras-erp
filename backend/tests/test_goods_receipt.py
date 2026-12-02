@@ -124,3 +124,44 @@ def test_purchase_report_lines_and_receipts(real_refs, client, auth_headers):
     assert x.status_code == 200, x.text
     ws = load_workbook(io.BytesIO(x.content)).active
     assert ws["A1"].value == "Receipt Date" and ws.max_row == 1 + 2 + 2  # header, 2 rows, blank + footer
+
+
+
+def test_report_search_finds_a_po_by_its_surat_jalan(real_refs, client, auth_headers):
+    """The PO list finds an order by its receipt's surat jalan no.; exporting that
+    search must not come back empty."""
+    import uuid
+    sj = f"SJ-RPT-{uuid.uuid4().hex[:8]}"
+    po, locs, items = _seed_po(client, auth_headers, real_refs, n_lines=1)
+    (line,) = po["lines"]
+    r = client.post(f"/api/purchase-orders/{po['id']}/receipts", json={
+        "delivery_note_number": sj, "lines": [{"po_line_id": line["id"], "qty_received": 3}],
+    }, headers=auth_headers)
+    assert r.status_code == 200, r.text
+
+    listed = client.get("/api/purchase-orders", params={"search": sj}, headers=auth_headers).json()["items"]
+    assert [p["id"] for p in listed] == [po["id"]]
+    for kind in ("lines", "receipts"):
+        rows = client.get(f"/api/purchase-orders/report/{kind}", params={"search": sj}, headers=auth_headers).json()["items"]
+        assert {r["item_code"] for r in rows} == {items[0]["code"]}, kind
+
+
+def test_cancel_reopen_and_no_delete_once_received(real_refs, client, auth_headers):
+    """A supplier cancel before delivery cancels the PO; once goods are in, delete is
+    refused (it would strand the booked stock), and a short close can be reopened
+    for a late delivery."""
+    po, locs, _items = _seed_po(client, auth_headers, real_refs, n_lines=1)
+    url = f"/api/purchase-orders/{po['id']}"
+    assert client.patch(f"{url}/cancel", headers=auth_headers).json()["status"] == "CANCELLED"
+    assert client.patch(f"{url}/reopen", headers=auth_headers).json()["status"] == "DRAFT"
+
+    (line,) = po["lines"]
+    gr = client.post(f"{url}/receipts", json={
+        "lines": [{"po_line_id": line["id"], "qty_received": 4, "location_id": locs[0]}],
+    }, headers=auth_headers)
+    assert gr.status_code == 200, gr.text
+    assert client.patch(f"{url}/cancel", headers=auth_headers).status_code == 400
+    assert client.delete(url, headers=auth_headers).status_code == 400
+
+    assert client.patch(f"{url}/close", headers=auth_headers).json()["status"] == "RECEIVED"
+    assert client.patch(f"{url}/reopen", headers=auth_headers).json()["status"] == "RECEIVING"

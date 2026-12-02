@@ -323,9 +323,9 @@ export default function ProductionRunModal({
     // what it always did rather than nothing.
     const [formulaRules, setFormulaRules] = useState<QtyFormulaRule[]>(DEFAULT_QTY_FORMULA);
     const [formulaModalOpen, setFormulaModalOpen] = useState(false);
-    // Saving the formula is admin-only server-side; a non-admin still gets the
-    // dialog read-only, which is the only place the rule is written out in full.
-    const canEditFormula = hasPermission('admin.access');
+    // Saving the formula is PUT /settings/qty-formula (system_admin.edit); anyone else
+    // still gets the dialog read-only, which is the only place the rule is written out in full.
+    const canEditFormula = hasPermission('system_admin.edit');
 
     const [bomEntries, setBomEntries] = useState<BomEntryState[]>(() => {
         if (initialBomEntries && initialBomEntries.length > 0) {
