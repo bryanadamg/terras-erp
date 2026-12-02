@@ -4,6 +4,7 @@ import React, { Fragment, useState, useRef } from 'react';
 import { useToast } from '../shared/Toast';
 import ModalWrapper from '../shared/ModalWrapper';
 import Pager from '../shared/Pager';
+import { centerTypeRank } from '../shared/workCenterTree';
 import { useTimezone } from '../../context/TimezoneContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
@@ -200,7 +201,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
     const centerTypeTabs = (workCenters || [])
       .filter((wc: any) => wc.node_type === 'TYPE' && wc.center_type)
       .filter((wc: any) => (seen.has(wc.center_type) ? false : (seen.add(wc.center_type), true)))
-      .sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''))
+      .sort((a: any, b: any) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || (a.name || '').localeCompare(b.name || ''))
       .map((wc: any) => ({ key: wc.center_type as string, label: wc.name, icon: LOT_TYPE_ICON[wc.center_type] || 'bi-gear' }));
     return [
       { key: 'ALL', label: 'All', icon: 'bi-collection' },

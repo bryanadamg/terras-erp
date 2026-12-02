@@ -12,7 +12,7 @@ import { useToast } from '../shared/Toast';
 import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useTimezone } from '../../context/TimezoneContext';
-import { isContainerWC, isMachineWC, isTypeWC, machinesUnderWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
+import { centerTypeRank, isContainerWC, isMachineWC, isTypeWC, machinesUnderWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import TreeSelect, { buildLocationPickerTree } from '../shared/TreeSelect';
 import { STATUS_COLORS as STATUS_BORDER, workCenterChipStyle, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, CHIP_RADIUS, XP_BTN, xpBtn, LocationChip } from '../shared/xpTheme';
@@ -225,11 +225,12 @@ export default function WorkOrderPanel({
     };
 
     // Selectable containers: the TYPE roots plus any GROUP under them, so a WO can be
-    // narrowed to a loom bank and not just "WEAVING". Sorted per-tier (types A-Z, each
-    // type's groups A-Z under it) so the ↳ indent still reads as a hierarchy.
+    // narrowed to a loom bank and not just "WEAVING". Sorted per-tier (types in production
+    // flow order, each type's groups A-Z under it) so the ↳ indent still reads as a hierarchy.
     const availableGroups = useMemo(() => {
         const containers = workCenters.filter((wc: any) => isContainerWC(wc));
-        const types = containers.filter((wc: any) => isTypeWC(wc)).sort(byName);
+        const types = containers.filter((wc: any) => isTypeWC(wc))
+            .sort((a: any, b: any) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || byName(a, b));
         const out: any[] = [];
         for (const t of types) {
             out.push(t);

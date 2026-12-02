@@ -8,6 +8,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { ShellWindow, SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
+import { centerTypeRank } from '../shared/workCenterTree';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
@@ -38,8 +39,6 @@ import { API_BASE } from '../shared/apiBase';
 
 
 const PAGE_SIZE = 50;
-// Tab order follows the shop floor: yarn → loom → vessel → stenter → carton.
-const CENTER_TYPE_FLOW = ['BEAMING', 'WARPING', 'WEAVING', 'TENUN', 'DYEING', 'CELUP', 'SETTING', 'FINISHING', 'CUTTING', 'PACKING', 'GENERAL'];
 
 interface QueueMaterial {
     item_id: string;
@@ -242,8 +241,7 @@ export default function WorkQueueView() {
             if (t) seen.add(t.toUpperCase());
         });
         // Production flow order; any type not listed falls after, alphabetically.
-        const rank = (t: string) => { const i = CENTER_TYPE_FLOW.indexOf(t); return i < 0 ? CENTER_TYPE_FLOW.length : i; };
-        return Array.from(seen).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+        return Array.from(seen).sort((a, b) => centerTypeRank(a) - centerTypeRank(b) || a.localeCompare(b));
     }, [workCenters]);
 
     // Page window, the debounced search box, the loading flag and the stale-response
