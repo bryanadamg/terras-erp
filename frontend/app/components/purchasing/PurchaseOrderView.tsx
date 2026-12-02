@@ -30,7 +30,7 @@ import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
 
-export default function PurchaseOrderView({ items, itemResults, onSearchItems, attributes, purchaseOrders, partners, locations, onCreatePO, onEditPO, onDeletePO, onCreateReceipt, onClosePO, onVoidReceipt, companyProfile }: any) {
+export default function PurchaseOrderView({ items, itemResults, onSearchItems, attributes, purchaseOrders, partners, locations, onCreatePO, onEditPO, onDeletePO, onCreateReceipt, onPOAction, onVoidReceipt, companyProfile }: any) {
   const { showToast } = useToast();
   const { t } = useLanguage();
   // Search / status / page all live in DataContext, which owns the server fetch —
@@ -45,6 +45,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
   const { formatDate: tzDate, timezone } = useTimezone();
   const { hasPermission, hasAnyPermission } = useUser();
   const canManage = hasAnyPermission('purchase_order.create', 'purchase_order.edit', 'purchase_order.delete', 'purchase_order.close');
+  const canClosePO = hasPermission('purchase_order.close');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingPOId, setEditingPOId] = useState<string | null>(null);
   const [printingPO, setPrintingPO] = useState<any>(null);
@@ -435,7 +436,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
   const getLocationName = (id: string | null) => (id ? (locations || []).find((l: any) => l.id === id)?.name || '' : '');
   const getSupplierName = (id: string) => partners.find((p: any) => p.id === id)?.name || id;
 
-  const STATUS_FILTERS = ['ALL', 'DRAFT', 'RECEIVING', 'RECEIVED'];
+  const STATUS_FILTERS = ['ALL', 'DRAFT', 'RECEIVING', 'RECEIVED', 'CANCELLED'];
 
   const locPickerTreeOptions = useMemo(() => buildLocationPickerTree(locations || []), [locations]);
 
@@ -1141,8 +1142,21 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                            {
                                key: 'close', icon: 'bi-check2-circle', label: 'Close PO (short-received)',
                                title: 'Close PO — mark as received even if quantities are short',
-                               hidden: !(canManage && menuPo.status !== 'RECEIVED' && menuPo.status !== 'CANCELLED'),
-                               onClick: () => { closeMenu(); onClosePO(menuPo.id); },
+                               hidden: !(canClosePO && menuPo.status === 'RECEIVING'),
+                               onClick: () => { closeMenu(); onPOAction(menuPo.id, 'close'); },
+                           },
+                           {
+                               key: 'cancel', icon: 'bi-x-octagon', label: 'Cancel PO', danger: true,
+                               title: 'The supplier cancelled — nothing has been received yet',
+                               hidden: !(canClosePO && menuPo.status === 'DRAFT'),
+                               onClick: () => { closeMenu(); onPOAction(menuPo.id, 'cancel'); },
+                           },
+                           {
+                               key: 'reopen', icon: 'bi-unlock', label: 'Reopen PO',
+                               title: 'Undo a cancel or short close so the rest can still be received',
+                               hidden: !(canClosePO && (menuPo.status === 'CANCELLED'
+                                   || (menuPo.status === 'RECEIVED' && (menuPo.lines || []).some((l: any) => Number(l.qty_received || 0) < Number(l.qty))))),
+                               onClick: () => { closeMenu(); onPOAction(menuPo.id, 'reopen'); },
                            },
                            {
                                key: 'print', icon: 'bi-printer', label: 'Print',
@@ -1151,7 +1165,8 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                            },
                            {
                                key: 'delete', icon: 'bi-trash', label: 'Delete', danger: true,
-                               hidden: !canManage,
+                               // A PO with receipts would strand their stock; the API refuses it.
+                               hidden: !canManage || (menuPo.receipts || []).length > 0,
                                onClick: () => { closeMenu(); onDeletePO(menuPo.id); },
                            },
                        ]}

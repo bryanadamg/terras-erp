@@ -124,3 +124,24 @@ def test_purchase_report_lines_and_receipts(real_refs, client, auth_headers):
     assert x.status_code == 200, x.text
     ws = load_workbook(io.BytesIO(x.content)).active
     assert ws["A1"].value == "Receipt Date" and ws.max_row == 1 + 2 + 2  # header, 2 rows, blank + footer
+
+
+def test_cancel_reopen_and_no_delete_once_received(real_refs, client, auth_headers):
+    """A supplier cancel before delivery cancels the PO; once goods are in, delete is
+    refused (it would strand the booked stock), and a short close can be reopened
+    for a late delivery."""
+    po, locs, _items = _seed_po(client, auth_headers, real_refs, n_lines=1)
+    url = f"/api/purchase-orders/{po['id']}"
+    assert client.patch(f"{url}/cancel", headers=auth_headers).json()["status"] == "CANCELLED"
+    assert client.patch(f"{url}/reopen", headers=auth_headers).json()["status"] == "DRAFT"
+
+    (line,) = po["lines"]
+    gr = client.post(f"{url}/receipts", json={
+        "lines": [{"po_line_id": line["id"], "qty_received": 4, "location_id": locs[0]}],
+    }, headers=auth_headers)
+    assert gr.status_code == 200, gr.text
+    assert client.patch(f"{url}/cancel", headers=auth_headers).status_code == 400
+    assert client.delete(url, headers=auth_headers).status_code == 400
+
+    assert client.patch(f"{url}/close", headers=auth_headers).json()["status"] == "RECEIVED"
+    assert client.patch(f"{url}/reopen", headers=auth_headers).json()["status"] == "RECEIVING"
