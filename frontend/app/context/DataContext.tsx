@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import { useUser } from './UserContext';
+import { readMasterCache, updateMasterCache } from './masterCache';
 import { useToast } from '../components/shared/Toast';
 import { usePageState, useDebouncedSearch } from './usePaginatedList';
 import { type SortState } from '@bryanadamg/terras-ui/components/Table';
@@ -319,24 +320,13 @@ interface DataContextType {
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
 /**
- * localStorage key for the master-data cache. Module-level because targeted
- * refreshers write through to it as well as `fetchData` — a refresher that updates
- * only React state leaves the cache serving its stale copy on the next page load,
- * which is exactly how saved print templates stopped reaching the floor.
+ * Merge a slice into the cached master data, keeping the existing timestamp.
+ * Targeted refreshers write through as well as `fetchData` — a refresher that
+ * updates only React state leaves the cache serving its stale copy on the next
+ * page load, which is exactly how saved print templates stopped reaching the floor.
  */
-const MASTER_CACHE_KEY = 'terras_master_cache_v7';
-
-/** Merge a slice into the cached master data, keeping the existing timestamp. */
 function patchMasterCache(patch: Record<string, any>) {
-    try {
-        const raw = localStorage.getItem(MASTER_CACHE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify({
-            timestamp: parsed.timestamp,
-            data: { ...(parsed.data || {}), ...patch },
-        }));
-    } catch { /* cache is best-effort; a write failure must not break the refresh */ }
+    updateMasterCache(prev => prev && { timestamp: prev.timestamp, data: { ...prev.data, ...patch } });
 }
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
@@ -567,6 +557,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // rebuild the callback on every index update).
     const itemIndexRef = useRef(itemIndex);
     useEffect(() => { itemIndexRef.current = itemIndex; }, [itemIndex]);
+    const masterCacheReadRef = useRef<ReturnType<typeof readMasterCache> | null>(null);
 
     // Monotonic generation guard for the production-runs slice. Requests aren't
     // cancelled, so e.g. a filtered fetch made while /production-runs?pr=X is
@@ -613,19 +604,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         try {
             const token = localStorage.getItem('access_token');
             const headers = { 'Authorization': `Bearer ${token}` };
-            // v7: itemIndex keeps category_id/category_path (goods receipt Cones/Drums
-            // for off-page PO items). v6 added printTemplates to the master set. v5 added itemIndex
-            // attribute_ids + variant_type (BOM designer variant dropdowns for items
-            // off the paginated /items page) on top of v4's ends and v3's
-            // uom/lot_tracked — bump so a stale cache doesn't serve a thin index.
-            const CACHE_KEY = MASTER_CACHE_KEY;
-            const CACHE_TTL = 3600000; 
-            const savedCache = localStorage.getItem(CACHE_KEY);
+            // Master data comes from the IndexedDB cache (see masterCache.ts) on the
+            // first fetch of a page load, if it is under an hour old.
+            const CACHE_TTL = 3600000;
+            const firstLoad = isInitialLoadRef.current;
             let masterFetched = false;
 
-            if (isInitialLoadRef.current && savedCache) {
-                const parsed = JSON.parse(savedCache);
-                if (Date.now() - parsed.timestamp < CACHE_TTL) {
+            if (firstLoad) {
+                // Shared by the fetches a page load starts at once (hover + mount).
+                masterCacheReadRef.current ??= readMasterCache();
+                const parsed = await masterCacheReadRef.current;
+                if (isInitialLoadRef.current && parsed && Date.now() - parsed.timestamp < CACHE_TTL) {
                     const data = parsed.data;
                     setLocations(data.locations || []); setAttributes(data.attributes || []); setCategories(data.categories || []);
                     setUoms(data.uoms || []); setSizes(data.sizes || []); setWorkCenters(data.workCenters || []); setOperations(data.operations || []);
@@ -635,6 +624,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     setCompanyProfile(data.companyProfile || null);
                     setPrintTemplates(data.printTemplates || []);
                     setItemIndex(data.itemIndex || {});
+                    // Synchronously too: the index check below reads the ref, and the
+                    // effect that mirrors state into it hasn't run yet — so a cached
+                    // index used to be thrown away and re-pulled (4.8 MB at scale).
+                    itemIndexRef.current = data.itemIndex || {};
                     isInitialLoadRef.current = false; masterFetched = true;
                     // Master data served from cache issues no /partners request, so the
                     // domain would otherwise never leave its loading state.
@@ -674,7 +667,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             // stale (unbounded, in fact: any later master write re-stamps the cache
             // timestamp while carrying the old templates forward). One small row per
             // customised doc type, so the extra request is cheap.
-            if (isInitialLoadRef.current || fetchTarget === 'settings' || fetchTarget === 'print-designer') {
+            if (firstLoad || fetchTarget === 'settings' || fetchTarget === 'print-designer') {
                 requests.push(authFetch(`${API_BASE}/print-templates`, { headers })); requestTypes.push('print-templates');
             }
 
@@ -701,11 +694,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
             // Complete item name/code index — resolves names for items beyond the
             // paginated items page (fixes UUID-instead-of-name in lists/prints,
-            // incl. the dashboard WO table). Fetch whenever we don't yet have it
-            // (covers a stale pre-itemIndex localStorage master cache and any
-            // entry route), or after item CRUD on the inventory page.
+            // incl. the dashboard WO table). Fetched when we don't have it, or as
+            // target 'item-index' after an item is created/edited/deleted — not on
+            // every inventory page/search change: it is 4.8 MB at post-migration size.
             const idxEmpty = !itemIndexRef.current || Object.keys(itemIndexRef.current).length === 0;
-            if (idxEmpty || fetchTarget.includes('inventory')) {
+            if (idxEmpty || fetchTarget === 'item-index') {
                 requests.push(authFetch(`${API_BASE}/items/lookup`, { headers })); requestTypes.push('item-lookup');
             }
 
@@ -845,7 +838,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     case 'company-profile': setCompanyProfile(data); newMasterData.companyProfile = data; break;
                     case 'print-templates': setPrintTemplates(data || []); newMasterData.printTemplates = data || []; break;
                     case 'items': setItems(data.items); setItemTotal(data.total); break;
-                    case 'item-lookup': { const idx: Record<string, ItemIndexEntry> = {}; for (const it of (data || [])) idx[String(it.id)] = { name: it.name, code: it.code, uom: it.uom, lot_tracked: it.lot_tracked, ends: it.ends, variant_type: it.variant_type, attribute_ids: it.attribute_ids, category_id: it.category_id, category_path: it.category_path }; setItemIndex(idx); newMasterData.itemIndex = idx; break; }
+                    case 'item-lookup': { const idx: Record<string, ItemIndexEntry> = {}; for (const it of (data || [])) idx[String(it.id)] = { name: it.name, code: it.code, uom: it.uom, lot_tracked: it.lot_tracked, ends: it.ends, variant_type: it.variant_type, attribute_ids: it.attribute_ids, category_id: it.category_id, category_path: it.category_path }; setItemIndex(idx); itemIndexRef.current = idx; newMasterData.itemIndex = idx; break; }
                     case 'kpis': setDashboardKPIs(data); break;
                     case 'dashboard-summary': setDashboardSummary(data); break;
                     case 'dashboard-outlook': setDashboardOutlook(data); break;
@@ -883,9 +876,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             const crashed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
             if (crashed) throw crashed.reason;
             if (Object.keys(newMasterData).length > 0) {
-                const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{"data":{}}');
-                localStorage.setItem(CACHE_KEY, JSON.stringify({ timestamp: Date.now(), data: { ...cache.data, ...newMasterData } }));
                 isInitialLoadRef.current = false;
+                // Not awaited, and its failure is its own: a full or blocked store
+                // must never surface as the "Network error" below.
+                updateMasterCache(prev => ({ timestamp: Date.now(), data: { ...(prev?.data || {}), ...newMasterData } }));
             }
         } catch (e) {
             console.error("Fetch Error", e);
@@ -1443,9 +1437,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 // them is rare enough not to be worth a routing table — but the
                 // domain IS honoured, so renaming a colour doesn't re-pull looms.
                 if (domains.has('attributes') || domains.has('uoms') || domains.has('categories')) refreshItemMetadataRef.current();
-                // The item list + index are big; only the inventory page re-pulls them
-                // live. Everywhere else picks the change up on its next mount.
-                if (domains.has('items') && path.startsWith('/inventory')) fetchDataRef.current('inventory');
+                // The index resolves item names on every screen and is served from the
+                // cache across page loads, so it follows every item change; the
+                // inventory list itself is re-pulled only where it is shown.
+                if (domains.has('items')) {
+                    fetchDataRef.current('item-index');
+                    if (path.startsWith('/inventory')) fetchDataRef.current('inventory');
+                }
                 if (domains.has('routing') || domains.has('locations')) refreshRoutingRef.current();
                 if (domains.has('partners')) fetchDataRef.current('customers');
                 notifyLiveSubsRef.current('metadata');
