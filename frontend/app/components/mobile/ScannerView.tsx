@@ -13,6 +13,8 @@ interface MobileScannerViewProps {
     authFetch: (url: string, options?: any) => Promise<Response>;
     /** WO id already decoded by the shared scanner — opens straight into the log form. */
     initialWOId?: string;
+    /** Load a scanned WO's order tree that isn't in `manufacturingOrders` yet; resolves whether it exists. */
+    onLookupWO: (woId: string) => Promise<boolean>;
     onRefresh: () => Promise<void> | void;
     onClose: () => void;
 }
@@ -26,7 +28,7 @@ const isUUID = (s: string) =>
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
 export default function MobileScannerView({
-    manufacturingOrders, initialWOId, onRefresh, onClose,
+    manufacturingOrders, initialWOId, onLookupWO, onRefresh, onClose,
 }: MobileScannerViewProps) {
 
     const [scannedWOId, setScannedWOId]         = useState<string | null>(initialWOId || null);
@@ -153,16 +155,21 @@ export default function MobileScannerView({
                         setError('Not a valid Work Order QR code.');
                         return;
                     }
-                    const found = allWOs.find((wo: any) => wo.id === decodedText);
-                    if (found) {
-                        scanLockRef.current = true;
+                    // Only the orders already scanned are held; any other WO is
+                    // looked up on the spot rather than preloading every order.
+                    scanLockRef.current = true;
+                    const known = allWOs.some((wo: any) => wo.id === decodedText);
+                    (known ? Promise.resolve(true) : onLookupWO(decodedText)).then(ok => {
+                        if (!ok) {
+                            scanLockRef.current = false;
+                            setError(`WO "${decodedText.slice(0, 8)}..." not found in active orders.`);
+                            return;
+                        }
                         playBeep();
-                        setScannedWOId(found.id);
+                        setScannedWOId(decodedText);
                         setError(null);
                         scanner.clear().catch(() => {});
-                    } else {
-                        setError(`WO "${decodedText.slice(0, 8)}..." not found in active orders.`);
-                    }
+                    });
                 },
                 () => {}
             );
@@ -172,7 +179,7 @@ export default function MobileScannerView({
             clearTimeout(timer);
             scannerRef.current?.clear().catch(() => {});
         };
-    }, [manufacturingOrders, scannedWOId]);
+    }, [manufacturingOrders, scannedWOId, onLookupWO]);
 
     const handleReset = () => {
         scanLockRef.current = false;

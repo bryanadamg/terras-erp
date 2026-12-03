@@ -149,10 +149,10 @@ async def get_items_api(
     finished_goods: bool = False,
     raw_materials: bool = False,
     purchasable: bool = False,
+    chemicals: bool = False,
     # max_size well above the primitive's 500 default: this endpoint was previously
-    # uncapped, and DyeRecipeTab pulls its chemical picker in one shot with
-    # `?limit=2000`. A 500 clamp would silently drop items from that picker rather
-    # than paginate it — truncation here is a correctness bug, not a page-size tweak.
+    # uncapped and some callers still read a big window. A 500 clamp would silently
+    # drop items rather than paginate them — truncation here is a correctness bug.
     window: PageWindow = Depends(PageParams(default_size=100, max_size=2000)),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(get_current_user)
@@ -171,11 +171,12 @@ async def get_items_api(
         category_id = scope_cat.id
 
     category_ids = None
-    if purchasable and category_id is None:
-        # PO lines can be Raw Material, Chemical, or Dye — three sibling root
-        # categories, so this unions all three rather than picking one subtree.
+    # PO lines can be Raw Material, Chemical, or Dye; a dye recipe's lines Chemical or
+    # Dye — sibling root categories, so these union the subtrees, not pick one.
+    union_names = ["Raw Material", "Chemical", "Dye"] if purchasable else (["Chemical", "Dye"] if chemicals else None)
+    if union_names and category_id is None:
         scoped = await db.execute(
-            select(Category).filter(Category.name.in_(["Raw Material", "Chemical", "Dye"]))
+            select(Category).filter(Category.name.in_(union_names))
         )
         scope_cats = scoped.scalars().all()
         if not scope_cats:

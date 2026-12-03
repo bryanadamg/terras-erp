@@ -117,13 +117,21 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
     // A scanned Kartu Kerja used to go nowhere: nothing on this page had focus.
     useScannerFocus(inputRef, !mode && !woLoading);
 
-    // Phone WO screen only: it walks the MO tree itself.
-    const loadWOData = useCallback(async () => {
-        // all_levels=true so consolidated shared-component MOs (parent_mo_id=None,
-        // is_shared_component=True, linked via MODependency) are returned too — their
-        // WO QR codes are scanned on the floor but they're absent from the root tree.
-        const moRes = await authFetch(`${API_BASE}/manufacturing-orders?skip=0&limit=9999&all_levels=true`);
-        if (moRes.ok) { const d = await moRes.json(); setLocalMOs(Array.isArray(d) ? d : (d.items || [])); }
+    // Phone WO screen only: it walks the MO tree itself. Holds just the order that
+    // owns the scanned WO (whatever its level, shared components included) — it used
+    // to pull every MO in the plant, capped at 9999, to find one.
+    const lastWORef = useRef<string | null>(null);
+    const loadWOData = useCallback(async (woId?: string): Promise<boolean> => {
+        const id = woId ?? lastWORef.current;
+        if (!id) return false;
+        const woRes = await authFetch(`${API_BASE}/work-orders?wo_id=${encodeURIComponent(id)}`);
+        const wo = woRes.ok ? (await woRes.json()).items?.[0] : null;
+        const moRes = wo ? await authFetch(`${API_BASE}/manufacturing-orders/${wo.mo_id}`) : null;
+        const mo = moRes?.ok ? await moRes.json() : null;
+        if (!mo) return false;
+        lastWORef.current = id;
+        setLocalMOs([mo]);
+        return true;
     }, [authFetch]);
 
     const route = useCallback(async (raw: string) => {
@@ -156,7 +164,7 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
             scannerRef.current = null;
             try {
                 if (isMobile) {
-                    await loadWOData();
+                    await loadWOData(hit.code);
                 } else {
                     // Only this WO and its MO — not every order plus the whole stock table.
                     const woRes = await authFetch(`${API_BASE}/work-orders?wo_id=${encodeURIComponent(hit.code)}`);
@@ -241,7 +249,8 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
                     items={items || []}
                     authFetch={authFetch}
                     initialWOId={seedCode || undefined}
-                    onRefresh={loadWOData}
+                    onLookupWO={loadWOData}
+                    onRefresh={() => { loadWOData(); }}
                     onClose={back}
                 />
             );

@@ -20,6 +20,7 @@ import { lvTh, lvTd, lvSep, lvLabel, lvThead, lvSubTh, lvSubTd, lvSubRow, Expand
 import { ToolbarButton, SearchField } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
+import { useColorSearch, useChemicalSearch, itemToOption } from '../shared/useEntitySearch';
 
 const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const xpInput: React.CSSProperties = xpInputBase({ padding: '1px 4px' });
@@ -148,26 +149,34 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
     const [showPrint, setShowPrint] = useState(false);
     const [showCodeConfig, setShowCodeConfig] = useState(false);
     const [codeConfig, setCodeConfig] = useState<CodeConfig | null>(null);
-    const [allChemicalItems, setAllChemicalItems] = useState<any[]>([]);
-    const [colors, setColors] = useState<any[]>([]);
 
     // Skeleton sizing: measure one real row so the placeholders shown on the next
     // load are exactly as tall as the rows that replace them.
     const listBodyRef = useRef<HTMLTableSectionElement>(null);
     const skel = useTableSkeletonMetrics('dye-recipes', listBodyRef, recipes.length > 0);
 
+    // Shade and chemical pickers search server-side — 30k+ colours and every
+    // chemical/dye item; a capped preload silently hid whatever fell past the cap.
+    const colorSearch = useColorSearch({ enabled: showForm });
+    // A colour set without being picked from the results (deep link, a recipe being
+    // edited) is fetched by id so its label and code still resolve.
+    const [pinnedColor, setPinnedColor] = useState<any>(null);
+    const pickedColor = colorSearch.resolve(form.color_id)
+        ?? (pinnedColor && String(pinnedColor.id) === String(form.color_id) ? pinnedColor : null);
     useEffect(() => {
-        // Active colors for the recipe's shade picker (capped; future: server typeahead at 30k).
-        authFetch(`${API_BASE}/colors?status=active&size=500`)
+        if (!form.color_id || pickedColor) return;
+        let cancelled = false;
+        authFetch(`${API_BASE}/colors?ids=${form.color_id}&size=1`)
             .then((res: Response) => res.ok ? res.json() : null)
-            .then((data: any) => { if (data) setColors(data.items ?? []); })
+            .then((d: any) => { const c = d?.items?.[0]; if (!cancelled && c?.id) setPinnedColor(c); })
             .catch(() => {});
-    }, [authFetch]);
-
-    const colorOptions = React.useMemo(() =>
-        [{ value: '', label: 'No library color' },
-         ...colors.map((c: any) => ({ value: c.id, label: c.code ? `${c.code} — ${c.name}` : c.name }))],
-    [colors]);
+        return () => { cancelled = true; };
+    }, [form.color_id, pickedColor, authFetch]);
+    const colorOptions = [
+        { value: '', label: 'No library color' },
+        ...[...(pickedColor && !colorSearch.results.some((c: any) => c.id === pickedColor.id) ? [pickedColor] : []), ...colorSearch.results]
+            .map((c: any) => ({ value: c.id, label: c.code ? `${c.code} — ${c.name}` : c.name })),
+    ];
 
     // Bak Cuci / Finishing pickers read the two system attributes; values are
     // curated on the Attributes page (Item Metadata), never created from here.
@@ -194,18 +203,16 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
             .catch(() => {});
     }, [authFetch]);
 
-    useEffect(() => {
-        authFetch(`${API_BASE}/items?skip=0&limit=2000&search=`)
-            .then((res: Response) => res.ok ? res.json() : null)
-            .then((data: any) => {
-                if (!data) return;
-                const all: any[] = Array.isArray(data) ? data : (data.items || []);
-                setAllChemicalItems(all.filter((it: any) =>
-                    it.category_path && it.category_path.some((p: string) => p === 'Chemical' || p === 'Dye')
-                ));
-            })
-            .catch(() => {});
-    }, [authFetch]);
+    // The edited recipe's own line items seed the label cache, so a saved line keeps
+    // its name before (or without) ever appearing in a search page.
+    const chemicalSeed = React.useMemo(() => (editingRecipe?.lines || [])
+        .map((l: any) => ({ id: String(l.item_id), name: l.item_name, code: l.item_code })), [editingRecipe]);
+    const chemicalSearch = useChemicalSearch({ enabled: showForm, seed: chemicalSeed });
+    const chemicalOptions = (itemId: string) => {
+        const own = itemId ? chemicalSearch.resolve(itemId) : null;
+        return [...(own && !chemicalSearch.results.some((it: any) => String(it.id) === String(itemId)) ? [own] : []), ...chemicalSearch.results]
+            .map((it: any) => ({ ...itemToOption(it), value: String(it.id) }));
+    };
 
     // Recipe code base = configurable prefix + selected color's code (Configure edits
     // prefix/separator). Counter is a 5-digit suffix, incremented per base.
@@ -219,7 +226,7 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
     // (new recipes only — a recipe is made FOR one color code).
     useEffect(() => {
         if (editingRecipe) return;
-        const color = colors.find((c: any) => String(c.id) === String(form.color_id));
+        const color = pickedColor;
         if (!color) {
             setForm(f => (f.code || f.name ? { ...f, code: '', name: '', color_standard: '' } : f));
             return;
@@ -255,37 +262,20 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
         })();
         return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [form.color_id, codeConfig, editingRecipe, colors]);
+    }, [form.color_id, codeConfig, editingRecipe, pickedColor?.id]);
 
     // Deep-link prefill: Color Library sends a color_id → open the create panel
-    // pre-selected on it. Ensure the color is in the picker list (fetch the single
-    // color if it's outside the capped active-colors page), then open + consume.
+    // pre-selected on it (the picker fetches that colour by id), then consume.
     useEffect(() => {
         if (!initialColorId) return;
-        let cancelled = false;
-        (async () => {
-            if (!colors.some((c: any) => String(c.id) === String(initialColorId))) {
-                try {
-                    const res = await authFetch(`${API_BASE}/colors/${initialColorId}`);
-                    if (res.ok) {
-                        const c = await res.json();
-                        if (!cancelled && c?.id) {
-                            setColors(prev => prev.some(p => String(p.id) === String(c.id)) ? prev : [c, ...prev]);
-                        }
-                    }
-                } catch { /* ignore — badge/code just won't derive */ }
-            }
-            if (cancelled) return;
-            setEditingRecipe(null);
-            setWashBaths([]);
-            setFinishingSteps([]);
-            setForm({ ...emptyForm(), color_id: String(initialColorId) });
-            setSelectedId(null);
-            setSelectedRow(null);
-            setShowForm(true);
-            onColorConsumed?.();
-        })();
-        return () => { cancelled = true; };
+        setEditingRecipe(null);
+        setWashBaths([]);
+        setFinishingSteps([]);
+        setForm({ ...emptyForm(), color_id: String(initialColorId) });
+        setSelectedId(null);
+        setSelectedRow(null);
+        setShowForm(true);
+        onColorConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initialColorId]);
 
@@ -765,6 +755,7 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
                             </label>
                             <SearchableSelect
                                 options={colorOptions}
+                                onSearch={colorSearch.onSearch}
                                 value={form.color_id}
                                 onChange={(v: string) => setForm(f => ({ ...f, color_id: v }))}
                                 placeholder="Select color code to make recipe for…"
@@ -899,11 +890,8 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
                                             </td>
                                             <td style={{ padding: '2px 4px', borderBottom: undefined}}>
                                                 <SearchableSelect
-                                                    options={allChemicalItems.map((item: any) => ({
-                                                        value: String(item.id),
-                                                        label: item.name,
-                                                        subLabel: item.code,
-                                                    }))}
+                                                    options={chemicalOptions(line.item_id)}
+                                                    onSearch={chemicalSearch.onSearch}
                                                     value={line.item_id}
                                                     onChange={val => updateLine(idx, 'item_id', val)}
                                                     placeholder="-- select item --"

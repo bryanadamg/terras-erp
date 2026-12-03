@@ -209,6 +209,17 @@ export const useBomSearch = (o: PresetOptions & { itemId?: string } = {}) => {
 /** SearchableSelect option for a BOM row: the item it makes, its code underneath. */
 export const bomToOption = (b: any) => ({ value: b.id, label: b.item_name || b.item_code || b.code, subLabel: b.code });
 
+const ACTIVE_COLORS = { status: 'active' };
+const CHEMICALS = { chemicals: 'true' };
+
+/** Active Color Library shades — 30k+, so a server typeahead. */
+export const useColorSearch = (o: PresetOptions = {}) =>
+    useEntitySearch({ path: 'colors', params: ACTIVE_COLORS, pageSizeParam: 'size', pageSize: 30, ...o });
+
+/** Chemical + Dye subtrees, unioned server-side — dye recipe lines. */
+export const useChemicalSearch = (o: PresetOptions = {}) =>
+    useEntitySearch({ path: 'items', params: CHEMICALS, ...o });
+
 /** SearchableSelect option for a recipe summary row. */
 export const recipeToOption = (r: any) => ({ value: String(r.id), label: r.name, subLabel: r.code });
 
