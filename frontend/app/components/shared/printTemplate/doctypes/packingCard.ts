@@ -13,7 +13,7 @@ import type { RowSourceDef } from '../rowSources';
 import { txt, moShade, attrValueByRole, type PrintContext } from '../renderContext';
 import { orderBasePerAlt, baseToAlt, uomIsKg } from '../../altUnit';
 import { orderBoxSizeAlt } from '../../packingBoxes';
-import { joinSize } from '../../LotChips';
+import { joinSize, lotSizeLabel, lotColorLabel } from '../../LotChips';
 
 export const PACKING_CARD_DOC = 'packing_card';
 
@@ -37,6 +37,7 @@ export const PCARD_FIELDS: FieldDef[] = [
     { key: 'pcard.customer', label: 'Pelanggan', kind: 'text', group: 'Packing Order' },
     { key: 'pcard.target_end_date', label: 'Target selesai', kind: 'date', group: 'Packing Order' },
     { key: 'pcard.status', label: 'Status', kind: 'text', group: 'Packing Order' },
+    { key: 'pcard.lots_heading', label: 'Lots heading (only when there are lots to pack)', kind: 'text', group: 'Packing Order' },
     { key: 'pcard.materials_heading', label: 'Materials heading (only when materials are planned)', kind: 'text', group: 'Packing Order' },
     { key: 'pcard.notes', label: 'Notes', kind: 'text', group: 'Packing Order' },
     { key: 'pcard.sign_line', label: 'Signature "(____)" line', kind: 'text', group: 'Signatures' },
@@ -69,6 +70,8 @@ export function resolvePackingCardField(key: string, ctx: PrintContext): Resolve
         case 'pcard.customer': return txt(po.customer_name);
         case 'pcard.target_end_date': return txt(d.targetEnd);
         case 'pcard.status': return txt(po.status);
+        case 'pcard.lots_heading':
+            return (d.lots || []).length ? { text: 'Lot yang di-pack / Lots to pack:', empty: false } : NA;
         case 'pcard.materials_heading':
             return (po.materials || []).length ? { text: 'Bahan Kemasan / Packaging Materials:', empty: false } : NA;
         case 'pcard.notes': return txt(po.notes);
@@ -104,6 +107,31 @@ const PCARD_MATERIALS: RowSourceDef = {
     }),
 };
 
+/** The lots the pack form preselects for this order (packingLots.defaultPackingLots). */
+const PCARD_LOTS: RowSourceDef = {
+    id: 'pcard_lots',
+    label: 'Lots to pack (on hand at the source location)',
+    docTypes: [PACKING_CARD_DOC],
+    seedColumns: ['no', 'lot', 'size', 'qty'],
+    columns: [
+        { field: 'no', label: 'No' },
+        { field: 'lot', label: 'Lot' },
+        { field: 'size', label: 'Size' },
+        { field: 'colour', label: 'Warna / Colour' },
+        { field: 'qty', label: 'Qty on hand' },
+    ],
+    resolve: (ctx) => ({
+        rows: (ctx.doc?.lots || []).map((b: any, i: number) => ({
+            _key: b.id ?? i,
+            no: String(i + 1),
+            lot: b.batch_number || '',
+            size: lotSizeLabel(b) || '',
+            colour: lotColorLabel(b)?.label || '',
+            qty: `${Number(b.remaining || 0).toLocaleString()} ${ctx.doc?.po?.item_uom || ''}`.trim(),
+        })),
+    }),
+};
+
 /** No rows: the packing log is hand-filled, drawn as the table's padding rows. */
 const PCARD_LOG: RowSourceDef = {
     id: 'pcard_log',
@@ -120,12 +148,14 @@ const PCARD_LOG: RowSourceDef = {
     resolve: () => ({ rows: [] }),
 };
 
-export const PCARD_ROW_SOURCES: RowSourceDef[] = [PCARD_MATERIALS, PCARD_LOG];
+export const PCARD_ROW_SOURCES: RowSourceDef[] = [PCARD_LOTS, PCARD_MATERIALS, PCARD_LOG];
 
 export function buildPackingCardContext({
-    po, attributes = [], companyName, companyLogoUrl, companyProfile, qrDataUrl, tzFormatCustom,
+    po, lots = [], attributes = [], companyName, companyLogoUrl, companyProfile, qrDataUrl, tzFormatCustom,
 }: {
     po: any;
+    /** Lots this order will draw — packingLots.defaultPackingLots. */
+    lots?: any[];
     attributes?: any[];
     companyName?: string;
     companyLogoUrl?: string;
@@ -158,6 +188,7 @@ export function buildPackingCardContext({
         parentMO: null,
         doc: {
             po: p,
+            lots,
             shade: moShade(p, attrValueByRole(attributes, p.attribute_value_ids)),
             item: `${p.item_name || ''} (${p.item_code || ''})`,
             variant: (p.attribute_value_ids || []).map(attrName).filter(Boolean).join(', '),

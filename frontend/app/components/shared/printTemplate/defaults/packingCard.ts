@@ -60,6 +60,20 @@ const BANDS: Band[] = [
         items: FACTS.flatMap(([label, value, extra], i) => fact(i + 1, label, value, extra)),
     },
     {
+        id: 'pcard_lots_heading', type: 'grid', marginBottom: 3,
+        items: [{ ...f('pcard.lots_heading', { bold: true, hideWhenEmpty: true }), col: 1, span: 12, row: 1 }],
+    },
+    {
+        id: 'pcard_lots', type: 'table', source: 'pcard_lots', fontSize: BASE, ruleColor: RULE,
+        hideWhenEmpty: true, marginBottom: 10,
+        columns: [
+            { field: 'no', label: 'No', width: '8%', align: 'center' },
+            { field: 'lot', label: 'Lot', width: '42%' },
+            { field: 'size', label: 'Size', width: '20%', align: 'center' },
+            { field: 'qty', label: 'Qty', width: '30%', align: 'right', headerAlign: 'center' },
+        ],
+    },
+    {
         id: 'pcard_materials_heading', type: 'grid', marginBottom: 3,
         items: [{ ...f('pcard.materials_heading', { bold: true, hideWhenEmpty: true }), col: 1, span: 12, row: 1 }],
     },

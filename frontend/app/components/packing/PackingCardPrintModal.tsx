@@ -10,6 +10,7 @@ import TemplatePrintPortal from '../shared/printTemplate/TemplatePrintPortal';
 import { resolveLayout } from '../shared/printTemplate/templateStore';
 import { paperDimsMm } from '../shared/printTemplate/paper';
 import { PACKING_CARD_DOC, buildPackingCardContext } from '../shared/printTemplate/doctypes/packingCard';
+import { fetchPackingLots, defaultPackingLots } from './packingLots';
 
 
 /**
@@ -26,6 +27,16 @@ export default function PackingCardPrintModal({ po, attributes, companyProfile, 
     const layout = resolveLayout(PACKING_CARD_DOC, printTemplates)!;
     const { widthMm: paperW, heightMm: paperH } = paperDimsMm(layout.paper);
     const [qrUrl, setQrUrl] = useState('');
+    // null = still loading; the card lists the lots the pack form would preselect.
+    const [lots, setLots] = useState<any[] | null>(null);
+
+    useEffect(() => {
+        let alive = true;
+        fetchPackingLots(authFetch, po)
+            .then(({ available }) => alive && setLots(defaultPackingLots(available, po)))
+            .catch(() => alive && setLots([]));
+        return () => { alive = false; };
+    }, [authFetch, po]);
 
     useEffect(() => {
         QRCode.toDataURL(po.code, { margin: 4, width: 260, errorCorrectionLevel: 'H' })
@@ -34,10 +45,10 @@ export default function PackingCardPrintModal({ po, attributes, companyProfile, 
     }, [po.code]);
 
     const ctx = useMemo(() => buildPackingCardContext({
-        po, attributes, qrDataUrl: qrUrl || undefined, tzFormatCustom: tzFmt,
+        po, lots: lots || [], attributes, qrDataUrl: qrUrl || undefined, tzFormatCustom: tzFmt,
         companyProfile, companyName: companyProfile?.name,
         companyLogoUrl: companyProfile?.logo_url ? `${STATIC_BASE}${companyProfile.logo_url}` : undefined,
-    }), [po, attributes, qrUrl, tzFmt, companyProfile]);
+    }), [po, lots, attributes, qrUrl, tzFmt, companyProfile]);
 
     const doPrint = () => {
         // Stamp card_printed_at so the list can flag orders whose card was never
@@ -69,7 +80,7 @@ export default function PackingCardPrintModal({ po, attributes, companyProfile, 
                         <TemplateRenderer layout={layout} ctx={ctx} docType={PACKING_CARD_DOC} />
                     </div>
                 </div>
-                <PrintModalFooter onClose={onClose} onPrint={doPrint} />
+                <PrintModalFooter onClose={onClose} onPrint={doPrint} printDisabled={lots === null} />
             </PrintModalShell>
 
             <TemplatePrintPortal layout={layout} ctx={ctx} docType={PACKING_CARD_DOC} />
