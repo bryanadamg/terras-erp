@@ -364,13 +364,51 @@ async def create_bom(payload: BOMCreate, db: AsyncSession = Depends(get_async_db
 
     return refresh_bom
 
+def _uuid_list(raw: str | None) -> list[_uuid.UUID]:
+    out = []
+    for part in (raw or "").split(","):
+        try:
+            out.append(_uuid.UUID(part.strip()))
+        except ValueError:
+            continue
+    return out
+
+
+def _bom_filters(ids: str | None, item_ids: str | None, search: str | None) -> list:
+    """WHERE clauses shared by /boms and /boms/lookup.
+
+    `ids` and `item_ids` select together (a BOM matching either is returned): the
+    manufacturing screens ask for "the recipes these orders use, plus every recipe
+    of these component items" in one call. `search` narrows that, or the whole
+    table, for a picker.
+    """
+    where = []
+    id_list, item_list = _uuid_list(ids), _uuid_list(item_ids)
+    if ids is not None or item_ids is not None:
+        where.append(or_(BOM.id.in_(id_list), BOM.item_id.in_(item_list)))
+    if search:
+        like = f"%{search}%"
+        where.append(or_(
+            BOM.code.ilike(like),
+            BOM.item_id.in_(select(Item.id).where(or_(Item.code.ilike(like), Item.name.ilike(like)))),
+        ))
+    return where
+
+
 @router.get("/boms", response_model=list[BOMResponse])
-async def get_boms(skip: int = 0, limit: int | None = None, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(require_any_permission("bom.view", "manufacturing_order.view", "production_run.view", "work_order.view"))):
-    """Full nested BOM list — consumed unpaginated by manufacturing/MES/sales/samples
-    and the scanner, which need every active BOM in memory to resolve sub-BOM chains
-    for MRP consolidation (you can't page through this: which page holds a given
-    sub-BOM isn't known in advance). `limit` defaults to unbounded for that reason —
-    the BOM page's own paginated list lives at /boms/summary instead."""
+async def get_boms(
+    skip: int = 0,
+    limit: int | None = None,
+    ids: str | None = Query(None, description="Comma-separated BOM ids"),
+    item_ids: str | None = Query(None, description="Comma-separated produced-item ids — every BOM of those items"),
+    search: str | None = Query(None, description="BOM code, or produced item code/name"),
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_any_permission("bom.view", "manufacturing_order.view", "production_run.view", "work_order.view")),
+):
+    """Full nested BOMs (lines, operations, sizes), fetched by id, by produced item,
+    or by search. Screens ask for the recipes they show — never the whole table,
+    which is tens of MB once the legacy BOMs are migrated. An unfiltered call still
+    returns everything (tests and scripts); the BOM page's list is /boms/summary."""
     query = select(BOM).options(
         joinedload(BOM.item),
         joinedload(BOM.customer),
@@ -380,7 +418,7 @@ async def get_boms(skip: int = 0, limit: int | None = None, db: AsyncSession = D
         selectinload(BOM.lines).selectinload(BOMLine.attribute_values),
         selectinload(BOM.operations),
         selectinload(BOM.sizes).joinedload(BOMSize.size),
-    )
+    ).where(*_bom_filters(ids, item_ids, search))
     query = query.order_by(BOM.created_at.desc()).offset(skip)
     if limit is not None:
         query = query.limit(limit)
@@ -396,6 +434,8 @@ async def get_boms(skip: int = 0, limit: int | None = None, db: AsyncSession = D
 
 @router.get("/boms/lookup", response_model=list[BOMLookupResponse])
 async def get_boms_lookup(
+    ids: str | None = Query(None, description="Comma-separated BOM ids"),
+    item_ids: str | None = Query(None, description="Comma-separated produced-item ids — every BOM of those items"),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_any_permission(
         "bom.view", "manufacturing_order.view", "production_run.view", "work_order.view",
@@ -406,13 +446,12 @@ async def get_boms_lookup(
 
     For consumers that .find()/.filter() BOMs by (item_id, attribute_value_ids)
     or need the size dropdown but never read routing/materials — e.g. the Sales
-    Order line form's BOM auto-match. Full /boms (with lines+operations) stays
-    the source for MRP sub-BOM chain-walking; don't repoint that here.
+    Order line form's BOM auto-match, which asks for the items on screen.
     """
     query = select(BOM).options(
         selectinload(BOM.attribute_values),
         selectinload(BOM.sizes).joinedload(BOMSize.size),
-    )
+    ).where(*_bom_filters(ids, item_ids, None))
     result = await db.execute(query.order_by(BOM.created_at.desc()))
     rows = result.scalars().all()
     for b in rows:

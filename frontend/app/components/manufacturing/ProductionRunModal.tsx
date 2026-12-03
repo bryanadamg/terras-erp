@@ -18,6 +18,7 @@ import { joinSize, sizeMeasurement } from '../shared/LotChips';
 import { useUser } from '../../context/UserContext';
 import { API_BASE } from '../shared/apiBase';
 import { TintCard } from '../shared/RequestDetailPanel';
+import { useBomSearch, bomToOption } from '../shared/useEntitySearch';
 
 
 const fi = (extra: React.CSSProperties = {}): React.CSSProperties =>
@@ -100,12 +101,18 @@ function BomEntryRow({
     onRemove: () => void;
     canRemove: boolean;
 }) {
-    const { itemIndex, authFetch } = useData();
+    const { itemIndex, authFetch, ensureBoms } = useData();
     const selectedBom = boms.find((b: any) => b.id === entry.bomId) || null;
     const sizes = selectedBom?.sizes || [];
-    // Scoped to the ordered item when the SO named one — the planner is choosing
-    // between that item's recipes, not the whole master list.
-    const bomChoices = entry.itemId ? boms.filter((b: any) => b.item_id === entry.itemId) : boms;
+    // The picked recipe's sizes and lines are read off the shared BOM store.
+    useEffect(() => { if (entry.bomId) ensureBoms({ ids: [entry.bomId] }); }, [entry.bomId, ensureBoms]);
+    // Server search, scoped to the ordered item when the SO named one — the
+    // planner is choosing between that item's recipes, not the whole master list.
+    const bomSearch = useBomSearch({ itemId: entry.itemId, enabled: !(entry.locked && entry.bomId) });
+    const bomChoices = [
+        ...(selectedBom && !bomSearch.results.some((b: any) => b.id === selectedBom.id) ? [selectedBom] : []),
+        ...bomSearch.results,
+    ];
     const unmatchedTokens = !selectedBom || !entry.sizeTokens ? [] : Object.keys(entry.sizeTokens).filter(
         tok => !sizes.some((bs: any) => sizeTokenOf(bs) === tok)
     );
@@ -171,7 +178,8 @@ function BomEntryRow({
             <div style={{ marginBottom: 6 }}>
                 <label style={xpLabel()}>Product Recipe (BOM)</label>
                 <SearchableSelect
-                    options={bomChoices.map((b: any) => ({ value: b.id, label: b.item_name || b.item_code, subLabel: b.code }))}
+                    options={bomChoices.map(bomToOption)}
+                    onSearch={bomSearch.onSearch}
                     stackSubLabel
                     value={entry.bomId}
                     // A locked entry whose recipe the SO deliberately left open is
