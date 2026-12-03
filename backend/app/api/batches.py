@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, cast, String
+from sqlalchemy import select, func, cast, String, or_
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import selectinload, joinedload, aliased
 from app.db.session import get_async_db
@@ -634,6 +634,13 @@ async def list_batches(
                     "for a caller with no order to compare against yet — the New Packing Order lot "
                     "picker, which claims its lots at create time.",
     ),
+    in_stock: bool = Query(
+        False,
+        description="Only lots holding stock somewhere. Decided before `limit`, like location_id: "
+                    "otherwise the newest lots (mostly used up) fill the window and older lots "
+                    "still on hand never reach a plant-wide picker.",
+    ),
+    search: str | None = Query(None, description="Lot number or vendor lot"),
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_async_db),
@@ -658,6 +665,14 @@ async def list_batches(
         # which is exactly what a not-yet-created order may claim.
         from app.services import packing_service
         query = query.filter(packing_service.lock_free_condition(for_packing_order_id))
+    if search:
+        like = f"%{search}%"
+        query = query.filter(or_(Batch.batch_number.ilike(like), Batch.vendor_lot.ilike(like)))
+    if in_stock and not location_id:
+        query = query.filter(Batch.id.in_(
+            select(cast(StockBalance.batch_key, PG_UUID(as_uuid=True)))
+            .filter(StockBalance.qty > 0, StockBalance.batch_key != "")
+        ))
     if location_id:
         # "Lots present here" must be decided BEFORE the limit: otherwise the newest
         # `limit` lots of the item (mostly consumed) fill the window and older lots

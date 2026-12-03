@@ -148,7 +148,7 @@ export default function WOStagingModal({ wo, onClose, onStaged, onScanMode }: Pr
                 // resolved location — a beam from another machine/MO is still valid stock.
                 const lotRows = data.filter(r => r.lot_tracked);
                 const entries = await Promise.all(lotRows.map(async r => {
-                    const b = await authFetch(`${API_BASE}/batches?item_id=${r.item_id}&limit=200&with_source_lots=true`);
+                    const b = await authFetch(`${API_BASE}/batches?item_id=${r.item_id}&in_stock=true&limit=200&with_source_lots=true`);
                     const list = b.ok ? await b.json() : [];
                     // A lot this WO already staged is not a candidate to stage again —
                     // it sits in the input location, so it still has remaining stock and
