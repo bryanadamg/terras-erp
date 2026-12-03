@@ -569,6 +569,14 @@ async def export_sales_orders(
     def _day(dt):
         return local_cell(dt, zone).date() if dt else None
 
+    def _progress(line) -> list:
+        # In the line's alt selling unit when it has one — what the customer ordered
+        # in and what the screen's fulfilment bar shows — else the stock unit.
+        if getattr(line, "qty_ordered_alt", None) is not None:
+            return [line.qty_made_alt, line.qty_packed_alt, line.qty_dispatched_alt, line.alt_uom or None]
+        return [getattr(line, "qty_made", None), getattr(line, "qty_packed", None),
+                getattr(line, "qty_dispatched", None), getattr(line, "base_uom", None) or None]
+
     rows = []
     for so in data["items"]:
         for line in so.lines:
@@ -581,14 +589,14 @@ async def export_sales_orders(
                 float(line.qty_kg) if line.qty_kg is not None else None,
                 float(line.qty2) if line.qty2 is not None else None, line.uom2,
                 _day(line.due_date), _day(line.internal_confirmation_date),
-                getattr(line, "qty_made", None), getattr(line, "qty_packed", None), getattr(line, "qty_dispatched", None),
+                *_progress(line),
                 line.ket_stock,
             ])
     return xlsx_response(
         "Sales Orders",
         ["Order Date", "SO Number", "Customer PO Ref", "Customer", "Status", "Item Code", "Item Name",
          "Color", "Variant", "Size", "Qty (Yd)", "Qty (kg)", "Alt Qty", "Alt Unit",
-         "Del. Request", "Del. Confirmation", "Made", "Packed", "Shipped", "Stock Notes"],
+         "Del. Request", "Del. Confirmation", "Made", "Packed", "Shipped", "Made/Packed/Shipped Unit", "Stock Notes"],
         rows,
         "sales-orders",
     )
