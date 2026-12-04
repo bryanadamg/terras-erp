@@ -53,6 +53,8 @@ def test_moving_a_lot_on_stock_transfer_respects_location_scope(user_factory, cl
     move = {"item_id": item["id"], "batch_id": lot["id"], "from_location_id": bin_, "qty": 1}
     denied = client.post("/api/stock/transfer", json={**move, "to_location_id": other}, headers=headers)
     assert denied.status_code == 403, denied.text
+    # Names the blocked bin (the destination here) and the role to add it to.
+    assert denied.json()["detail"].startswith("other is not in the locations of role"), denied.text
     bulk = client.post("/api/stock/transfer/bulk", json={"to_location_id": other, "lines": [
         {k: v for k, v in move.items()}]}, headers=headers)
     assert bulk.status_code == 403, bulk.text

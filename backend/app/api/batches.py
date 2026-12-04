@@ -61,13 +61,26 @@ async def _require_lot_scope(db: AsyncSession, user: User, batch_id=None, *locat
     # Location tree is small (3 levels): walk each bin up to its root in Python.
     parent = {str(i): (str(p) if p else None) for i, p in (await db.execute(select(Location.id, Location.parent_id))).all()}
     allowed_set = {str(a) for a in allowed}
-    for loc in touched:
-        node, ok = loc, False
-        while node and not ok:
-            ok = node in allowed_set
+    def _in_scope(loc):
+        node = loc
+        while node:
+            if node in allowed_set:
+                return True
             node = parent.get(node)
-        if not ok:
-            raise HTTPException(status_code=403, detail="This lot action touches a location outside your role's scope")
+        return False
+
+    outside = [loc for loc in touched if not _in_scope(loc)]
+    if outside:
+        # Name the bin and where to grant it — "outside your scope" alone left the
+        # client guessing which of a transfer's two locations was the problem.
+        names = sorted((await db.execute(
+            select(Location.name).filter(Location.id.in_([uuid.UUID(l) for l in outside]))
+        )).scalars().all())
+        raise HTTPException(status_code=403, detail=(
+            f"{', '.join(names)} {'is' if len(names) == 1 else 'are'} not in the locations of role "
+            f"'{user.role.name}'. An admin can add {'it' if len(names) == 1 else 'them'} under "
+            f"Settings → Roles → {user.role.name} → Locations."
+        ))
 
 
 async def _resolve_gr_origins(db: AsyncSession, batches: list[Batch]) -> None:
