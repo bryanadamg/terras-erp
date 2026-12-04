@@ -36,9 +36,6 @@ from app.models.size import Size
 from app.services import audit_service, color_service, dye_recipe_service
 
 PHASES = ["categories", "values", "locations", "partners", "items", "colors", "recipes", "boms"]
-BROADCAST = {"items": "MASTER_DATA_UPDATE", "categories": "MASTER_DATA_UPDATE", "locations": "MASTER_DATA_UPDATE",
-             "partners": "MASTER_DATA_UPDATE", "values": "MASTER_DATA_UPDATE", "colors": "COLOR_UPDATE",
-             "recipes": "MASTER_DATA_UPDATE", "boms": "BOM_UPDATE"}
 
 
 def _read(bundle, name: str):
@@ -287,7 +284,14 @@ async def _finish_phase(run: Run, phase: str, dry_run: bool):
     if counts["created"]:
         try:
             from app.core.ws_manager import manager
-            await manager.broadcast({"type": BROADCAST[phase], "data": {"source": "legacy_import", "entity": phase}})
+            # Literal event types: the ws event registry reads broadcast call sites statically.
+            data = {"source": "legacy_import", "entity": phase}
+            if phase == "colors":
+                await manager.broadcast({"type": "COLOR_UPDATE", "data": data})
+            elif phase == "boms":
+                await manager.broadcast({"type": "BOM_UPDATE", "data": data})
+            else:
+                await manager.broadcast({"type": "MASTER_DATA_UPDATE", "data": data})
         except Exception:
             pass  # best-effort: never fail a committed phase on a broadcast
 
