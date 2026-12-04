@@ -14,13 +14,16 @@ import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { FilterChipBar, type FilterChipOption } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { lvTh, lvThead, lvTd, lvRow, lvInput, lvLabel, lvSep, lvSubTh, lvSubTd, lvSubTable, lvSubCaption, lvSubRow, LV_XP_FONT, LV_MODERN_FONT, ExpanderCell, ResizableTable } from '../shared/listViewTheme';
 import { EXPANDER_COL_W as LV_EXPANDER_COL_W, CHECK_COL_W as LV_CHECK_COL_W, RowCheckbox, SelectAllCheckbox } from '@bryanadamg/terras-ui/components/Table';
-import { StatusChip, StatusCountPill, TableSkeleton, useTableSkeletonMetrics, XPStatusBar, XPEmptyState, XPActionButton, ColorSwatchChip, CodeChip, ToggleChip, ChipTone, OriginChip, OriginChipRow, colorLabel, colorTitle, resolveColorHex } from '../shared/xpTheme';
+import { StatusChip, StatusCountPill, xpBtn, XP_BTN, TableSkeleton, useTableSkeletonMetrics, XPStatusBar, XPEmptyState, XPActionButton, ColorSwatchChip, CodeChip, ToggleChip, ChipTone, OriginChip, OriginChipRow, colorLabel, colorTitle, resolveColorHex } from '../shared/xpTheme';
 import { ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import Pager from '../shared/Pager';
 import { API_BASE } from '../shared/apiBase';
 import { LotChips, LotChip, LotChipRow, LotVariantAttr, lotSizeText, lotComboLabel } from '../shared/LotChips';
 import { qtyFmt } from '../shared/format';
+import ModalWrapper from '../shared/ModalWrapper';
+import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
+import { field as xpField, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 
 /**
  * Quarantine Packing — the QC hold desk between production output and packing.
@@ -336,7 +339,11 @@ export default function QuarantinePackingView() {
         router.push(`/packing?${params.toString()}`);
     }, [router, showToast]);
 
-    const setStatus = useCallback(async (batchIds: string[], statusValueId: string | null, label: string) => {
+    // Releasing (the is_pass status, "OK") asks for a note first; the note is
+    // optional, so an empty one still releases.
+    const [passNote, setPassNote] = useState<{ ids: string[]; id: string; label: string; note: string } | null>(null);
+
+    const setStatus = useCallback(async (batchIds: string[], statusValueId: string | null, label: string, notes = '') => {
         const ids = batchIds.filter(Boolean);
         if (!ids.length) {
             showToast('These rows have no lot, so they cannot be given a status', 'warning');
@@ -347,7 +354,9 @@ export default function QuarantinePackingView() {
             const res = await authFetch(`${API_BASE}/quarantine/status`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ batch_ids: ids, status_value_id: statusValueId }),
+                // Always sent: any other status clears the note, so an old release
+                // note never sits under a later FAIL.
+                body: JSON.stringify({ batch_ids: ids, status_value_id: statusValueId, notes }),
             });
             if (!res.ok) {
                 const body = await res.json().catch(() => ({}));
@@ -376,6 +385,14 @@ export default function QuarantinePackingView() {
             setSaving(null);
         }
     }, [authFetch, silentRefetch, showToast, stableGroups]);
+
+    const pickStatus = (ids: string[], id: string | null, label: string, note = '') => {
+        if (id && statuses.find(s => s.id === id)?.is_pass) {
+            setPassNote({ ids, id, label, note });
+        } else {
+            setStatus(ids, id, label);
+        }
+    };
 
     // In-flight lot ids. `saving` is a joined key of exactly the lots being
     // written, so only their own controls grey out — disabling every bar on the
@@ -506,7 +523,7 @@ export default function QuarantinePackingView() {
     };
 
     const COL_COUNT = 11;
-    const LOT_COL_COUNT = 8;   // 7 data columns + the select checkbox
+    const LOT_COL_COUNT = 9;   // 8 data columns + the select checkbox
 
     // ── Decided-day banding ───────────────────────────────────────────────────
     // 'en-CA' + 2-digit gives an ISO-ish "2026-08-09", so the key sorts lexically
@@ -640,7 +657,7 @@ export default function QuarantinePackingView() {
                         <StatusButtons
                             disabled={busy(chosen)}
                             showClear
-                            onPick={(id, label) => setStatus(chosen, id, label)}
+                            onPick={(id, label) => pickStatus(chosen, id, label)}
                         />
                         <XPActionButton
                             tone="neutral"
@@ -673,6 +690,7 @@ export default function QuarantinePackingView() {
                         <th style={{ ...lotTh, width: 170 }}>Location</th>
                         <th style={{ ...lotTh, width: 130 }}>Status</th>
                         <th style={{ ...lotTh, width: 190 }}>Decided</th>
+                        <th style={{ ...lotTh, width: 200 }}>Note</th>
                         <th style={{ ...lotTh, width: 300 }}>Set</th>
                     </tr>
                 </thead>
@@ -808,6 +826,9 @@ export default function QuarantinePackingView() {
                                     ? `${l.quarantine_status_by || '—'} · ${tzTime(l.quarantine_status_at)}`
                                     : '—'}
                             </td>
+                            <td style={{ ...lotTd, color: '#444', whiteSpace: 'pre-wrap', ...dim }}>
+                                {l.quarantine_notes || '—'}
+                            </td>
                             <td style={lotTd}>
                                 {l.packed ? (
                                     <span style={{ fontSize: 10, color: '#2d7a2d', fontStyle: 'italic' }}
@@ -818,7 +839,7 @@ export default function QuarantinePackingView() {
                                     <StatusButtons
                                         current={l.quarantine_status_id}
                                         disabled={busy([l.batch_id])}
-                                        onPick={(id, label) => setStatus([l.batch_id as string], id, label)}
+                                        onPick={(id, label) => pickStatus([l.batch_id as string], id, label, l.quarantine_notes || '')}
                                     />
                                 ) : (
                                     <span style={{ fontSize: 10, color: '#999', fontStyle: 'italic' }}
@@ -1110,6 +1131,27 @@ export default function QuarantinePackingView() {
                 <StatusCountPill status="NONE" count={awaiting} label="awaiting decision" />
             </XPStatusBar>
             <Pager page={page} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} hideWhenEmpty />
+            {passNote && (
+                <ModalWrapper
+                    isOpen
+                    onClose={() => setPassNote(null)}
+                    title={<><i className="bi bi-check2-circle me-2"></i>Set {passNote.label} — {passNote.ids.length} lot{passNote.ids.length > 1 ? 's' : ''}</>}
+                    size="sm"
+                    modeless
+                    footer={<>
+                        <button type="button" className={XP_BTN} style={xpBtn()} onClick={() => setPassNote(null)}>Cancel</button>
+                        <button type="button" className={XP_BTN} style={xpBtn({ ...BTN_TONES.primary, padding: '2px 16px' })}
+                            onClick={() => { setStatus(passNote.ids, passNote.id, passNote.label, passNote.note.trim()); setPassNote(null); }}>
+                            Set {passNote.label}
+                        </button>
+                    </>}
+                >
+                    <FieldLabel>Note (optional)</FieldLabel>
+                    <textarea autoFocus rows={3} style={xpField({ width: '100%', resize: 'vertical' })}
+                        value={passNote.note}
+                        onChange={e => setPassNote({ ...passNote, note: e.target.value })} />
+                </ModalWrapper>
+            )}
         </ShellWindow>
     );
 }
