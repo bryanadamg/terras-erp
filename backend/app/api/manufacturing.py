@@ -39,7 +39,7 @@ from app.schemas import (
 )
 from app.models.attribute import AttributeValue
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission, wo_scope_ok, user_has_permission
+from app.api.auth import get_current_user, require_permission, require_any_permission, require_wo_scope, user_has_permission
 from app.models.item import Item
 from app.models.stock_balance import StockBalance
 from app.models.batch import Batch, BatchConsumption
@@ -1518,8 +1518,7 @@ async def add_mo_completion(
             wc_type_res = await db.execute(
                 select(WorkCenter.center_type).filter(WorkCenter.id == wo.work_center_id)
             )
-            if not wo_scope_ok(current_user, wc_type_res.scalar()):
-                raise HTTPException(status_code=403, detail="Your role is not scoped to this work order's work center type")
+            require_wo_scope(current_user, wc_type_res.scalar())
 
         # WOs created without a machine have no input/output location, so
         # completions would silently skip stock movement. Force the operator
@@ -2125,8 +2124,7 @@ async def reject_mo_completion(
             .join(WorkOrderModel, WorkOrderModel.work_center_id == WorkCenter.id)
             .filter(WorkOrderModel.id == comp.work_order_id)
         )
-        if not wo_scope_ok(current_user, wc_type_res.scalar()):
-            raise HTTPException(status_code=403, detail="Your role is not scoped to this work order's work center type")
+        require_wo_scope(current_user, wc_type_res.scalar())
 
     # Resolve the output lot: linked at creation, or named explicitly for
     # legacy completions that predate the output_batch_id link.

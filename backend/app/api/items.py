@@ -10,7 +10,7 @@ from app.models.location import Location
 from app.models.category import Category
 from app.models.auth import User
 from app.api.auth import get_current_user, require_permission
-from app.services.item_service import category_scope_allows, category_scope_ids
+from app.services.item_service import category_scope_ids, require_category_scope
 from sqlalchemy import select
 from app.core.pagination import PageParams, PageWindow
 from app.core.ws_manager import manager
@@ -102,8 +102,7 @@ async def create_item_api(payload: ItemCreate, db: AsyncSession = Depends(get_as
     if db_item:
         raise HTTPException(status_code=400, detail="Item already exists")
 
-    if not await category_scope_allows(db, current_user, payload.category_id):
-        raise HTTPException(status_code=403, detail="Not authorized for this category")
+    await require_category_scope(db, current_user, payload.category_id)
 
     item = await item_service.create_item(
         db,
@@ -193,10 +192,9 @@ async def get_items_api(
 async def update_item_api(item_id: str, payload: ItemUpdate, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(require_permission('item.edit'))):
     from app.models.item import Item as _Item
     existing = (await db.execute(select(_Item.category_id).filter(_Item.id == item_id))).first()
-    if existing and not await category_scope_allows(db, current_user, existing[0]):
-        raise HTTPException(status_code=403, detail="Not authorized for this category")
-    if payload.category_id and not await category_scope_allows(db, current_user, payload.category_id):
-        raise HTTPException(status_code=403, detail="Not authorized for the target category")
+    if existing:
+        await require_category_scope(db, current_user, existing[0])
+    await require_category_scope(db, current_user, payload.category_id)
 
     data = payload.model_dump(exclude_unset=True)
     current = (await db.execute(select(_Item).filter(_Item.id == item_id))).scalars().first()
@@ -226,8 +224,7 @@ async def add_stock_api(payload: StockEntryCreate, db: AsyncSession = Depends(ge
         raise HTTPException(status_code=404, detail="Item not found")
     # Same category gate as POST /stock — a role scoped to some categories can't
     # post stock to the others through this older route.
-    if not await category_scope_allows(db, current_user, item.category_id):
-        raise HTTPException(status_code=403, detail="Not authorized for this category")
+    await require_category_scope(db, current_user, item.category_id)
 
     # Resolve Location
     result = await db.execute(select(Location).filter(Location.code == payload.location_code))
@@ -312,8 +309,7 @@ async def delete_item(item_id: str, db: AsyncSession = Depends(get_async_db), cu
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
 
-    if not await category_scope_allows(db, current_user, item.category_id):
-        raise HTTPException(status_code=403, detail="Not authorized for this category")
+    await require_category_scope(db, current_user, item.category_id)
 
     item_code = item.code
     item_name = item.name

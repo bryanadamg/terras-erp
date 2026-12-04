@@ -23,7 +23,7 @@ from app.schemas import (
     BeamDismountResult, AvailableBeamRow, LoomBeamStatus, WOStagedLot, BeamPrep,
 )
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission, wo_scope_ok, user_has_permission
+from app.api.auth import get_current_user, require_permission, require_any_permission, require_wo_scope, user_has_permission
 from app.api.batches import (
     generate_batch_number, _resolve_batch_origins, _resolve_batch_variants,
 )
@@ -141,11 +141,6 @@ async def next_wo_code(db: AsyncSession, mo: ManufacturingOrder) -> tuple[int, s
     )
 
 
-def _require_wo_scope(current_user: User, center_type: str | None):
-    if not wo_scope_ok(current_user, center_type):
-        raise HTTPException(status_code=403, detail=f"Your role is not scoped to work center type '{center_type}'")
-
-
 # The fields a WO edit can move. Audited as before -> after so a rewritten qty,
 # work center or location is reconstructable from the log; the payload alone is not
 # enough, because it names every field whether it changed or not and carries no
@@ -192,7 +187,7 @@ async def create_work_order(
             select(WorkCenter).filter(WorkCenter.id == payload.work_center_id)
         )
         wc = wc_result.scalars().first()
-        _require_wo_scope(current_user, wc.center_type if wc else None)
+        require_wo_scope(current_user, wc.center_type if wc else None)
 
         if wc and wc.center_type == "DYEING":
             matched_recipe = await _resolve_dye_recipe(db, mo)
@@ -326,9 +321,9 @@ async def update_work_order(
     wo = result.scalars().first()
     if not wo:
         raise HTTPException(status_code=404, detail="Work Order not found")
-    _require_wo_scope(current_user, wo.work_center.center_type if wo.work_center else None)
+    require_wo_scope(current_user, wo.work_center.center_type if wo.work_center else None)
     if payload.work_center_id != wo.work_center_id:
-        _require_wo_scope(current_user, await _wc_type(db, payload.work_center_id))
+        require_wo_scope(current_user, await _wc_type(db, payload.work_center_id))
 
     if wo.status == "CANCELLED":
         raise HTTPException(status_code=400, detail="This work order is cancelled — reopen it before editing")
@@ -466,7 +461,7 @@ async def update_work_order_status(
     wo = result.scalars().first()
     if not wo:
         raise HTTPException(status_code=404, detail="Work Order not found")
-    _require_wo_scope(current_user, wo.work_center.center_type if wo.work_center else None)
+    require_wo_scope(current_user, wo.work_center.center_type if wo.work_center else None)
 
     previous_status = wo.status
     wo.status = status
@@ -557,7 +552,7 @@ async def mark_work_orders_printed_bulk(
         )
         types = {str(i): t for i, t in rows.all()}
     for wo in wos:
-        _require_wo_scope(current_user, types.get(str(wo.work_center_id)))
+        require_wo_scope(current_user, types.get(str(wo.work_center_id)))
     now = datetime.utcnow()
     for wo in wos:
         if payload.kind == "card":
@@ -591,7 +586,7 @@ async def mark_work_order_printed(
     wo = result.scalars().first()
     if not wo:
         raise HTTPException(status_code=404, detail="Work Order not found")
-    _require_wo_scope(current_user, wo.work_center.center_type if wo.work_center else None)
+    require_wo_scope(current_user, wo.work_center.center_type if wo.work_center else None)
 
     now = datetime.utcnow()
     if kind == "card":
@@ -646,7 +641,7 @@ async def create_work_orders_bulk(
             wc_cache[wc_row.id] = wc_row
 
     for wc_id in wc_ids:
-        _require_wo_scope(current_user, wc_cache[wc_id].center_type if wc_id in wc_cache else None)
+        require_wo_scope(current_user, wc_cache[wc_id].center_type if wc_id in wc_cache else None)
 
     created_wos = []
     for payload in payloads:
@@ -1272,7 +1267,7 @@ async def stage_wo_materials(
     current_user: User = Depends(require_permission('work_order.stage')),
 ):
     wo, mo = await _load_wo_and_mo(db, wo_id)
-    _require_wo_scope(current_user, await _wc_type(db, wo.work_center_id))
+    require_wo_scope(current_user, await _wc_type(db, wo.work_center_id))
     if not wo.input_location_id:
         raise HTTPException(status_code=422, detail="Work Order has no input location — assign a machine with a supply area first")
 
@@ -1432,7 +1427,7 @@ async def unstage_wo_materials(
     POST /beam-mounts/{id}/dismount (which handles the weighed remnant).
     """
     wo, mo = await _load_wo_and_mo(db, wo_id)
-    _require_wo_scope(current_user, await _wc_type(db, wo.work_center_id))
+    require_wo_scope(current_user, await _wc_type(db, wo.work_center_id))
     if not wo.input_location_id:
         raise HTTPException(status_code=422, detail="Work Order has no input location — nothing can be staged to it")
 
@@ -1637,7 +1632,7 @@ async def mount_beam_on_loom(
     wc = (await db.execute(select(WorkCenter).where(WorkCenter.id == wc_id))).scalars().first()
     if not wc:
         raise HTTPException(status_code=404, detail="Work center not found")
-    _require_wo_scope(current_user, wc.center_type)
+    require_wo_scope(current_user, wc.center_type)
 
     mount = await beam_service.mount_beam(
         db, batch_id=payload.batch_id, work_center_id=wc.id, qty=payload.qty,
@@ -1682,7 +1677,7 @@ async def update_beam_prep(
     if not mount:
         raise HTTPException(status_code=404, detail="Beam mount not found")
     wc_type = mount.work_center.center_type if mount.work_center else None
-    _require_wo_scope(current_user, wc_type)
+    require_wo_scope(current_user, wc_type)
 
     before = _prep_fields(mount)
     await beam_service.apply_prep(db, mount, payload)
@@ -1720,7 +1715,7 @@ async def dismount_beam_from_loom(
     parent."""
     mount_wc = (await db.execute(select(BeamMount.work_center_id).where(BeamMount.id == mount_id))).scalar()
     if mount_wc:
-        _require_wo_scope(current_user, await _wc_type(db, mount_wc))
+        require_wo_scope(current_user, await _wc_type(db, mount_wc))
     weighed = payload.leftover_qty
     leftover_number: str | None = None
     if float(weighed) > 0:
@@ -1903,7 +1898,7 @@ async def delete_work_order(
     wo = result.scalars().first()
     if not wo:
         raise HTTPException(status_code=404, detail="Work Order not found")
-    _require_wo_scope(current_user, await _wc_type(db, wo.work_center_id))
+    require_wo_scope(current_user, await _wc_type(db, wo.work_center_id))
     label = wo.code or wo.name
     # Read before the delete — the instance is gone by broadcast time.
     mo_id = wo.manufacturing_order_id

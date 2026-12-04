@@ -152,6 +152,17 @@ def wo_scope_ok(user: User, center_type: str | None) -> bool:
         return True
     return center_type in allowed
 
+
+def require_wo_scope(user: User, center_type: str | None):
+    """403 naming the station type and where an admin adds it (a bare "not scoped"
+    left the client guessing which setting to change)."""
+    if not wo_scope_ok(user, center_type):
+        role = user.role.name
+        raise HTTPException(status_code=403, detail=(
+            f"Station type '{center_type}' is not in the station types of role '{role}'. "
+            f"An admin can add it under Settings → Roles → {role} → Station types."
+        ))
+
 def require_any_permission(*codes: str):
     """Dependency factory: 403s unless the current user has at least one of `codes`."""
     def _dependency(current_user: Annotated[User, Depends(get_current_user)]) -> User:

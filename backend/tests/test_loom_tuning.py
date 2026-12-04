@@ -72,5 +72,7 @@ def test_loom_prep_holds_the_work_center_scope(user_factory, client, auth_header
     _, dyer = user_factory(["weaving_monitor.start"], "dyer", allowed_work_center_types=["DYEING"])
     _, weaver = user_factory(["weaving_monitor.start"], "weaver", allowed_work_center_types=["WEAVING"])
     prep = f"/api/work-centers/{loom_id}/loom-prep"
-    assert client.post(prep, json={"status": "DRAW_IN"}, headers=dyer).status_code == 403
+    denied = client.post(prep, json={"status": "DRAW_IN"}, headers=dyer)
+    assert denied.status_code == 403
+    assert "Station type 'WEAVING' is not in the station types of role" in denied.json()["detail"]
     assert client.post(prep, json={"status": "DRAW_IN"}, headers=weaver).status_code == 200

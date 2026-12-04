@@ -5,14 +5,14 @@ material-readiness verdict — the screen a Dyeing/Weaving/Beaming PIC keeps ope
 All the logic lives in services/work_queue_service.py; this file is scoping,
 paging and RBAC only.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from collections import Counter
 
 from app.core.pagination import PageParams, PageWindow
 from app.db.session import get_async_db
 from app.models.auth import User
-from app.api.auth import require_any_permission, wo_scope_ok
+from app.api.auth import require_any_permission, require_wo_scope
 from app.schemas import WorkQueueResponse
 from app.services import work_queue_service
 
@@ -40,8 +40,7 @@ async def get_work_queue(
 ):
     # A PIC restricted to their own operations (Role.allowed_work_center_types)
     # must not read another floor's queue — the same gate the WO actions use.
-    if center_type and not wo_scope_ok(current_user, center_type):
-        raise HTTPException(status_code=403, detail="Not permitted for this work center type")
+    require_wo_scope(current_user, center_type)
 
     rows, materials = await work_queue_service.build_queue(
         db, center_type=center_type, work_center_id=work_center_id, search=search,

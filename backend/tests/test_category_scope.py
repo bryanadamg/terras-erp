@@ -20,7 +20,11 @@ def test_level1_scope_covers_children_and_filters_reads(user_factory, client, au
 
     ok = client.put(f"/api/items/{mine['id']}", json={"name": "mine 2"}, headers=sh)
     assert ok.status_code == 200, ok.text
-    assert client.put(f"/api/items/{theirs['id']}", json={"name": "x"}, headers=sh).status_code == 403
+    denied = client.put(f"/api/items/{theirs['id']}", json={"name": "x"}, headers=sh)
+    assert denied.status_code == 403
+    # Names the category and where to add it, not a bare "Not authorized".
+    assert f"Category 'SC-O-{sfx}' is not in the categories of role" in denied.json()["detail"]
+    assert "Settings → Roles →" in denied.json()["detail"]
 
 
 def test_lot_management_follows_the_category_scope_too(user_factory, client, auth_headers):

@@ -7,7 +7,7 @@ from app.db.session import get_async_db
 from app.models.batch import Batch, BatchConsumption, BeamMount
 from app.models.manufacturing import MOCompletion, MOCompletionItem
 from app.models.item import Item
-from app.services.item_service import category_scope_allows, category_scope_clause, category_scope_ids
+from app.services.item_service import category_scope_clause, category_scope_ids, require_category_scope
 from app.models.stock_balance import StockBalance
 from app.models.location import Location
 from app.models.work_order import WorkOrder
@@ -44,8 +44,7 @@ async def _require_lot_scope(db: AsyncSession, user: User, batch_id=None, *locat
         item_ids.add((await db.execute(select(Batch.item_id).filter(Batch.id == batch_id))).scalar())
     for iid in filter(None, item_ids):
         cat = (await db.execute(select(Item.category_id).filter(Item.id == iid))).scalar()
-        if not await category_scope_allows(db, user, cat):
-            raise HTTPException(status_code=403, detail="This lot's item is outside your role's category scope")
+        await require_category_scope(db, user, cat, prefix="This lot's item: ")
 
     allowed = user.role.allowed_locations if user.role else None
     if not allowed:
