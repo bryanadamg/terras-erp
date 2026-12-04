@@ -184,3 +184,60 @@ def test_no_token_leaves_the_queue_alone(client, async_db_session, monkeypatch):
     assert client.portal.call(send_pending, async_db_session) == 0
     [row] = _queued_rows(client, async_db_session)
     assert row.attempts == 0
+
+
+# --- Board ----------------------------------------------------------------------
+
+def _issue(number, labels, state="open", state_reason=None, milestone=None, **extra):
+    return {
+        "number": number, "title": f"Report {number}", "state": state, "state_reason": state_reason,
+        "labels": [{"name": n} for n in ["feedback", "terras-erp", *labels]],
+        "created_at": "2026-12-01T03:00:00Z",
+        "closed_at": "2026-12-03T03:00:00Z" if state == "closed" else None,
+        "milestone": {"title": milestone} if milestone else None,
+        "body": "secret details", **extra,
+    }
+
+
+def test_board_shows_only_triaged_reports_and_never_the_body():
+    items = feedback_service.board_items([
+        _issue(1, []),                                          # untriaged: hidden
+        _issue(2, ["urgent"]),
+        _issue(3, ["feature"]),
+        _issue(4, ["high"], state="closed", state_reason="completed", milestone="v1.20.0"),
+        _issue(5, ["low"], state="closed", state_reason="not_planned"),  # dropped, not "done"
+        _issue(6, ["urgent"], pull_request={}),
+    ])
+    assert [(i["number"], i["column"]) for i in items] == [(2, "urgent"), (3, "feature"), (4, "done")]
+    assert items[2]["version"] == "v1.20.0" and items[2]["closed_on"] == "2026-12-03"
+    assert all("body" not in i for i in items)
+
+
+def test_board_caches_and_survives_github_going_down(client, auth_headers, monkeypatch):
+    monkeypatch.setenv("FEEDBACK_GITHUB_TOKEN", "t")
+    monkeypatch.setenv("FEEDBACK_GITHUB_REPO", "o/board-test")
+    monkeypatch.setattr(feedback_service, "_board_cache", {})
+    calls = []
+
+    def up(request):
+        calls.append(request.url.params["labels"])
+        return httpx.Response(200, json=[_issue(2, ["urgent"])])
+
+    fetch = feedback_service.fetch_board
+    assert [i["number"] for i in client.portal.call(fetch, httpx.MockTransport(up))] == [2]
+    client.portal.call(fetch, httpx.MockTransport(up))
+    assert calls == ["terras-erp"]  # second read came from the cache
+
+    monkeypatch.setattr(feedback_service, "BOARD_TTL_SECONDS", 0)
+    down = httpx.MockTransport(lambda r: httpx.Response(502))
+    assert [i["number"] for i in client.portal.call(fetch, down)] == [2]  # last good copy
+
+    monkeypatch.setattr(feedback_service, "_board_cache", {})
+    assert client.portal.call(fetch, down) is None
+
+
+def test_board_route_says_when_it_is_unavailable(client, auth_headers, monkeypatch):
+    monkeypatch.delenv("FEEDBACK_GITHUB_TOKEN", raising=False)
+    assert client.get("/api/feedback/board").status_code == 401
+    res = client.get("/api/feedback/board", headers=auth_headers)
+    assert res.json() == {"available": False, "items": []}

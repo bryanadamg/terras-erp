@@ -21,6 +21,7 @@ import base64
 import binascii
 import logging
 import os
+import time
 import uuid
 from datetime import date
 from typing import Sequence
@@ -172,3 +173,65 @@ async def send_pending(
                 sent += 1
             await db.commit()
     return sent
+
+
+# --- The shared board -------------------------------------------------------------
+# Every user sees triaged reports and their state, read back from the inbox. The
+# triage label is the gate: an issue shows only once it carries one, so nothing
+# goes up before the triager has read (and, if needed, retitled) it. Only the
+# number, title and dates leave GitHub — never the body or screenshots.
+BOARD_COLUMNS = ("urgent", "high", "low", "feature")
+BOARD_TTL_SECONDS = 5 * 60
+# repo → (fetched at, items). Per worker; a few extra reads an hour is nothing.
+_board_cache: dict[str, tuple[float, list[dict]]] = {}
+
+
+def board_items(issues: list[dict]) -> list[dict]:
+    items = []
+    for issue in issues:
+        if "pull_request" in issue:
+            continue
+        labels = {label["name"] for label in issue.get("labels", [])}
+        column = next((c for c in BOARD_COLUMNS if c in labels), None)
+        if column is None:
+            continue  # not triaged yet
+        if issue["state"] == "closed":
+            if issue.get("state_reason") != "completed":
+                continue  # duplicate / won't do: not "done", just gone
+            column = "done"
+        items.append({
+            "number": issue["number"],
+            "title": issue["title"],
+            "column": column,
+            "opened_on": issue["created_at"][:10],
+            "closed_on": (issue.get("closed_at") or "")[:10] or None,
+            # Set a milestone named after the release (e.g. v1.20.0) to show it.
+            "version": (issue.get("milestone") or {}).get("title"),
+        })
+    return items
+
+
+async def fetch_board(transport: httpx.AsyncBaseTransport | None = None) -> list[dict] | None:
+    """Board items for this app, cached; the last good copy if GitHub is down; None if never fetched."""
+    token = os.getenv("FEEDBACK_GITHUB_TOKEN")
+    repo = os.getenv("FEEDBACK_GITHUB_REPO")
+    if not token or not repo:
+        return None
+    cached = _board_cache.get(repo)
+    if cached and time.monotonic() - cached[0] < BOARD_TTL_SECONDS:
+        return cached[1]
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    try:
+        async with httpx.AsyncClient(timeout=15, transport=transport) as client:
+            # ponytail: one page of the 100 most recently updated issues; old
+            # done items fall off the end, page through if the board needs history.
+            res = await client.get(f"{GITHUB_API}/repos/{repo}/issues", headers=headers, params={
+                "labels": APP_NAME, "state": "all", "sort": "updated", "per_page": 100,
+            })
+        _expect(res, (200,), "list the issues")
+        items = board_items(res.json())
+    except (DeliveryError, httpx.HTTPError, ValueError, KeyError) as e:
+        logger.warning("Feedback board not refreshed: %s", e)
+        return cached[1] if cached else None
+    _board_cache[repo] = (time.monotonic(), items)
+    return items
