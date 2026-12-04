@@ -15,6 +15,24 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-04
+
+### Added
+- The Kartu Packing lists the lots the order will pack, the same ones the pack form preselects
+- The Kartu Celup's LOT line lists every lot staged to the bath, grouped per work order
+- The beaming Kartu Kerja material list prints each yarn's warp ends, as the SPK does
+
+### Changed
+- Manufacturing order, production run and sales order pages load only the BOMs and stock balances on screen instead of the whole tables, and the item index is kept in the browser instead of re-downloaded on every page load
+
+### Fixed
+- A sales order line or packing order in an alt unit (e.g. yard) counts its packed cartons, so the progress bar, Excel export, READY and Delivered no longer read 0 packed
+- The sales order Excel export states made, packed and shipped in the line's alt unit, with a column naming the unit
+- The SPK material list prints each yarn's warp ends as whole numbers, including on a combination beam order, instead of a dash or 8.00
+- Print sections and columns added after a layout was customised now appear in saved layouts
+- Pickers and lookups no longer stop silently at a fixed cap: colour and chemical pickers search the server, work centres load whole, lot pickers keep older lots that still have stock, and the phone scanner fetches just the scanned order
+- A lot, category or station-type action blocked by the role's scope names what is blocked and where an admin adds it, instead of a bare out-of-scope error
+
 ## [1.18.0] - 2026-12-02
 
 ### Added
