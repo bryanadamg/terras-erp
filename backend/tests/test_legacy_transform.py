@@ -479,3 +479,16 @@ def test_greige_sharing_a_name_without_a_size_in_its_code_keeps_its_legacy_ident
     items, rejects = transform.build_items(set(art), art, GREIGE_XW, SNAP3)
     assert sorted(i["code"] for i in items) == ["JC 5029/35 PL Greige", "WIP-CBG-JC5029PL35-65", "WIP-CBG-JC5029PL35-75"]
     assert sorted(r["key"] for r in rejects if r["entity"] == "item_review") == ["WIP-CBG-JC5029PL35-65", "WIP-CBG-JC5029PL35-75"]
+
+
+def test_snapshot_gives_each_item_its_full_category_path(db_session):
+    import uuid
+    from app.legacy.snapshot import build_snapshot
+    from app.models.category import Category
+    from app.models.item import Item
+    tag = uuid.uuid4().hex[:6]
+    top = Category(name=f"Top{tag}"); db_session.add(top); db_session.flush()
+    mid = Category(name=f"Mid{tag}", parent_id=top.id); db_session.add(mid); db_session.flush()
+    leaf = Category(name=f"Leaf{tag}", parent_id=mid.id); db_session.add(leaf); db_session.flush()
+    db_session.add(Item(code=f"CP-{tag}", name="x", uom="kg", category_id=leaf.id)); db_session.flush()
+    assert build_snapshot(db_session)["items"][f"CP-{tag}"]["category"] == f"Top{tag} > Mid{tag} > Leaf{tag}"

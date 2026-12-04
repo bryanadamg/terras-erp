@@ -21,10 +21,24 @@ def _attr_values(db: Session, role: str) -> list[str]:
         WHERE a.system_role = '{role}' ORDER BY v.value""")]
 
 
+def _category_paths(db: Session) -> dict:
+    """category id -> "Top > Mid > Leaf", the same path form the crosswalks use."""
+    node = {i: (n, p) for i, n, p in _rows(db, "SELECT id, name, parent_id FROM categories")}
+
+    def path(i):
+        names = []
+        while i is not None and i in node and len(names) < 10:
+            n, i = node[i]
+            names.append(n)
+        return " > ".join(reversed(names))
+    return {i: path(i) for i in node}
+
+
 def build_snapshot(db: Session) -> dict:
+    paths = _category_paths(db)
     return {
-        "items": {code: {"name": name, "uom": uom, "category": cat or ""} for code, name, uom, cat in _rows(db, """
-            SELECT i.code, i.name, i.uom, c.name FROM items i LEFT JOIN categories c ON c.id = i.category_id""")},
+        "items": {code: {"name": name, "uom": uom, "category": paths.get(cid, "")} for code, name, uom, cid in _rows(db, """
+            SELECT i.code, i.name, i.uom, i.category_id FROM items i""")},
         "categories": [{"name": n, "parent": p or ""} for n, p in _rows(db, """
             SELECT c.name, p.name FROM categories c LEFT JOIN categories p ON p.id = c.parent_id ORDER BY 2 NULLS FIRST, 1""")],
         "locations": {code: {"name": name, "type": typ, "parent": parent or ""} for code, name, typ, parent in _rows(db, """
