@@ -149,6 +149,16 @@ def test_shown_expected_time_reproduces_the_shown_progress():
     assert m["progress_pct"] == pytest.approx(round(17.6 / 16.54 * 100, 1))
 
 
+def test_stopped_batch_reads_expected_over_run_time():
+    """Once stopped the % flips to efficiency: 16.54 min expected over a 17.6 min
+    run is 94%, under 100 because it overran."""
+    run = _run(yards_per_min=9, lines=6, completed=NOW)
+    run.started_at = NOW - timedelta(minutes=17.576)
+    m = svc.compute_run_metrics(run, 28.0, _item(weight_per_unit=31.35), NOW)
+    assert m["clock"] == svc.CLOCK_DONE
+    assert m["progress_pct"] == pytest.approx(round(16.54 / 17.6 * 100, 1))
+
+
 def test_expected_time_is_known_before_the_clock_starts():
     m = svc.compute_run_metrics(_run(started_min_ago=None), 25920.0, _item(), NOW)
     assert m["expected_minutes"] == pytest.approx(120.0)

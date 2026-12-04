@@ -76,3 +76,11 @@ async def submit_feedback(
         return {"queued": False}
     response.status_code = 202
     return {"queued": True}
+
+
+# Open to every logged-in user: the board is how the floor sees what happened to
+# what it reported. Triaged titles only — see feedback_service.board_items.
+@router.get("/feedback/board")
+async def feedback_board(current_user: User = Depends(get_current_user)):
+    items = await feedback_service.fetch_board()
+    return {"available": items is not None, "items": items or []}

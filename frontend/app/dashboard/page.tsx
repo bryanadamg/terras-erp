@@ -9,6 +9,7 @@ import { useData } from '../context/DataContext';
 import { useUser } from '../context/UserContext';
 import { useIsMobile } from '@bryanadamg/terras-ui/components/MobileShell';
 import { useLanguage } from '../context/LanguageContext';
+import { ShellWindow, scrollAreaStyle } from '../components/shared/shellTheme';
 
 export default function DashboardPage() {
     const {
@@ -43,8 +44,9 @@ export default function DashboardPage() {
         );
     }
 
+    // Same outer frame as Settings: the window fills the page, the pane scrolls.
     return (
-        <>
+        <ShellWindow fill="page">
             <Tabs
                 tabs={[
                     { key: 'overview', label: t('dashboard_overview'), icon: 'bi-speedometer2' },
@@ -53,6 +55,7 @@ export default function DashboardPage() {
                 activeKey={view}
                 onChange={k => setView(k as 'overview' | 'floor')}
             />
+            <div style={scrollAreaStyle}>
             {view === 'floor' ? <FloorView /> : (
                 <DashboardView
                     items={items}
@@ -65,6 +68,7 @@ export default function DashboardPage() {
                     loading={loading.dashboardWorkOrders || loading.dashboard}
                 />
             )}
-        </>
+            </div>
+        </ShellWindow>
     );
 }

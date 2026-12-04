@@ -331,7 +331,7 @@ async def export_dyeing_monitor(
         [
             "MO", "Work Order", "Run", "Item Code", "Item Name", "Combo", "Size", "Colour", "Vessel", "Status",
             "Speed (yd/min)", "Ropes", "Rate (yd/min)", "Run (min)", "Expected (min)",
-            "Output", "Target", "UOM", "Output %", "Color Matching", "Start", "Complete",
+            "Output", "Target", "UOM", "Expected vs Run %", "Color Matching", "Start", "Complete",
         ],
         (_row(r) for r in data["items"]),
         f"dyeing-monitor_{start_date or 'all'}_{end_date or 'now'}",

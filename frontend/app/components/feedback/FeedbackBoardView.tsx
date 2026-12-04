@@ -1,0 +1,101 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import type { ShellTone } from '@bryanadamg/terras-ui/types';
+import { useData } from '../../context/DataContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { API_BASE } from '../shared/apiBase';
+import { ShellWindow, ShellTitleBar, scrollAreaStyle } from '../shared/shellTheme';
+import { lvRow, lvTd } from '../shared/listViewTheme';
+import { CodeChip, XPEmptyState, XPLoading, XPStatusBar } from '../shared/xpTheme';
+
+// Shared board of feedback reports, read back from the GitHub inbox by
+// GET /feedback/board. Shows a report only once it has been triaged (labelled),
+// with no sender — people find their own by its title. See feedback_service.board_items.
+
+type Column = 'urgent' | 'high' | 'low' | 'feature' | 'done';
+
+interface BoardItem {
+    number: number;
+    title: string;
+    column: Column;
+    opened_on: string;
+    closed_on: string | null;
+    version: string | null;
+}
+
+const COLUMNS: { key: Column; tone: ShellTone; icon: string }[] = [
+    { key: 'urgent', tone: 'red', icon: 'bi-exclamation-octagon' },
+    { key: 'high', tone: 'amber', icon: 'bi-calendar-week' },
+    { key: 'low', tone: 'grey', icon: 'bi-hourglass-split' },
+    { key: 'feature', tone: 'blue', icon: 'bi-stars' },
+    { key: 'done', tone: 'green', icon: 'bi-check2-circle' },
+];
+
+const UNAVAILABLE = { available: false, items: [] as BoardItem[] };
+
+export default function FeedbackBoardView() {
+    const { authFetch } = useData();
+    const { t } = useLanguage();
+    const [board, setBoard] = useState<typeof UNAVAILABLE | null>(null);
+
+    useEffect(() => {
+        authFetch(`${API_BASE}/feedback/board`)
+            .then(res => (res.ok ? res.json() : UNAVAILABLE))
+            .catch(() => UNAVAILABLE)
+            .then(setBoard);
+    }, [authFetch]);
+
+    if (!board) return <XPLoading />;
+
+    return (
+        // Same outer frame as every other page; each column is a panel inside it.
+        <ShellWindow fill="page">
+            {board.available ? (
+                <div style={{ display: 'flex', gap: 6, flex: 1, minHeight: 0, overflowX: 'auto', padding: 4 }}>
+                    {COLUMNS.map(col => {
+                        const items = board.items.filter(i => i.column === col.key);
+                        return (
+                            <ShellWindow key={col.key} fill={false} style={{ flex: '1 0 200px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                                <ShellTitleBar
+                                    tone={col.tone}
+                                    icon={col.icon}
+                                    title={t(`fb_col_${col.key}`)}
+                                    right={<span style={{ fontSize: 10, fontWeight: 'normal' }}>{items.length}</span>}
+                                />
+                                <div style={{ ...scrollAreaStyle, background: 'var(--terras-table-bg, #fff)' }}>
+                                    {items.length === 0 ? <XPEmptyState message={t('feedback_board_empty')} /> : (
+                                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                                            <tbody>
+                                                {items.map((item, idx) => (
+                                                    <tr key={item.number} style={lvRow(idx)}>
+                                                        <td style={{ ...lvTd(), width: 1, verticalAlign: 'top' }}>
+                                                            <CodeChip code={`#${item.number}`} />
+                                                        </td>
+                                                        <td style={{ ...lvTd(), borderRight: 'none', wordBreak: 'break-word' }}>
+                                                            <div>{item.title}</div>
+                                                            <div style={{ fontSize: 9, color: '#666' }}>
+                                                                {col.key === 'done'
+                                                                    ? `${t('fb_fixed')} · ${item.version ?? item.closed_on}`
+                                                                    : item.opened_on}
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    )}
+                                </div>
+                            </ShellWindow>
+                        );
+                    })}
+                </div>
+            ) : (
+                <div style={{ flex: 1 }}>
+                    <XPEmptyState message={t('feedback_board_unavailable')} icon="bi-cloud-slash" />
+                </div>
+            )}
+            <XPStatusBar style={{ marginTop: 0 }}>{t('feedback_board_hint')}</XPStatusBar>
+        </ShellWindow>
+    );
+}

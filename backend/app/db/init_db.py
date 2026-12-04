@@ -599,6 +599,8 @@ def seed_rbac(db):
             ("print_layout.edit", "Edit Print Layouts"),
             # Settings → General: company profile, logo and the per-size qty formula.
             ("system_admin.edit", "Edit Company Profile & Qty Formula"),
+            # Settings → Data Import: the legacy migration workbook (suppliers, items, opening stock).
+            ("data_import.run", "Import legacy data from Excel"),
         ]
 
         db_perms = {}

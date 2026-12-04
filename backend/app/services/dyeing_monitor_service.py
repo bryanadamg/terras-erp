@@ -6,11 +6,12 @@ one shift and is measured against the clock the floor stamps by hand:
 
     target yards      = load restated in yards through the item's g/y factor
     expected_minutes  = target yards / (yards_per_min * lines)
-    progress_pct      = run_minutes / expected_minutes * 100
+    progress_pct      = expected_minutes / run_minutes * 100   once stopped (efficiency)
+                      = run_minutes / expected_minutes * 100   while running (progress)
 
-i.e. how long the vessel ran against how long that load needs at its speed. This is
-the same ratio as time-based output (yards_per_min * lines * run_minutes, back
-through g/y) over the load -- framed in minutes because that is what the floor stamps.
+Stopped, it is how long the load needed against how long the vessel took: a batch
+that overran reads under 100%. Running, it is how far through the expected time
+the batch is.
 
 Both rate factors live on the DyeingRun and are chosen per load: `yards_per_min`
 is how fast ONE rope is run (picked off the `Dyeing Speed` system attribute, not
@@ -118,10 +119,20 @@ def compute_run_metrics(run, target_qty: Optional[float], item, now: datetime) -
     # the arithmetic the expand row prints reproduces its own result.
     target_yards = _round(to_yards(target, item), 1) if target else None
     expected = _round(target_yards / yd_min, 2) if (target_yards and yd_min) else None
-    progress = (minutes / expected * 100.0) if (minutes is not None and expected) else None
+    # Stopped: expected / run -- the batch's time efficiency, so a run that took
+    # longer than its load needs reads under 100% (client asked for this framing).
+    # Running: run / expected -- how far through the expected time it is; the
+    # inverse would start near infinity and fall, which says nothing mid-batch.
+    clock = clock_state(run.started_at, run.completed_at)
+    if minutes is None or not expected:
+        progress = None
+    elif clock == CLOCK_DONE:
+        progress = (expected / minutes * 100.0) if minutes else None
+    else:
+        progress = minutes / expected * 100.0
 
     return {
-        "clock": clock_state(run.started_at, run.completed_at),
+        "clock": clock,
         "lines": lines,
         "yards_per_min": ypm,
         "rate_yd_per_min": _round(yd_min, 3),

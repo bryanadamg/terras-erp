@@ -109,6 +109,7 @@ export const PERMISSION_MATRIX: PermissionMatrixSection[] = [
             { resource: 'audit_log', label: 'Audit Log' },
             { resource: 'print_layout', label: 'Print Lay Out' },
             { resource: 'system_admin', label: 'General Settings' },
+            { resource: 'data_import', label: 'Data Import' },
         ],
     },
 ];
@@ -180,6 +181,7 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     // Settings → General: company profile, logo, qty formula. Users, roles and
     // backups stay admin.access only.
     system_admin: [EDIT],
+    data_import: [A('run', 'Import')],
 };
 
 export function permissionCode(resource: string, actionCode: string): string {

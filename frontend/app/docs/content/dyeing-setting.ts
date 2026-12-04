@@ -189,7 +189,7 @@ export const dyeingSettingPage: DocPage = {
             items: [
                 'Filter by machine or machine group, search, and use the status chips: All, Running, Loaded, Completed, No bath. A counter shows how many batches still need setup (no speed picked).',
                 'Buttons per row: Color matching (before the bath starts, optional), Start, Complete and Set rate (speed per rope and rope count, picked from the same Dyeing Speed list). The stamp buttons need permission to log work orders.',
-                'Columns: MO, Work Order and bath number, Item, Variant, Vessel, Status, Speed (yd/min × ropes = rate), Run time, Run time vs expected, Color matching, Start and Complete times.',
+                'Columns: MO, Work Order and bath number, Item, Variant, Vessel, Status, Speed (yd/min × ropes = rate), Run time, Expected vs run time (expected ÷ run once stopped; under 100% means it overran), Color matching, Start and Complete times.',
                 'Expand a row to see every bath the work order has had (a re-dye is a second bath), with each phase (matching, dyeing, complete) and the time between stamps. Beside it, the calculation behind the output bar is written out step by step.',
                 'A dyeing work order that was closed without its bath ever being started is listed greyed out as No bath, so nothing silently disappears.',
                 'The page refreshes itself every minute and on live updates.',

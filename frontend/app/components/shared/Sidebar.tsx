@@ -237,7 +237,12 @@ export default function Sidebar({ activeTab, setActiveTab, onTabHover, appName, 
             <span style={{ ...glideText(!collapsed, 120), marginLeft: collapsed ? 0 : 6 }}>QUICK SCAN</span>
           </button>
         )}
-        items={[navItem('dashboard', t('dashboard') || 'Dashboard', 'bi-house-door')]}
+        // Feedback board: open to every user, so it sits beside Dashboard rather than
+        // in a permission-gated section.
+        items={[
+          navItem('dashboard', t('dashboard') || 'Dashboard', 'bi-house-door'),
+          navItem('feedback', t('feedback_board'), 'bi-kanban'),
+        ]}
         sections={sections}
         // Rides at the end of the nav list, so the footer holds nothing but the
         // user card.
