@@ -180,7 +180,14 @@ async def send_pending(
 # triage label is the gate: an issue shows only once it carries one, so nothing
 # goes up before the triager has read (and, if needed, retitled) it. Only the
 # number, title and dates leave GitHub — never the body or screenshots.
-BOARD_COLUMNS = ("urgent", "high", "low", "feature")
+# Triage label → board column. First match wins, so an approved feature that
+# also gets a priority moves to that priority's column.
+BOARD_COLUMNS = {
+    "priority: urgent": "urgent",
+    "priority: high": "high",
+    "priority: low": "low",
+    "type: feature": "feature",
+}
 BOARD_TTL_SECONDS = 5 * 60
 # repo → (fetched at, items). Per worker; a few extra reads an hour is nothing.
 _board_cache: dict[str, tuple[float, list[dict]]] = {}
@@ -192,7 +199,7 @@ def board_items(issues: list[dict]) -> list[dict]:
         if "pull_request" in issue:
             continue
         labels = {label["name"] for label in issue.get("labels", [])}
-        column = next((c for c in BOARD_COLUMNS if c in labels), None)
+        column = next((col for label, col in BOARD_COLUMNS.items() if label in labels), None)
         if column is None:
             continue  # not triaged yet
         if issue["state"] == "closed":

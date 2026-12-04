@@ -202,13 +202,14 @@ def _issue(number, labels, state="open", state_reason=None, milestone=None, **ex
 def test_board_shows_only_triaged_reports_and_never_the_body():
     items = feedback_service.board_items([
         _issue(1, []),                                          # untriaged: hidden
-        _issue(2, ["urgent"]),
-        _issue(3, ["feature"]),
-        _issue(4, ["high"], state="closed", state_reason="completed", milestone="v1.20.0"),
-        _issue(5, ["low"], state="closed", state_reason="not_planned"),  # dropped, not "done"
-        _issue(6, ["urgent"], pull_request={}),
+        _issue(2, ["priority: urgent"]),
+        _issue(3, ["type: feature"]),
+        _issue(4, ["priority: high"], state="closed", state_reason="completed", milestone="v1.20.0"),
+        _issue(5, ["priority: low"], state="closed", state_reason="not_planned"),  # dropped, not "done"
+        _issue(6, ["priority: urgent"], pull_request={}),
+        _issue(7, ["type: feature", "priority: high"]),         # approved feature: scheduled
     ])
-    assert [(i["number"], i["column"]) for i in items] == [(2, "urgent"), (3, "feature"), (4, "done")]
+    assert [(i["number"], i["column"]) for i in items] == [(2, "urgent"), (3, "feature"), (4, "done"), (7, "high")]
     assert items[2]["version"] == "v1.20.0" and items[2]["closed_on"] == "2026-12-03"
     assert all("body" not in i for i in items)
 
@@ -221,7 +222,7 @@ def test_board_caches_and_survives_github_going_down(client, auth_headers, monke
 
     def up(request):
         calls.append(request.url.params["labels"])
-        return httpx.Response(200, json=[_issue(2, ["urgent"])])
+        return httpx.Response(200, json=[_issue(2, ["priority: urgent"])])
 
     fetch = feedback_service.fetch_board
     assert [i["number"] for i in client.portal.call(fetch, httpx.MockTransport(up))] == [2]
