@@ -271,3 +271,49 @@ def test_opening_stock_lot_carries_the_size_measurement(client, async_db_session
         async_db_session, _stock_bundle(tmp_path, tag, size="L", size_measurement=72.0), dry_run=False))
     batch, _ = client.portal.call(lambda: _balance(async_db_session, tag))
     assert batch.bom_size_snapshot == {"size_name": "L", "target_measurement": 72.0}
+
+
+# ------------------------------------------------- piece-by-piece: phases / categories
+def test_only_runs_the_named_phases(client, async_db_session, tmp_path):
+    from app.legacy.load import load_masters
+    tag = uuid.uuid4().hex[:6].upper()
+    report = client.portal.call(lambda: load_masters(async_db_session, _bundle(tmp_path, tag), dry_run=False,
+                                                     only=["partners"]))
+    assert list(report) == ["partners"] and report["partners"]["created"] == 1
+    from app.models.item import Item
+    assert client.portal.call(lambda: _acount(async_db_session, Item, code=f"Y{tag}")) == 0
+
+
+def test_unknown_phase_is_refused():
+    import asyncio
+    from app.legacy.load import load_masters
+    with pytest.raises(ValueError, match="nope"):
+        asyncio.run(load_masters(None, "/nonexistent", dry_run=True, only=["nope"]))
+
+
+def test_categories_limit_items_and_boms_to_that_subtree(client, async_db_session, tmp_path):
+    from app.legacy.load import load_masters
+    tag = uuid.uuid4().hex[:6].upper()
+    b = _bundle(tmp_path, tag)
+    items = json.loads((tmp_path / "items.json").read_text())
+    items.append({"code": f"OTHER{tag}", "name": "Other", "uom": "kg", "category": f"LT{tag}", "material": None,
+                  "lot_tracked": False, "variant_type": None, "sizes": [], "legacy_codes": [f"OTHER{tag}"], "status": "NEW"})
+    (tmp_path / "items.json").write_text(json.dumps(items))
+    report = client.portal.call(lambda: load_masters(async_db_session, b, dry_run=False,
+                                                     only=["categories", "items", "boms"], categories=[f"LT{tag} > Yarn"]))
+    assert report["items"]["created"] == 3              # the three under "LT > Yarn", not OTHER
+    assert report["boms"]["created"] == 1               # its produced item is under "LT > Yarn"
+    from app.models.item import Item
+    assert client.portal.call(lambda: _acount(async_db_session, Item, code=f"OTHER{tag}")) == 0
+
+
+def test_stock_categories_post_only_that_subtree(client, async_db_session, tmp_path):
+    from app.legacy.load import load_opening_stock
+    tag = uuid.uuid4().hex[:6].upper()
+    _seed_stock_masters(client, async_db_session, tag)
+    b = _stock_bundle(tmp_path, tag)
+    (tmp_path / "items.json").write_text(json.dumps([{"code": f"S{tag}", "category": "Raw Material > NYLON"}]))
+    skipped = client.portal.call(lambda: load_opening_stock(async_db_session, b, dry_run=False, categories=["Chemical"]))
+    assert skipped["stock"]["posted"] == 0
+    posted = client.portal.call(lambda: load_opening_stock(async_db_session, b, dry_run=False, categories=["Raw Material"]))
+    assert posted["stock"]["posted"] == 1

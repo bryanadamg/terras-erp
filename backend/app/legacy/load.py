@@ -46,10 +46,23 @@ def _read(bundle_dir: str, name: str):
         return json.load(f)
 
 
+def in_categories(path: str | None, categories) -> bool:
+    """Piece-by-piece filter: a category path ("Raw Material > SPANDEX") is in scope when it
+    is one of `categories` or sits under one. No filter = everything."""
+    if not categories:
+        return True
+    path = (path or "").strip()
+    return any(path == c or path.startswith(c + " > ") for c in categories)
+
+
+def _category_by_item(bundle_dir: str) -> dict:
+    return {it["code"]: it.get("category") for it in _read(bundle_dir, "items")}
+
+
 class Run:
-    def __init__(self, db: AsyncSession, bundle_dir: str):
-        self.db, self.dir = db, bundle_dir
-        self.report: dict[str, Counter] = {p: Counter(created=0, matched=0, differs=0, rejected=0) for p in PHASES}
+    def __init__(self, db: AsyncSession, bundle_dir: str, phases=PHASES, categories=None):
+        self.db, self.dir, self.category_filter = db, bundle_dir, categories
+        self.report: dict[str, Counter] = {p: Counter(created=0, matched=0, differs=0, rejected=0) for p in phases}
         self.rejects: list[dict] = []
 
     def reject(self, phase: str, key: str, reason: str):
@@ -152,6 +165,8 @@ class Run:
         cats = await self._category_index()
         have = {r.code: r for r in (await self.db.execute(select(Item.code, Item.name, Item.uom))).all()}
         for it in _read(self.dir, "items"):
+            if not in_categories(it.get("category"), self.category_filter):
+                continue
             if it["code"] in have:
                 h = have[it["code"]]
                 self.report["items"]["matched"] += 1
@@ -226,7 +241,10 @@ class Run:
         items = await self.ids(Item, "code")
         codes = set((await self.db.execute(select(BOM.code))).scalars())
         with_bom = set((await self.db.execute(select(BOM.item_id))).scalars())
+        cat_of = _category_by_item(self.dir) if self.category_filter else {}
         for b in _read(self.dir, "boms"):
+            if self.category_filter and not in_categories(cat_of.get(b["item_code"]), self.category_filter):
+                continue
             if b["code"] in codes or items.get(b["item_code"]) in with_bom:
                 self.report["boms"]["matched"] += 1
                 continue
@@ -270,14 +288,21 @@ async def _finish_phase(run: Run, phase: str, dry_run: bool):
             pass  # best-effort: never fail a committed phase on a broadcast
 
 
-async def load_masters(db: AsyncSession, bundle_dir: str, *, dry_run: bool, rejects: list | None = None) -> dict[str, Counter]:
-    """Run every master phase; returns {phase: Counter(created, matched, differs, rejected)}.
-    Reject details are appended to `rejects` when a list is passed."""
-    run = Run(db, bundle_dir)
+async def load_masters(db: AsyncSession, bundle_dir: str, *, dry_run: bool, rejects: list | None = None,
+                       only=None, categories=None) -> dict[str, Counter]:
+    """Run the master phases; returns {phase: Counter(created, matched, differs, rejected)}.
+    `only` runs just those phases (in the fixed order), `categories` limits items and
+    BOMs to those category subtrees — for migrating piece by piece. Reject details are
+    appended to `rejects` when a list is passed."""
+    unknown = [p for p in (only or []) if p not in PHASES]
+    if unknown:
+        raise ValueError(f"unknown phase(s): {', '.join(unknown)} — choose from {', '.join(PHASES)}")
+    phases = [p for p in PHASES if not only or p in only]
+    run = Run(db, bundle_dir, phases, categories)
     if rejects is not None:
         run.rejects = rejects
     try:
-        for phase in PHASES:
+        for phase in phases:
             await getattr(run, phase)()
             await _finish_phase(run, phase, dry_run)
     finally:
@@ -294,7 +319,8 @@ def _ref_id(ref: str) -> str:
     return ref if len(ref) <= 64 else "sha1:" + hashlib.sha1(ref.encode()).hexdigest()
 
 
-async def load_opening_stock(db: AsyncSession, bundle_dir: str, *, dry_run: bool, rejects: list | None = None) -> dict:
+async def load_opening_stock(db: AsyncSession, bundle_dir: str, *, dry_run: bool, rejects: list | None = None,
+                             categories=None) -> dict:
     """Post each legacy balance row as LEGACY_OPENING stock on its own legacy lot.
 
     Re-runnable: what is posted is the difference between the bundle quantity and
@@ -306,7 +332,7 @@ async def load_opening_stock(db: AsyncSession, bundle_dir: str, *, dry_run: bool
     from app.services import stock_service
 
     rejects = rejects if rejects is not None else []
-    report = {"stock": Counter(posted=0, unchanged=0, batches_created=0, rejected=0)}
+    report = {"stock": Counter(posted=0, unchanged=0, batches_created=0, rejected=0, outside_filter=0)}
     c = report["stock"]
 
     def bad(key, reason):
@@ -320,9 +346,13 @@ async def load_opening_stock(db: AsyncSession, bundle_dir: str, *, dry_run: bool
     posted = {ref: float(q) for ref, q in (await db.execute(
         select(StockLedger.reference_id, func.sum(StockLedger.qty_change))
         .filter(StockLedger.reference_type == LEGACY_REF).group_by(StockLedger.reference_id))).all()}
+    cat_of = _category_by_item(bundle_dir) if categories else {}
     try:
         for row in _read(bundle_dir, "opening_stock"):
             ref = row["ref"]
+            if categories and not in_categories(cat_of.get(row["item_code"]), categories):
+                c["outside_filter"] += 1
+                continue
             if row["item_code"] not in items:
                 bad(ref, f"item {row['item_code']} not found")
                 continue
@@ -400,7 +430,10 @@ if __name__ == "__main__":
     ap.add_argument("what", choices=["masters", "stock"])
     ap.add_argument("bundle_dir")
     ap.add_argument("--commit", action="store_true")
+    ap.add_argument("--only", help=f"masters: comma-separated phases ({','.join(PHASES)})")
+    ap.add_argument("--categories", help='comma-separated category paths, e.g. "Chemical,Dye,Raw Material"')
     a = ap.parse_args()
+    split = lambda v: [x.strip() for x in v.split(",") if x.strip()] if v else None
 
     async def main():
         from app.db.session import SessionLocal  # noqa: F401  (initialises db_manager)
@@ -408,7 +441,9 @@ if __name__ == "__main__":
         async with db_manager.async_session_factory() as db:
             fn = load_masters if a.what == "masters" else load_opening_stock
             rejects: list = []
-            report = await fn(db, a.bundle_dir, dry_run=not a.commit, rejects=rejects)
+            extra = {"only": split(a.only)} if a.what == "masters" else {}
+            report = await fn(db, a.bundle_dir, dry_run=not a.commit, rejects=rejects,
+                              categories=split(a.categories), **extra)
         print("COMMITTED" if a.commit else "DRY RUN (rolled back)")
         _print(report, rejects)
 
