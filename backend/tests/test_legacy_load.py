@@ -234,8 +234,10 @@ def test_cli_entry_points_import_cleanly():
     import order differs from the running app (a circular import only shows up there)."""
     import subprocess
     import sys
+    from pathlib import Path
+    backend_dir = Path(__file__).resolve().parents[1]  # /app in the container, backend/ on the CI runner
     for mod in ("app.legacy.load", "app.legacy.snapshot"):
-        r = subprocess.run([sys.executable, "-c", f"import {mod}"], capture_output=True, text=True, cwd="/app")
+        r = subprocess.run([sys.executable, "-c", f"import {mod}"], capture_output=True, text=True, cwd=backend_dir)
         assert r.returncode == 0, r.stderr[-500:]
 
 
