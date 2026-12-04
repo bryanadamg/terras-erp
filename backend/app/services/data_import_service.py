@@ -1,0 +1,88 @@
+"""Settings → Data Import: check or import the legacy migration workbook.
+
+The legacy loader is the engine (insert-only, re-runnable). Sheets always run in a
+fixed order so stock never arrives before its items. Check runs every chosen sheet
+in one transaction and rolls it back, so a stock row can see an item the Items
+sheet would create; Import commits sheet by sheet.
+"""
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.legacy.load import load_masters, load_opening_stock
+from app.legacy.workbook import SHEETS, read_workbook
+
+ORDER = ["Suppliers", "Items - raw", "Items - finished goods", "Opening stock"]
+NOT_YET = {"Colours": "Colours import is not available yet"}
+SPEC = {s.title: s for s in SHEETS}
+
+
+class WorkbookUnreadable(ValueError):
+    pass
+
+
+def _validate(title: str, rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Checks the loader can't express as a reject: bad enumerations, empty quantities."""
+    keep, problems = [], []
+    for r in rows:
+        bad = None
+        if title == "Suppliers":
+            r["type"] = (r.get("type") or "SUPPLIER").upper()
+            if r["type"] not in ("SUPPLIER", "CUSTOMER"):
+                bad = "Type must be SUPPLIER or CUSTOMER"
+        elif title.startswith("Items"):
+            r["variant_type"] = (r.get("variant_type") or "").lower() or None
+            if r["variant_type"] not in (None, "color", "combo"):
+                bad = "Variant type must be empty, color or combo"
+        elif title == "Opening stock" and not r["qty"] > 0:
+            bad = "Qty must be more than 0"
+        if bad:
+            problems.append({"row": r["_row"], "key": r.get(SPEC[title].key_field), "reason": bad})
+        else:
+            keep.append(r)
+    return keep, problems
+
+
+async def _run_sheet(db: AsyncSession, title: str, rows: list[dict], *, commit: bool, user_id) -> tuple[dict, list]:
+    rejects: list[dict] = []
+    common = {"dry_run": not commit, "rollback": False, "rejects": rejects, "user_id": user_id}
+    if title == "Suppliers":
+        bundle = {"partners": [dict(r, status="NEW") for r in rows]}
+        counts = (await load_masters(db, bundle, only=["partners"], **common))["partners"]
+    elif title.startswith("Items"):
+        bundle = {"items": [dict(r, status="NEW", material=None, sizes=[]) for r in rows]}
+        counts = (await load_masters(db, bundle, only=["items"], **common))["items"]
+    else:
+        bundle = {"opening_stock": [dict(r, legacy_item=r.get("legacy_item") or r["item_code"]) for r in rows]}
+        counts = (await load_opening_stock(db, bundle, **common))["stock"]
+        counts.pop("outside_filter", None)
+    row_of = {r.get(SPEC[title].key_field): r["_row"] for r in rows}
+    return dict(counts), [{"row": row_of.get(x["key"]), "key": x["key"], "reason": x["reason"]} for x in rejects]
+
+
+async def run_import(db: AsyncSession, data: bytes, sheets: list[str] | None, *, commit: bool, user_id) -> dict:
+    rows_by_key, read_problems = read_workbook(data)
+    fatal = [p for p in read_problems if p["sheet"] is None]
+    if fatal:
+        raise WorkbookUnreadable(fatal[0]["reason"])
+
+    present = [t for t in ORDER + list(NOT_YET)
+               if rows_by_key[SPEC[t].key] or any(p["sheet"] == t for p in read_problems)]
+    chosen = set(sheets) if sheets else set(present)
+    report = []
+    try:
+        for title in present:
+            rows = rows_by_key[SPEC[title].key]
+            problems = [{"row": p["row"], "key": p["key"], "reason": p["reason"]}
+                        for p in read_problems if p["sheet"] == title]
+            entry = {"title": title, "rows": len(rows) + len([p for p in problems if p["row"]]),
+                     "selected": title in chosen and title not in NOT_YET, "counts": {}, "problems": problems}
+            if title in NOT_YET:
+                entry["problems"] = [{"row": None, "key": None, "reason": NOT_YET[title]}]
+            elif entry["selected"]:
+                rows, invalid = _validate(title, rows)
+                counts, rejects = await _run_sheet(db, title, rows, commit=commit, user_id=user_id)
+                entry["counts"], entry["problems"] = counts, problems + invalid + rejects
+            report.append(entry)
+    finally:
+        if not commit:
+            await db.rollback()
+    return {"sheets": report}
