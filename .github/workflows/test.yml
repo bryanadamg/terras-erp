@@ -1,8 +1,9 @@
 name: Tests
 
-# main is covered by deploy.yml, which calls this workflow and deploys only when
-# it passes — main takes local merges, never PRs, so pull_request alone meant
-# nothing ever tested what shipped.
+# main is branch-protected: a release reaches it only through a dev → main PR, and
+# pull_request runs gate that merge (pytest, migrations and frontend are required
+# checks). deploy.yml calls this workflow again on the push to main and deploys only
+# when it passes.
 on:
   pull_request:
   push:
