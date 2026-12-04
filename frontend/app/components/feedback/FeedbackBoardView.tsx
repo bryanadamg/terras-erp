@@ -5,7 +5,7 @@ import type { ShellTone } from '@bryanadamg/terras-ui/types';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE } from '../shared/apiBase';
-import { ShellWindow, ShellTitleBar, pageFillStyle, scrollAreaStyle } from '../shared/shellTheme';
+import { ShellWindow, ShellTitleBar, scrollAreaStyle } from '../shared/shellTheme';
 import { lvRow, lvTd } from '../shared/listViewTheme';
 import { CodeChip, XPEmptyState, XPLoading, XPStatusBar } from '../shared/xpTheme';
 
@@ -49,9 +49,10 @@ export default function FeedbackBoardView() {
     if (!board) return <XPLoading />;
 
     return (
-        <div style={pageFillStyle}>
+        // Same outer frame as every other page; each column is a panel inside it.
+        <ShellWindow fill="page">
             {board.available ? (
-                <div style={{ display: 'flex', gap: 6, flex: 1, minHeight: 0, overflowX: 'auto' }}>
+                <div style={{ display: 'flex', gap: 6, flex: 1, minHeight: 0, overflowX: 'auto', padding: 4 }}>
                     {COLUMNS.map(col => {
                         const items = board.items.filter(i => i.column === col.key);
                         return (
@@ -62,7 +63,7 @@ export default function FeedbackBoardView() {
                                     title={t(`fb_col_${col.key}`)}
                                     right={<span style={{ fontSize: 10, fontWeight: 'normal' }}>{items.length}</span>}
                                 />
-                                <div style={scrollAreaStyle}>
+                                <div style={{ ...scrollAreaStyle, background: 'var(--terras-table-bg, #fff)' }}>
                                     {items.length === 0 ? <XPEmptyState message={t('feedback_board_empty')} /> : (
                                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                             <tbody>
@@ -90,9 +91,11 @@ export default function FeedbackBoardView() {
                     })}
                 </div>
             ) : (
-                <XPEmptyState message={t('feedback_board_unavailable')} icon="bi-cloud-slash" />
+                <div style={{ flex: 1 }}>
+                    <XPEmptyState message={t('feedback_board_unavailable')} icon="bi-cloud-slash" />
+                </div>
             )}
-            <XPStatusBar>{t('feedback_board_hint')}</XPStatusBar>
-        </div>
+            <XPStatusBar style={{ marginTop: 0 }}>{t('feedback_board_hint')}</XPStatusBar>
+        </ShellWindow>
     );
 }
