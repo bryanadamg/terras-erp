@@ -15,6 +15,20 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-04
+
+### Added
+- A Feedback Board page, open to every user, shows what happened to each reported issue, including its priority and whether an approved feature has been scheduled
+- A Data Import tab under Settings checks the legacy migration workbook and imports the reviewed suppliers, raw items and opening stock from it
+- Legacy master data and opening stock can be loaded from the old ERP. Opening stock comes in as LEGACY_OPENING lots, and a re-run posts only the difference. WIP greige keeps its Terras name and size (e.g. 1298/12 PS Greige)
+- Setting a lot to OK on Quarantine Packing asks for an optional note, which shows in a new Note column
+
+### Changed
+- The Dyeing Monitor measures a stopped batch's expected time against its run time, so a batch that overran shows under 100%
+
+### Fixed
+- The dashboard tabs and the Feedback Board sit in the same outer window frame as every other page
+
 ## [1.19.1] - 2026-12-04
 
 ### Fixed
