@@ -120,6 +120,12 @@ export interface KeyValueRow {
 export interface TableColumn {
     /** Column key exposed by the band's row source (see rowSources.ts). */
     field: string;
+    /**
+     * Built-in defaults only: the day this was added (YYYY-MM-DD). A layout the
+     * client saved before then gets it merged in (templateStore.resolveLayout);
+     * one saved after has seen it, so a deliberate removal stays removed.
+     */
+    since?: string;
     label: string;
     width?: string;
     align?: Align;
@@ -169,6 +175,12 @@ export interface TallyColumn {
 
 interface BandBase {
     id: string;
+    /**
+     * Built-in defaults only: the day this was added (YYYY-MM-DD). A layout the
+     * client saved before then gets it merged in (templateStore.resolveLayout);
+     * one saved after has seen it, so a deliberate removal stays removed.
+     */
+    since?: string;
     /** Band visibility. Hidden bands stay in the layout so toggling is lossless. */
     show?: boolean;
     /**

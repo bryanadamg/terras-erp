@@ -6,6 +6,7 @@
  */
 
 import type { PrintLayout, PrintTemplateRecord } from './types';
+import { withNewDefaults } from './layoutMerge';
 import { KARTU_KERJA_DEFAULTS, KARTU_KERJA_DOC_TYPE_LABELS } from './defaults/kartuKerja';
 import { DOC_MODULES } from './doctypes';
 
@@ -39,7 +40,7 @@ export function resolveLayout(
     const builtIn = DEFAULT_LAYOUTS[docType];
 
     if (record?.layout && Array.isArray((record.layout as any).bands)) {
-        const layout = record.layout;
+        const layout = builtIn ? withNewDefaults(record.layout, builtIn, record.updated_at) : record.layout;
         // `paper` is stored separately so the designer can change page size without
         // rewriting the band list; the column wins when present.
         return record.paper ? { ...layout, paper: record.paper } : layout;
@@ -51,3 +52,4 @@ export function resolveLayout(
 export function isCustomised(docType: string, saved: PrintTemplateRecord[] | null | undefined): boolean {
     return (saved || []).some(t => t.doc_type === docType);
 }
+
