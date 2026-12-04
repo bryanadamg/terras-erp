@@ -54,7 +54,9 @@ function RunCalc({ r }: { r: any }) {
     ]);
     if (r.progress_pct != null) {
         lines.push([
-            <>{n(r.run_minutes)} min {t('actual').toLowerCase()} ÷ {n(r.expected_minutes, 2)} min</>,
+            r.clock === 'COMPLETED'
+                ? <>{n(r.expected_minutes, 2)} min ÷ {n(r.run_minutes)} min {t('actual').toLowerCase()}</>
+                : <>{n(r.run_minutes)} min {t('actual').toLowerCase()} ÷ {n(r.expected_minutes, 2)} min</>,
             <>{n(r.progress_pct)}%</>,
         ]);
     }
