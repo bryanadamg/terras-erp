@@ -21,20 +21,18 @@ def _source_opts():
 
 
 async def get_descendant_category_ids(db: AsyncSession, category_id: uuid.UUID) -> list[uuid.UUID]:
+    # Plain id columns, not Category.children: sessions run expire_on_commit=False, so
+    # a Category already in the identity map keeps a stale children collection that
+    # selectinload won't refresh — a subcategory added earlier in the session vanished.
+    children = select(Category.id).where(Category.parent_id == category_id)
     result = await db.execute(
-        select(Category)
-        .where(Category.id == category_id)
-        .options(selectinload(Category.children).selectinload(Category.children))
+        select(Category.id).where(or_(
+            Category.id == category_id,
+            Category.parent_id == category_id,
+            Category.parent_id.in_(children),
+        ))
     )
-    root = result.scalar_one_or_none()
-    if not root:
-        return [category_id]
-    ids = [root.id]
-    for child in root.children:
-        ids.append(child.id)
-        for grandchild in child.children:
-            ids.append(grandchild.id)
-    return ids
+    return list(result.scalars()) or [category_id]
 
 
 async def category_scope_ids(db: AsyncSession, user) -> set[uuid.UUID] | None:
