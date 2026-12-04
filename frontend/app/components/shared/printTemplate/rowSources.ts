@@ -20,6 +20,8 @@ export interface SourceColumnDef {
     label: string;
     /** Right-align and honour `decimals` in the renderer. */
     numeric?: boolean;
+    /** Decimals when the layout column doesn't set its own — counts (ends) print whole. */
+    decimals?: number;
 }
 
 export interface SourceResult {

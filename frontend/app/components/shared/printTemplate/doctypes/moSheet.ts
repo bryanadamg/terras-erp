@@ -235,7 +235,7 @@ const MS_MATERIALS: RowSourceDef = {
         { field: 'item', label: 'Component (code + name)' },
         { field: 'item_code', label: 'Item Code' },
         { field: 'item_name', label: 'Item Name' },
-        { field: 'ends', label: 'Ends', numeric: true },
+        { field: 'ends', label: 'Ends', numeric: true, decimals: 0 },
         { field: 'attributes', label: 'Attributes' },
         { field: 'level', label: 'Level', numeric: true },
         { field: 'source', label: 'Source' },

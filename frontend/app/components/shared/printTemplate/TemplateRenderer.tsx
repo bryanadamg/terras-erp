@@ -494,9 +494,9 @@ function TableBandView({ band, ctx, rows, onSelect }: {
                                     </td>
                                 );
                             }
-                            const isNumeric = source.columns.find(c => c.field === col.field)?.numeric;
-                            const text = isNumeric
-                                ? fmtNumber(raw, col.decimals ?? 2, col.emptyText ?? EM_DASH)
+                            const srcCol = source.columns.find(c => c.field === col.field);
+                            const text = srcCol?.numeric
+                                ? fmtNumber(raw, col.decimals ?? srcCol.decimals ?? 2, col.emptyText ?? EM_DASH)
                                 : (raw == null || raw === '' ? (col.emptyText ?? EM_DASH) : String(raw));
                             return <td key={col.field} style={style}>{text}</td>;
                         })}
