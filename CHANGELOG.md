@@ -15,6 +15,11 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.19.1] - 2026-12-04
+
+### Fixed
+- Item lists scoped to a category (the dye recipe chemical picker, purchase order lines, a role's category scope) always include its newest subcategories
+
 ## [1.19.0] - 2026-12-04
 
 ### Added
