@@ -63,10 +63,13 @@ const BOM_STEP_LINES: RowSourceDef = {
         { field: 'actual_qty', label: 'Aktual', numeric: true },
         { field: 'variance', label: 'Selisih', numeric: true },
         { field: 'percentage', label: '%', numeric: true },
+        // A beam's own ends, or on a beam MO a yarn's share of them (BOM line qty).
+        { field: 'ends', label: 'Ends (Utas)', numeric: true, decimals: 0 },
     ],
     resolve: (ctx) => {
         const wo = ctx.workOrder || {};
         const mo = ctx.parentMO || {};
+        const beamMO = mo.item_ends != null || String(mo.item_code || '').startsWith('BEAM-');
         const woQty = Number(wo.qty ?? 0);
 
         const allBomLines: any[] = mo?.bom?.lines || [];
@@ -113,6 +116,7 @@ const BOM_STEP_LINES: RowSourceDef = {
                 actual_qty: actual ?? null,
                 variance: required != null && actual != null ? actual - required : null,
                 percentage: Number.isNaN(pct) ? null : pct,
+                ends: line.item_ends ?? (beamMO && Number(line.qty) > 0 ? Math.round(Number(line.qty)) : null),
             };
         });
 

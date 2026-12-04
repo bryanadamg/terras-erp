@@ -30,6 +30,8 @@ interface VariantSpec {
     identityRows: KeyValueRow[];
     /** The hand-fill tally band. */
     tally: TallyBand;
+    /** Print each material's warp ends (beaming: the yarns of a combination beam). */
+    materialEnds?: boolean;
     /**
      * Extra bands inserted straight after the identity grid — the dyeing card's
      * dose sheet. Kept as a spec hook rather than a fifth hand-written layout: the
@@ -157,6 +159,9 @@ function buildLayout(spec: VariantSpec): PrintLayout {
                 { field: 'required_qty', label: 'Perlu', width: '22%', align: 'right', bold: true, decimals: 2 },
                 // Blank, not dashed — the operator writes the actual in by hand.
                 { field: 'actual_qty', label: 'Aktual', width: '22%', align: 'right', bold: true, decimals: 2, emptyText: '' },
+                ...(spec.materialEnds
+                    ? [{ field: 'ends', label: 'Ends', width: '12%', align: 'right' as const, emptyText: '', since: '2026-12-04' }]
+                    : []),
             ],
         },
         { id: 'spacer', type: 'spacer', minHeight: 6, marginBottom: 0 },
@@ -215,6 +220,7 @@ export const KARTU_KERJA_BEAMING: PrintLayout = buildLayout({
     ],
     identityRows: BASE_IDENTITY('Produk'),
     tally: CEK_10_MNT,
+    materialEnds: true,
 });
 
 /** The dose sheet the operator weighs from at the vessel.
