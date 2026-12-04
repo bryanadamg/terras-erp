@@ -61,6 +61,20 @@ async def category_scope_allows(db: AsyncSession, user, category_id) -> bool:
     return ids is None or uuid.UUID(str(category_id)) in ids
 
 
+async def require_category_scope(db: AsyncSession, user, category_id, prefix: str = ""):
+    """403 naming the category and where an admin adds it, when the role's category
+    scope doesn't cover `category_id`."""
+    if await category_scope_allows(db, user, category_id):
+        return
+    from fastapi import HTTPException
+    name = (await db.execute(select(Category.name).where(Category.id == uuid.UUID(str(category_id))))).scalar()
+    role = user.role.name
+    raise HTTPException(status_code=403, detail=(
+        f"{prefix}Category '{name}' is not in the categories of role '{role}'. "
+        f"An admin can add it under Settings → Roles → {role} → Categories."
+    ))
+
+
 def category_scope_clause(column, ids: set[uuid.UUID] | None):
     """SQL filter for a category column under a scope (uncategorised rows pass)."""
     return None if ids is None else or_(column.is_(None), column.in_(ids))

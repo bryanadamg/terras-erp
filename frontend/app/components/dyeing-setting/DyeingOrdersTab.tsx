@@ -480,7 +480,19 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
         }, 0);
         const withBath = runs.find((r: any) => r.volume_air_liters != null);
         const volume = withBath?.effective_bath_liters ?? withBath?.volume_air_liters ?? null;
-        const doses = await fetchDoses(String(recipe.id), load || null, volume);
+        // What the stager actually put on each WO's line — a bath often runs several
+        // greige lots per order, where the run names only one input lot.
+        const [doses, lotsByWo] = await Promise.all([
+            fetchDoses(String(recipe.id), load || null, volume),
+            Promise.all(wos.map(async w => {
+                const res = await authFetch(`${API_BASE}/work-orders/${w.id}/required-materials`).catch(() => null);
+                const rows = res?.ok ? await res.json() : [];
+                const lots = (rows || []).flatMap((r: any) => (r.staged_lots || []).map((l: any) =>
+                    `${l.batch_number}${l.qty ? ` (${Number(l.qty).toLocaleString()}${r.uom ? ` ${r.uom}` : ''})` : ''}`));
+                const run = summarize(runsByWo[String(w.id)] || []).current;
+                return { wo: w.code || w.name, lots: lots.length ? lots : [run?.input_batch_number].filter(Boolean) };
+            })),
+        ]);
         const first: any = withBath ?? runs[0] ?? {};
         setKartuCelup({
             recipe,
@@ -502,6 +514,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                 pressure: first.machine_pressure ?? null,
                 ropes: first.lines ?? null,
                 lots: runs.map((r: any) => r.input_batch_number),
+                lots_by_wo: lotsByWo,
                 po_refs: wos.flatMap(w => w.customer_po_refs || []),
                 customers: wos.flatMap(w => w.customer_names || []),
             },

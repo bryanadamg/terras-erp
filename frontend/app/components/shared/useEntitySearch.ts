@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { API_BASE } from './apiBase';
 
@@ -194,6 +194,31 @@ export const useComboSearch = (o: PresetOptions = {}) =>
  */
 export const useDyeRecipeSearch = (o: PresetOptions = {}) =>
     useEntitySearch({ path: 'dye-recipes', params: RECIPE_SUMMARY, pageSizeParam: 'size', ...o });
+
+/**
+ * Product recipes (full BOM rows, a page of 30). BOMs run to tens of thousands
+ * after the legacy migration, so the MO / PR recipe pickers search server-side.
+ * `itemId` scopes the picker to one produced item's recipes.
+ */
+export const useBomSearch = (o: PresetOptions & { itemId?: string } = {}) => {
+    const { itemId, ...rest } = o;
+    const params = useMemo(() => (itemId ? { item_ids: itemId } : undefined), [itemId]);
+    return useEntitySearch({ path: 'boms', params, pageSize: 30, ...rest });
+};
+
+/** SearchableSelect option for a BOM row: the item it makes, its code underneath. */
+export const bomToOption = (b: any) => ({ value: b.id, label: b.item_name || b.item_code || b.code, subLabel: b.code });
+
+const ACTIVE_COLORS = { status: 'active' };
+const CHEMICALS = { chemicals: 'true' };
+
+/** Active Color Library shades — 30k+, so a server typeahead. */
+export const useColorSearch = (o: PresetOptions = {}) =>
+    useEntitySearch({ path: 'colors', params: ACTIVE_COLORS, pageSizeParam: 'size', pageSize: 30, ...o });
+
+/** Chemical + Dye subtrees, unioned server-side — dye recipe lines. */
+export const useChemicalSearch = (o: PresetOptions = {}) =>
+    useEntitySearch({ path: 'items', params: CHEMICALS, ...o });
 
 /** SearchableSelect option for a recipe summary row. */
 export const recipeToOption = (r: any) => ({ value: String(r.id), label: r.name, subLabel: r.code });

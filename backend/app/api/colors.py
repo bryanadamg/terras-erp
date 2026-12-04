@@ -99,6 +99,7 @@ async def list_colors(
     source: str | None = Query(None),
     dye_category: str | None = Query(None),
     include_meta: bool = Query(False),
+    ids: str | None = Query(None, description="Comma-separated colour ids — resolve a picked value off the result page"),
     window: PageWindow = Depends(PageParams()),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(get_current_user),
@@ -106,6 +107,15 @@ async def list_colors(
     q = select(Color).options(joinedload(Color.customer), joinedload(Color.variant_attribute_value), joinedload(Color.item))
     count_q = select(func.count(Color.id))
 
+    if ids is not None:
+        id_list = []
+        for raw in ids.split(","):
+            try:
+                id_list.append(uuid.UUID(raw.strip()))
+            except ValueError:
+                continue
+        q = q.filter(Color.id.in_(id_list))
+        count_q = count_q.filter(Color.id.in_(id_list))
     if search:
         like = f"%{search}%"
         cond = or_(

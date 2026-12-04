@@ -104,7 +104,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   const [printLoading, setPrintLoading] = useState(false);
   const {
       companyProfile, uoms, authFetch, itemIndex, loading: dataLoading, soStatusCounts, soQuery,
-      refreshSalesOrders,
+      refreshSalesOrders, ensureBomsLookup,
       pagination: { soPage, setSoPage, soTotal, pageSize: soPageSize },
       filters: { soSearch: searchTerm, setSoSearch: setSearchTerm, soCustomerSearch: customerSearch, setSoCustomerSearch: setCustomerSearch, soStatusFilter: statusFilter, setSoStatusFilter: setStatusFilter, soSort, setSoSort },
   } = useData();
@@ -580,10 +580,14 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   const handleLineItemChange = (val: string) => {
       const m = parseFloat(qtyMeter) || 0;
       const kg = kgAuto ? calcKgAuto(val, newLine.qty, m) : null;
-      // Item change resets attributes, so no Combo filter yet — show all BOMs for item
-      const itemBoms = (boms || []).filter((b: any) => b.item_id === val);
-      const autoBomId = itemBoms.length === 1 ? itemBoms[0].id : '';
-      setNewLine({ ...newLine, item_id: val, attribute_value_ids: [], bom_id: autoBomId, size_token: '', size_id: '', size_label: '', bom_size_id: '', color_id: '', color_label: '', color_hex: '', labdip_variant_code: '', labdip_item_id: '', labdip_label: '', no_color_swatch: false, qty_kg: kg !== null ? kg : newLine.qty_kg });
+      // Item change resets attributes, so no Combo filter yet — every BOM of the
+      // item counts. They are fetched for the picked item; a lone one is preselected
+      // once it lands, unless the user picked a recipe meanwhile.
+      if (val) ensureBomsLookup({ itemIds: [val] }).then(itemBoms => {
+          if (itemBoms.length !== 1) return;
+          setNewLine((prev: any) => (prev.item_id === val && !prev.bom_id ? { ...prev, bom_id: itemBoms[0].id } : prev));
+      });
+      setNewLine({ ...newLine, item_id: val, attribute_value_ids: [], bom_id: '', size_token: '', size_id: '', size_label: '', bom_size_id: '', color_id: '', color_label: '', color_hex: '', labdip_variant_code: '', labdip_item_id: '', labdip_label: '', no_color_swatch: false, qty_kg: kg !== null ? kg : newLine.qty_kg });
   };
 
   // Combo (system_role='combo') gates BOM selection: if a Combo value is chosen on

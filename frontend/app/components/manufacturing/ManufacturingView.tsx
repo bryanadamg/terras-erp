@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import CodeConfigModal, { CodeConfig, buildCodeParts } from '../shared/CodeConfigModal';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import { useToast } from '../shared/Toast';
@@ -17,6 +17,7 @@ import ManufacturingOrdersTab from './ManufacturingOrdersTab';
 import { pageFillStyle, viewShellStyle } from '../shared/shellTheme';
 import { API_BASE } from '../shared/apiBase';
 import { TintCard } from '../shared/RequestDetailPanel';
+import { useBomSearch, bomToOption } from '../shared/useEntitySearch';
 
 export default function ManufacturingView({
     items,
@@ -55,7 +56,7 @@ export default function ManufacturingView({
 }: any) {
   const { showToast } = useToast();
   const { t } = useLanguage();
-  const { authFetch, companyProfile, pagination, itemIndex } = useData();
+  const { authFetch, companyProfile, pagination, itemIndex, ensureBoms, ensureStock } = useData();
   const { hasPermission } = useUser();
   const {
       moSearch, setMoSearch, prSearch: prSearchCtx, setPrSearch: setPrSearchCtx,
@@ -131,18 +132,49 @@ export default function ManufacturingView({
 
 
   const helpers = useManufacturingHelpers({ items, boms, locations, workCenters, attributes, stockBalance, itemIndex });
-  const { getItemName, getAttributeValueName, getBomSizeLabel } = helpers;
+  const { getAttributeValueName, getBomSizeLabel } = helpers;
+
+  // The MO tab reads BOMs (code chip, live-BOM fallback, SUB-BOM chip, beams) and
+  // stock only for the orders on this page and their PR trees. A BOM's lines are
+  // only known once it lands, so this runs again then and asks for those items.
+  // Layout effect: the ask flips the loading flags before paint, so an expanded
+  // grid skeletons instead of flashing a false stock-out.
+  useLayoutEffect(() => {
+      if (activeTab !== 'manufacturing-orders') return;
+      const bomIds = new Set<string>();
+      const itemIds = new Set<string>();
+      const walk = (mo: any) => {
+          if (mo?.bom_id) bomIds.add(String(mo.bom_id));
+          for (const c of (mo?.planned_components || [])) itemIds.add(String(c.item_id));
+          (mo?.child_mos || []).forEach(walk);
+      };
+      manufacturingOrders.forEach(walk);
+      const prIds = new Set(manufacturingOrders.map((m: any) => m.production_run_id).filter(Boolean));
+      productionRuns.filter((pr: any) => prIds.has(pr.id)).forEach((pr: any) => (pr.manufacturing_orders || []).forEach(walk));
+      const held = new Map<string, any>(boms.map((b: any) => [String(b.id), b]));
+      bomIds.forEach(id => (held.get(id)?.lines || []).forEach((l: any) => itemIds.add(String(l.item_id))));
+      ensureBoms({ ids: [...bomIds], itemIds: [...itemIds] });
+      ensureStock([...itemIds]);
+  }, [activeTab, manufacturingOrders, productionRuns, boms, ensureBoms, ensureStock]);
+
+  // Create-MO recipe picker: server search, BOMs run to tens of thousands.
+  const bomSearch = useBomSearch({ enabled: isCreateOpen });
+  const pickedBom = boms.find((b: any) => b.id === newWO.bom_id);
+  const bomOptions = [
+      ...(pickedBom && !bomSearch.results.some((b: any) => b.id === pickedBom.id) ? [pickedBom] : []),
+      ...bomSearch.results,
+  ].map(bomToOption);
 
   // Handle Automated Creation from Sales Order
   useEffect(() => {
-      if (initialCreateState && items.length > 0 && boms.length > 0) {
-          const { bom_id, qty, sales_order_id, bom_size_id } = initialCreateState;
-
-          // Use the bom_id passed from the SO page (already matched on item + attributes)
-          const bom = boms.find((b: any) => b.id === bom_id);
-
+      if (!initialCreateState || items.length === 0) return;
+      const { bom_id, qty, sales_order_id, bom_size_id } = initialCreateState;
+      let cancelled = false;
+      // Use the bom_id passed from the SO page (already matched on item + attributes)
+      ensureBoms({ ids: [bom_id] }).then(([bom]) => {
+          if (cancelled) return;
           if (bom) {
-              const base = buildWOBasePattern(bom.id);
+              const base = buildWOBasePattern(bom.id, codeConfig, bom);
               fetchAvailableCode(base).then(suggestedCode => {
                   setNewWO(prev => ({
                       ...prev,
@@ -160,12 +192,20 @@ export default function ManufacturingView({
               showToast('No active BOM found for the requested item.', 'warning');
               onClearInitialState();
           }
-      }
-  }, [initialCreateState, items, boms, onClearInitialState]);
+      });
+      return () => { cancelled = true; };
+  }, [initialCreateState, items, onClearInitialState]);
 
   // Handle PR creation pre-fill from Sales Order
   useEffect(() => {
-      if (initialPRState && boms.length > 0) {
+      if (!initialPRState) return;
+      let cancelled = false;
+      const askIds = initialPRState.bom_entries
+          ? (initialPRState.bom_entries as any[]).map((e: any) => e.bom_id)
+          : [initialPRState.bom_id];
+      ensureBoms({ ids: askIds.filter(Boolean) }).then(found => {
+          if (cancelled) return;
+          const boms = found;
           if (initialPRState.bom_entries) {
               // Multi-BOM entries path
               // An entry may arrive with NO bom_id: the SO states the size and
@@ -216,8 +256,9 @@ export default function ManufacturingView({
                   onClearInitialPRState?.();
               }
           }
-      }
-  }, [initialPRState, boms]);
+      });
+      return () => { cancelled = true; };
+  }, [initialPRState]);
 
   useEffect(() => {
       const savedConfig = localStorage.getItem('mo_code_config');
@@ -226,8 +267,7 @@ export default function ManufacturingView({
       }
   }, []);
 
-  const buildWOBasePattern = (bomId: string, config = codeConfig) => {
-      const bom = boms.find((b: any) => b.id === bomId);
+  const buildWOBasePattern = (bomId: string, config = codeConfig, bom = boms.find((b: any) => b.id === bomId)) => {
       if (!bom) return '';
       const item = items.find((i: any) => i.id === bom.item_id) || itemIndex?.[String(bom.item_id)];
       const itemCode = item ? item.code : 'PROD';
@@ -282,7 +322,8 @@ export default function ManufacturingView({
   };
 
   const handleBOMChange = async (bomId: string) => {
-      const base = buildWOBasePattern(bomId);
+      const [bom] = bomId ? await ensureBoms({ ids: [bomId] }) : [];
+      const base = buildWOBasePattern(bomId, codeConfig, bom);
       const suggestedCode = base ? await fetchAvailableCode(base) : '';
       setNewWO({...newWO, bom_id: bomId, code: suggestedCode});
   };
@@ -417,7 +458,8 @@ export default function ManufacturingView({
                       <div className="mb-2">
                           <label style={xpLabel()}>Product Recipe (BOM)</label>
                           <SearchableSelect
-                              options={boms.map((b: any) => ({ value: b.id, label: `[${b.code}]  ${getItemName(b.item_id)}` }))}
+                              options={bomOptions}
+                              onSearch={bomSearch.onSearch}
                               value={newWO.bom_id}
                               onChange={handleBOMChange}
                               required

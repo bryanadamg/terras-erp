@@ -198,7 +198,7 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
         setWorkCenterId(String(po.work_center_id || ''));
         if (machines.length) return;
         (async () => {
-            const res = await authFetch(`${API_BASE}/work-centers?limit=2000`);
+            const res = await authFetch(`${API_BASE}/work-centers`);
             if (!res.ok) return;
             const d = await res.json();
             setMachines(Array.isArray(d) ? d : (d.items || []));

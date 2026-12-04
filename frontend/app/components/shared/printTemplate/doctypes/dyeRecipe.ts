@@ -88,7 +88,13 @@ export function resolveDyeRecipeField(key: string, ctx: PrintContext): ResolvedF
         case 'dr.bath_speed': return txt(b.pressure || b.speed
             ? `${b.pressure || ''} / ${b.speed ? `${fmt(b.speed)} yd/min` : ''}` : '');
         case 'dr.bath_ropes': return txt(b.ropes);
-        case 'dr.bath_lots': return txt(uniq(b.lots).join(', '));
+        case 'dr.bath_lots': {
+            // Staged lots, a line per WO when the bath holds several; else the runs' input lots.
+            const byWo = (b.lots_by_wo || []).filter((g: any) => g.lots.length);
+            if (!byWo.length) return txt(uniq(b.lots).join(', '));
+            if (byWo.length === 1 && (b.wo_codes || []).length <= 1) return txt(byWo[0].lots.join(', '));
+            return txt(byWo.map((g: any) => `${g.wo}: ${g.lots.join(', ')}`).join('\n'));
+        }
         case 'dr.bath_po_refs': return txt(uniq(b.po_refs).join(', '));
         case 'dr.bath_customers': return txt(uniq(b.customers).join(', '));
         case 'dr.date': return txt(ctx.printDate);
@@ -176,6 +182,8 @@ export interface KartuCelupBath {
     pressure: string | null;
     ropes: number | null;
     lots: string[];
+    /** Lots staged to each WO's line ("GRG-… (12.5 kg)"), in bath order. */
+    lots_by_wo?: { wo: string; lots: string[] }[];
     po_refs: string[];      // customer PO ref, else SO code, of the sales orders behind the bath
     customers: string[];
 }

@@ -335,36 +335,43 @@ export default function StockOnHandView({ locations, attributes, categories, ite
     };
 
     // Attributes bound to the selected item (mirrors Stock Entry form).
-    const newItem = useMemo(() => items.find((i: any) => i.code === newItemCode), [items, newItemCode]);
+    // Held as picked: the item search's results reset after a pick, so a lookup in
+    // `items` loses any item outside its first page.
+    const [newItem, setNewItem] = useState<any>(null);
     const newBoundAttrs = useMemo(() => {
         if (!newItem?.attribute_ids) return [];
         return attributes.filter((a: any) => newItem.attribute_ids.includes(a.id));
     }, [newItem, attributes]);
 
     const openNew = () => {
-        setNewItemCode(''); setNewLocId(''); setNewAttrIds([]); setNewLotId('');
+        setNewItemCode(''); setNewItem(null); setNewLocId(''); setNewAttrIds([]); setNewLotId(''); setNewLot(null); setNewLotSearch('');
         setNewQty(''); setNewCones(''); setNewBoxes(''); setNewDrums('');
         setNewReason(NEW_REASONS[0]); setNewNote('');
         setNewOpen(true);
     };
-    // The item's existing lots, for booking stock onto one (or a fresh lot).
+    // The item's existing lots, for booking stock onto one (or a fresh lot). Any lot
+    // qualifies, used-up ones included, so it is a search over the item's lots — a
+    // fixed window of the newest 500 hid every older lot as history grew.
+    const [newLotSearch, setNewLotSearch] = useState('');
+    const [newLot, setNewLot] = useState<any>(null);
     useEffect(() => {
         if (!newOpen || !newItem?.id) { setNewLots([]); return; }
         let cancelled = false;
-        (async () => {
+        const t = setTimeout(async () => {
             try {
-                const res = await authFetch(`${apiBase}/batches?item_id=${newItem.id}&limit=500`);
+                const q = newLotSearch ? `&search=${encodeURIComponent(newLotSearch)}` : '';
+                const res = await authFetch(`${apiBase}/batches?item_id=${newItem.id}&limit=50${q}`);
                 if (res.ok && !cancelled) setNewLots(await res.json());
             } catch { /* transient */ }
-        })();
-        return () => { cancelled = true; };
-    }, [newOpen, newItem?.id]);
-    const newLot = newLots.find((b: any) => String(b.id) === newLotId);
+        }, newLotSearch ? 300 : 0);
+        return () => { cancelled = true; clearTimeout(t); };
+    }, [newOpen, newItem?.id, newLotSearch]);
     // An existing lot already has a variant (its balance row's key): adopt it, so
     // the entry lands on that row instead of splitting the lot into two variants.
     const pickNewLot = (id: string) => {
         setNewLotId(id);
-        const lot = newLots.find((b: any) => String(b.id) === id);
+        const lot = newLots.find((b: any) => String(b.id) === id) || (newLot && String(newLot.id) === id ? newLot : null);
+        setNewLot(lot);
         if (lot?.variant_key) setNewAttrIds(lot.variant_key.split(',').filter((t: string) => t && !t.startsWith('c:')));
     };
     const setNewAttrValue = (valId: string, attrId: string) => {
@@ -1109,7 +1116,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                             options={items.map((it: any) => ({ value: it.code, label: it.name, subLabel: it.code }))}
                             onSearch={onSearchItems}
                             value={newItemCode}
-                            onChange={(code: string) => { setNewItemCode(code); setNewAttrIds([]); setNewLotId(''); }}
+                            onChange={(code: string) => { setNewItemCode(code); setNewItem(items.find((i: any) => i.code === code) || null); setNewAttrIds([]); setNewLotId(''); setNewLot(null); setNewLotSearch(''); }}
                             placeholder="Search item..."
                             size="sm"
                         />
@@ -1131,20 +1138,23 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                 <FormSection title="Quantity">
                     <div style={{ marginBottom: 8 }}>
                         <FieldLabel hint={newItem?.lot_tracked ? 'This item is lot-tracked' : 'Optional'}>Lot</FieldLabel>
-                        <select
-                            style={{ ...xpSelect, width: '100%' }}
+                        <SearchableSelect
+                            options={[
+                                { value: '', label: '— no lot —' },
+                                { value: NEW_LOT, label: '+ New lot (auto-numbered)' },
+                                ...[...(newLot && !newLots.some((b: any) => b.id === newLot.id) ? [newLot] : []), ...newLots].map((b: any) => ({
+                                    value: b.id,
+                                    label: `${b.batch_number}${b.vendor_lot ? ` (${b.vendor_lot})` : ''}`,
+                                    subLabel: b.remaining != null ? `${Number(b.remaining).toLocaleString()} left` : undefined,
+                                })),
+                            ]}
                             value={newLotId}
-                            onChange={e => pickNewLot(e.target.value)}
+                            onChange={pickNewLot}
+                            onSearch={setNewLotSearch}
                             disabled={!newItem}
-                        >
-                            <option value="">— no lot —</option>
-                            <option value={NEW_LOT}>+ New lot (auto-numbered)</option>
-                            {newLots.map((b: any) => (
-                                <option key={b.id} value={b.id}>
-                                    {b.batch_number}{b.vendor_lot ? ` (${b.vendor_lot})` : ''}{b.remaining != null ? ` — ${Number(b.remaining).toLocaleString()} left` : ''}
-                                </option>
-                            ))}
-                        </select>
+                            placeholder="— no lot —"
+                            size="sm"
+                        />
                     </div>
                     <div style={{ marginBottom: 8 }}>
                         <FieldLabel>Location</FieldLabel>

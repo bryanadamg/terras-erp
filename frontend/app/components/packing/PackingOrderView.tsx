@@ -29,14 +29,7 @@ import TreeSelect, { buildLocationPickerTree } from '../shared/TreeSelect';
 import { useFinishedGoodsSearch } from '../shared/useEntitySearch';
 import { LotChips, LotChip, lotSizeKey, lotSizeLabel, lotSizeText, lotColorLabel } from '../shared/LotChips';
 
-/** A lot of a different size from the order's SO line — mirror of the server's
- *  `packing_service.assert_lot_sizes_match` (folded size name; unsized lots and
- *  orders with no size never mismatch). */
-const packingSizeMismatch = (lot: any, orderSize: string | null | undefined): boolean => {
-    const want = (orderSize || '').trim().toLowerCase();
-    const have = (lotSizeLabel(lot) || '').trim().toLowerCase();
-    return !!want && !!have && want !== have;
-};
+import { packingSizeMismatch, fetchPackingLots, defaultPackingLots } from './packingLots';
 import VariantChips from '../shared/VariantChips';
 import { machinesOfCenterType, toMachineOptions } from '../shared/workCenterTree';
 import {
@@ -2195,52 +2188,11 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
         setLotsLoading(true);
         (async () => {
             try {
-                // `variant_key` scopes the fetch to the shade this order is packing.
-                // Two MOs of the same FG in different colours share a hold bin, so
-                // the unscoped (item, location) fetch offered the other colour's lots
-                // as if they were packable — and the pack endpoint refuses them. The
-                // match rule lives on the server (stock_service.variant_matches) so
-                // the picker and the gate can't drift; an order with no variant of
-                // its own (packing to stock) still sees the whole pool.
-                const vq = po.variant_key ? `&variant_key=${encodeURIComponent(po.variant_key)}` : '';
-                const res = await authFetch(
-                    `${API_BASE}/batches?item_id=${po.item_id}&location_id=${po.source_location_id}${vq}&limit=200&with_source_lots=true&for_packing_order_id=${po.id}`
-                );
-                const list = res.ok ? (await res.json() || []) : [];
+                const { available, heldCount } = await fetchPackingLots(authFetch, po);
                 if (!alive) return;
-                const withStock = (list || []).filter((b: any) => (b.remaining ?? 0) > 0 && b.quality_status !== 'REJECTED');
-                // Held lots are excluded here rather than merely flagged — the server
-                // hard-blocks packing them anyway (assert_lots_released), so offering
-                // them as selectable would just be a checkbox that always 400s on submit.
-                setHeldLotCount(withStock.filter((b: any) => b.held).length);
-                const available = withStock.filter((b: any) => !b.held);
+                setHeldLotCount(heldCount);
                 setLots(available);
-                // Default selection, most specific first:
-                //  1. the lots this order holds — the pile it was cut for;
-                //  2. else, on an order for a sized SO line, that size's lots (the
-                //     server refuses any other size — packingSizeMismatch);
-                //  3. else the ready pool, as far as ONE size: the draw is FIFO and
-                //     the server refuses a box straddling two sizes, so the oldest
-                //     lot's size leads. This step alone once preselected an older L
-                //     lot for an XL order and left its own held XL lot unchecked.
-                // Unsized lots are unknown, not a different size, so they ride along.
-                const allowed = available.filter((b: any) => !packingSizeMismatch(b, po.size_label));
-                const held = allowed.filter((b: any) => String(b.locked_packing_order_id || '') === String(po.id));
-                let preselect: any[];
-                if (held.length) {
-                    preselect = held;
-                } else if (po.size_label) {
-                    preselect = allowed;
-                } else {
-                    const oldest = allowed[allowed.length - 1];  // /batches is newest-first
-                    const leadSize = oldest ? lotSizeKey(oldest) : null;
-                    preselect = leadSize
-                        ? allowed.filter((b: any) => {
-                            const k = lotSizeKey(b);
-                            return k === null || k === leadSize;
-                        })
-                        : allowed;
-                }
+                const preselect = defaultPackingLots(available, po);
                 setSelectedLots(preselect.map((b: any) => String(b.id)));
             } finally {
                 if (alive) setLotsLoading(false);

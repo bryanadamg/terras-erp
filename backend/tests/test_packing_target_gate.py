@@ -136,3 +136,26 @@ def test_an_unfulfilled_order_claims_what_it_still_owes_in_kg():
     po.cartons = [_carton(12) for _ in range(100)]
     _packed(po, 1080.0)
     assert ps.open_qty(po) == 2592 - 1080
+
+
+def test_uncounted_cartons_convert_through_the_orders_own_pair():
+    """PCK-00012: a yard order with no factor — its cartons carry no count, and
+    reading 0 of 600 yd kept it IN_PROGRESS with 13 of 12.4 kg packed."""
+    import uuid
+    po = _order(qty_target=12.4, qty2=600, uom2="yard", uom2_factor=None, uom2_length_uom=None)
+    log = PackingCompletion(id=uuid.uuid4(), qty=13, rejected=False, qty_rejected=0,
+                            package_count=1, package_count_rejected=0)
+    po.completions = [log]
+    po.cartons = [Batch(batch_number="PU-TEST", alt_qty=None, packing_completion_id=log.id)]
+    assert po.qty_packed_alt == round(13 * 600 / 12.4, 2)
+    assert ps.is_target_met(po)
+
+
+def test_counted_cartons_are_not_converted_twice():
+    import uuid
+    po = _order()
+    log = PackingCompletion(id=uuid.uuid4(), qty=1000, rejected=False, qty_rejected=0,
+                            package_count=1, package_count_rejected=0)
+    po.completions = [log]
+    po.cartons = [Batch(batch_number="PU-TEST", alt_qty=1100, packing_completion_id=log.id)]
+    assert po.qty_packed_alt == 1100

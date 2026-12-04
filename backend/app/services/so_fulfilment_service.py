@@ -489,6 +489,21 @@ async def fulfilment_map(db: AsyncSession, so_ids: list) -> dict:
         if str(sol_id) in out:
             _add_carton_alt(out[str(sol_id)], "packed_alt", alt, tuple(carton), alt_spec[str(sol_id)])
 
+    # Pack logs whose cartons carry no count (an order packed with no alt unit, or
+    # one with no factor to count by) still packed real goods: convert their qty
+    # through the line's ordered pair, as the dispatched pass does for uncounted
+    # pick lines, rather than read 0.
+    counted = select(Batch.id).filter(
+        Batch.packing_completion_id == PackingCompletion.id, Batch.alt_qty.isnot(None)
+    ).exists()
+    uncounted_packed = {str(k): _f(v) for k, v in (await db.execute(
+        select(PackingOrder.sales_order_line_id, func.coalesce(func.sum(PackingCompletion.qty), 0))
+        .join(PackingCompletion, PackingCompletion.packing_order_id == PackingOrder.id)
+        .filter(PackingOrder.sales_order_line_id.in_(line_ids), ~counted)
+        .group_by(PackingOrder.sales_order_line_id)
+    )).all()}
+    uncounted_available: dict = {}
+
     # --- packed_available: cartons still holding stock. Carton qty lives only in
     # the StockBalance row keyed by the batch, never on the Batch itself.
     # `quality_status == "GOOD"` mirrors the same gate pick_lists.py uses to decide
@@ -518,13 +533,18 @@ async def fulfilment_map(db: AsyncSession, so_ids: list) -> dict:
     ).all():
         if str(sol_id) in out:
             out[str(sol_id)]["packed_available"] += _f(qty)
-            _add_carton_alt(out[str(sol_id)], "packed_available_alt", alt, tuple(carton), alt_spec[str(sol_id)])
+            if alt is None:
+                uncounted_available[str(sol_id)] = uncounted_available.get(str(sol_id), 0.0) + _f(qty)
+            else:
+                _add_carton_alt(out[str(sol_id)], "packed_available_alt", alt, tuple(carton), alt_spec[str(sol_id)])
 
-    await _fold_allocations(db, line_rows, out, alt_spec, carton_cols)
-    for stat in out.values():
-        for k in ("packed_alt", "packed_available_alt"):
-            if stat.get(k) is not None:
-                stat[k] = round(stat[k], 2)
+    await _fold_allocations(db, line_rows, out, alt_spec, carton_cols, uncounted_available)
+    for key, stat in out.items():
+        for k, base in (("packed_alt", uncounted_packed.get(key, 0.0)),
+                        ("packed_available_alt", uncounted_available.get(key, 0.0))):
+            if stat.get(k) is None:
+                continue
+            stat[k] = round(stat[k] + _f(_to_alt(base, stat["ordered_base"], stat["ordered_alt"])), 2)
 
     # --- made: root MO completions, matched to lines on the variant tuple ---
     mo_rows = (
@@ -596,7 +616,9 @@ async def fulfilment_map(db: AsyncSession, so_ids: list) -> dict:
     return out
 
 
-async def _fold_allocations(db: AsyncSession, line_rows: list, out: dict, alt_spec: dict, carton_cols: tuple) -> None:
+async def _fold_allocations(
+    db: AsyncSession, line_rows: list, out: dict, alt_spec: dict, carton_cols: tuple, uncounted: dict,
+) -> None:
     """Count "Allocate from stock" cartons toward a line's `packed_available`.
 
     A line covered by cartons pinned to it is as shippable as one packed against
@@ -636,7 +658,11 @@ async def _fold_allocations(db: AsyncSession, line_rows: list, out: dict, alt_sp
             continue
         held_by_line[str(sol_id)] = held_by_line.get(str(sol_id), 0.0) + _f(held)
         stat["packed_available"] += _f(qty)
-        _add_carton_alt(stat, "packed_available_alt", alt, tuple(carton), alt_spec[str(sol_id)])
+        if alt is None:
+            # No count on the carton: the caller converts this qty with the rest.
+            uncounted[str(sol_id)] = uncounted.get(str(sol_id), 0.0) + _f(qty)
+        else:
+            _add_carton_alt(stat, "packed_available_alt", alt, tuple(carton), alt_spec[str(sol_id)])
     for key, held in held_by_line.items():
         out[key]["allocated"] = max(0.0, held)
 

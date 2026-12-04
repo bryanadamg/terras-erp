@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { usePathname } from 'next/navigation';
 import { useUser } from './UserContext';
+import { readMasterCache, updateMasterCache } from './masterCache';
 import { useToast } from '../components/shared/Toast';
 import { usePageState, useDebouncedSearch } from './usePaginatedList';
 import { type SortState } from '@bryanadamg/terras-ui/components/Table';
@@ -24,7 +25,7 @@ const LOADING_KEY: Record<string, string> = {
     // one it is looking at.
     kpis: 'dashboard', 'dashboard-summary': 'dashboard', 'dashboard-outlook': 'dashboard',
     'kpi-history': 'dashboard',
-    'production-runs': 'productionRuns', balance: 'stockBalance', 'stock-ledger': 'stockEntries',
+    'production-runs': 'productionRuns', 'stock-ledger': 'stockEntries',
     'sales-orders': 'salesOrders', 'purchase-orders': 'purchaseOrders', samples: 'samples',
     'audit-logs': 'auditLogs', partners: 'partners',
 };
@@ -179,6 +180,8 @@ export interface SamplesMeta {
     page: number;
 }
 
+export interface BomKeys { ids?: string[]; itemIds?: string[] }
+
 interface DataContextType {
     items: any[];
     locations: any[];
@@ -186,12 +189,14 @@ interface DataContextType {
     categories: any[];
     uoms: any[];
     sizes: any[];
+    /** Full BOMs fetched so far — only what a screen asked for via ensureBoms. */
     boms: any[];
-    /** Slim BOM lookup (id/code/item/attrs/sizes, no lines/operations) — see /boms/lookup. */
+    /** Slim BOMs (id/code/item/attrs/sizes, no lines/operations) fetched so far via ensureBomsLookup. */
     bomsLookup: any[];
     manufacturingOrders: any[];
     productionRuns: any[];
     stockEntries: any[];
+    /** Lean balance rows for the items asked for via ensureStock — never the whole plant. */
     stockBalance: any[];
     workCenters: any[];
     operations: any[];
@@ -298,6 +303,15 @@ interface DataContextType {
     refreshSamples: () => Promise<boolean>;
     refreshItemMetadata: () => Promise<void>;
     refreshRouting: () => Promise<void>;
+    /**
+     * Fetch the BOMs a screen shows — by id, and/or every BOM of the given produced
+     * items — into `boms` (full) or `bomsLookup` (slim). Each key is fetched once;
+     * resolves with the held BOMs matching the request once they have landed.
+     */
+    ensureBoms: (keys: BomKeys) => Promise<any[]>;
+    ensureBomsLookup: (keys: BomKeys) => Promise<any[]>;
+    /** Fetch the stock-balance rows of these items into `stockBalance` (once per item). */
+    ensureStock: (itemIds: string[]) => Promise<void>;
     handleTabHover: (tab: string) => void;
     authFetch: (url: string, options?: any) => Promise<Response>;
     subscribeLiveEvents: (kinds: LiveKind[], fn: (kind: LiveKind) => void) => () => void;
@@ -306,24 +320,13 @@ interface DataContextType {
 const DataContext = createContext<DataContextType | undefined>(undefined);
 
 /**
- * localStorage key for the master-data cache. Module-level because targeted
- * refreshers write through to it as well as `fetchData` — a refresher that updates
- * only React state leaves the cache serving its stale copy on the next page load,
- * which is exactly how saved print templates stopped reaching the floor.
+ * Merge a slice into the cached master data, keeping the existing timestamp.
+ * Targeted refreshers write through as well as `fetchData` — a refresher that
+ * updates only React state leaves the cache serving its stale copy on the next
+ * page load, which is exactly how saved print templates stopped reaching the floor.
  */
-const MASTER_CACHE_KEY = 'terras_master_cache_v7';
-
-/** Merge a slice into the cached master data, keeping the existing timestamp. */
 function patchMasterCache(patch: Record<string, any>) {
-    try {
-        const raw = localStorage.getItem(MASTER_CACHE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        localStorage.setItem(MASTER_CACHE_KEY, JSON.stringify({
-            timestamp: parsed.timestamp,
-            data: { ...(parsed.data || {}), ...patch },
-        }));
-    } catch { /* cache is best-effort; a write failure must not break the refresh */ }
+    updateMasterCache(prev => prev && { timestamp: prev.timestamp, data: { ...prev.data, ...patch } });
 }
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
@@ -554,6 +557,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // rebuild the callback on every index update).
     const itemIndexRef = useRef(itemIndex);
     useEffect(() => { itemIndexRef.current = itemIndex; }, [itemIndex]);
+    const masterCacheReadRef = useRef<ReturnType<typeof readMasterCache> | null>(null);
 
     // Monotonic generation guard for the production-runs slice. Requests aren't
     // cancelled, so e.g. a filtered fetch made while /production-runs?pr=X is
@@ -600,19 +604,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         try {
             const token = localStorage.getItem('access_token');
             const headers = { 'Authorization': `Bearer ${token}` };
-            // v7: itemIndex keeps category_id/category_path (goods receipt Cones/Drums
-            // for off-page PO items). v6 added printTemplates to the master set. v5 added itemIndex
-            // attribute_ids + variant_type (BOM designer variant dropdowns for items
-            // off the paginated /items page) on top of v4's ends and v3's
-            // uom/lot_tracked — bump so a stale cache doesn't serve a thin index.
-            const CACHE_KEY = MASTER_CACHE_KEY;
-            const CACHE_TTL = 3600000; 
-            const savedCache = localStorage.getItem(CACHE_KEY);
+            // Master data comes from the IndexedDB cache (see masterCache.ts) on the
+            // first fetch of a page load, if it is under an hour old.
+            const CACHE_TTL = 3600000;
+            const firstLoad = isInitialLoadRef.current;
             let masterFetched = false;
 
-            if (isInitialLoadRef.current && savedCache) {
-                const parsed = JSON.parse(savedCache);
-                if (Date.now() - parsed.timestamp < CACHE_TTL) {
+            if (firstLoad) {
+                // Shared by the fetches a page load starts at once (hover + mount).
+                masterCacheReadRef.current ??= readMasterCache();
+                const parsed = await masterCacheReadRef.current;
+                if (isInitialLoadRef.current && parsed && Date.now() - parsed.timestamp < CACHE_TTL) {
                     const data = parsed.data;
                     setLocations(data.locations || []); setAttributes(data.attributes || []); setCategories(data.categories || []);
                     setUoms(data.uoms || []); setSizes(data.sizes || []); setWorkCenters(data.workCenters || []); setOperations(data.operations || []);
@@ -622,6 +624,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     setCompanyProfile(data.companyProfile || null);
                     setPrintTemplates(data.printTemplates || []);
                     setItemIndex(data.itemIndex || {});
+                    // Synchronously too: the index check below reads the ref, and the
+                    // effect that mirrors state into it hasn't run yet — so a cached
+                    // index used to be thrown away and re-pulled (4.8 MB at scale).
+                    itemIndexRef.current = data.itemIndex || {};
                     isInitialLoadRef.current = false; masterFetched = true;
                     // Master data served from cache issues no /partners request, so the
                     // domain would otherwise never leave its loading state.
@@ -643,9 +649,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 requests.push(authFetch(`${API_BASE}/categories`, { headers })); requestTypes.push('categories');
                 requests.push(authFetch(`${API_BASE}/uoms`, { headers })); requestTypes.push('uoms');
                 requests.push(authFetch(`${API_BASE}/sizes`, { headers })); requestTypes.push('sizes');
-                // limit is explicit: every machine picker walks the whole tree client-side,
-                // so a partial page hides machines instead of paging them.
-                requests.push(authFetch(`${API_BASE}/work-centers?limit=2000`, { headers })); requestTypes.push('work-centers');
+                // Unpaged on purpose: every machine picker walks the whole tree client-side.
+                requests.push(authFetch(`${API_BASE}/work-centers`, { headers })); requestTypes.push('work-centers');
                 requests.push(authFetch(`${API_BASE}/operations`, { headers })); requestTypes.push('operations');
                 // /partners/lookup, not /partners: this feed is the name-resolution
                 // index (customer/supplier dropdowns, `.find(p => p.id === x)`, print
@@ -662,7 +667,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             // stale (unbounded, in fact: any later master write re-stamps the cache
             // timestamp while carrying the old templates forward). One small row per
             // customised doc type, so the extra request is cheap.
-            if (isInitialLoadRef.current || fetchTarget === 'settings' || fetchTarget === 'print-designer') {
+            if (firstLoad || fetchTarget === 'settings' || fetchTarget === 'print-designer') {
                 requests.push(authFetch(`${API_BASE}/print-templates`, { headers })); requestTypes.push('print-templates');
             }
 
@@ -689,11 +694,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
             // Complete item name/code index — resolves names for items beyond the
             // paginated items page (fixes UUID-instead-of-name in lists/prints,
-            // incl. the dashboard WO table). Fetch whenever we don't yet have it
-            // (covers a stale pre-itemIndex localStorage master cache and any
-            // entry route), or after item CRUD on the inventory page.
+            // incl. the dashboard WO table). Fetched when we don't have it, or as
+            // target 'item-index' after an item is created/edited/deleted — not on
+            // every inventory page/search change: it is 4.8 MB at post-migration size.
             const idxEmpty = !itemIndexRef.current || Object.keys(itemIndexRef.current).length === 0;
-            if (idxEmpty || fetchTarget.includes('inventory')) {
+            if (idxEmpty || fetchTarget === 'item-index') {
                 requests.push(authFetch(`${API_BASE}/items/lookup`, { headers })); requestTypes.push('item-lookup');
             }
 
@@ -711,28 +716,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 requestTypes.push('dashboard-outlook');
             }
 
-            // Engineering
-            // The BOM page self-manages its own paginated /boms/summary fetches
-            // (search + pagination state live in bom/page.tsx). DataContext only
-            // fetches the full /boms payload for manufacturing/MES routes that need
-            // the complete nested tree (lines+operations) for WO/PR creation and
-            // MRP sub-BOM chain-walking. NOT work-orders: that page reads only
-            // workCenters/itemIndex and self-fetches its own flat WO list —
-            // boms/MO-tree/stock-balance below are all wasted work there. NOT
-            // samples: SampleRequestView never reads boms (only companyProfile/
-            // attributes) — every status/read toggle was needlessly re-pulling the
-            // full nested BOM tree. NOT sales-orders: that page only .find()s a BOM
-            // by (item_id, attribute_value_ids) for the PR-generate button and the
-            // line form's size dropdown — see bomsLookup/`/boms/lookup` below,
-            // which skips lines+operations entirely for that.
-            if (fetchTarget.includes('manufacturing') || fetchTarget.includes('production-runs')) {
-                requests.push(authFetch(`${API_BASE}/boms`, { headers }));
-                requestTypes.push('boms');
-            }
-            if (fetchTarget.includes('sales-orders')) {
-                requests.push(authFetch(`${API_BASE}/boms/lookup`, { headers }));
-                requestTypes.push('boms-lookup');
-            }
+            // Engineering: no BOM feed here. The BOM page pages /boms/summary itself;
+            // manufacturing and sales screens ask for the BOMs they show through
+            // ensureBoms / ensureBomsLookup (whole-table /boms was 76 MB at scale).
 
             // MES (Manufacturing Orders + Production Runs)
             // Neither is fetched for 'sales-orders' any more. That page's two PR
@@ -760,18 +746,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 requestTypes.push('production-runs');
             }
 
-            // Inventory / Stock
-            // Only fetch the full stock-balance table on routes that actually consume it
-            // (dashboard, stock pages, manufacturing/MO/PR creation-availability). The
-            // inventory and work-orders views do NOT read stockBalance, so fetching the
-            // whole table there was wasted work — costly on the low-power ARM backend.
-            if (fetchTarget.includes('stock') || fetchTarget.includes('manufacturing') || fetchTarget.includes('production-runs')) {
-                // lean: the readers here (MO/PR material checks, dashboard total, mobile
-                // stock) only use item/location/qty/lot/variant — the full row is ~25 fields.
-                requests.push(authFetch(`${API_BASE}/stock/balance?lean=true`, { headers }));
-                requestTypes.push('balance');
-            }
-            
+            // Stock balances: no plant-wide feed here either — readers ask for their
+            // items through ensureStock.
+
             if (fetchTarget.includes('stock') || fetchTarget.includes('reports')) {
                  const skip = (reportPage - 1) * pageSize;
                  requests.push(authFetch(`${API_BASE}/stock?skip=${skip}&limit=${pageSize}`, { headers }));
@@ -861,13 +838,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     case 'company-profile': setCompanyProfile(data); newMasterData.companyProfile = data; break;
                     case 'print-templates': setPrintTemplates(data || []); newMasterData.printTemplates = data || []; break;
                     case 'items': setItems(data.items); setItemTotal(data.total); break;
-                    case 'item-lookup': { const idx: Record<string, ItemIndexEntry> = {}; for (const it of (data || [])) idx[String(it.id)] = { name: it.name, code: it.code, uom: it.uom, lot_tracked: it.lot_tracked, ends: it.ends, variant_type: it.variant_type, attribute_ids: it.attribute_ids, category_id: it.category_id, category_path: it.category_path }; setItemIndex(idx); newMasterData.itemIndex = idx; break; }
+                    case 'item-lookup': { const idx: Record<string, ItemIndexEntry> = {}; for (const it of (data || [])) idx[String(it.id)] = { name: it.name, code: it.code, uom: it.uom, lot_tracked: it.lot_tracked, ends: it.ends, variant_type: it.variant_type, attribute_ids: it.attribute_ids, category_id: it.category_id, category_path: it.category_path }; setItemIndex(idx); itemIndexRef.current = idx; newMasterData.itemIndex = idx; break; }
                     case 'kpis': setDashboardKPIs(data); break;
                     case 'dashboard-summary': setDashboardSummary(data); break;
                     case 'dashboard-outlook': setDashboardOutlook(data); break;
                     case 'kpi-history': setDashboardKpiHistory(data); break;
-                    case 'boms': setBoms(data); break;
-                    case 'boms-lookup': setBomsLookup(data); break;
                     case 'manufacturing-orders':
                         if (myMoGen === moGenRef.current) { setManufacturingOrders(data.items); setWoTotal(data.total); }
                         break;
@@ -875,7 +850,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     case 'production-runs':
                         if (myPrGen === prGenRef.current) { setProductionRuns(data.items); setPrTotal(data.total); }
                         break;
-                    case 'balance': setStockBalance(data); break;
                     case 'stock-ledger': setStockEntries(data.items || []); setReportTotal(data.total || 0); break;
                     case 'sales-orders':
                         if (mySoGen === soGenRef.current) { setSalesOrders(data.items || []); setSoTotal(data.total || 0); setSoStatusCounts(data.status_counts || {}); }
@@ -902,9 +876,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             const crashed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
             if (crashed) throw crashed.reason;
             if (Object.keys(newMasterData).length > 0) {
-                const cache = JSON.parse(localStorage.getItem(CACHE_KEY) || '{"data":{}}');
-                localStorage.setItem(CACHE_KEY, JSON.stringify({ timestamp: Date.now(), data: { ...cache.data, ...newMasterData } }));
                 isInitialLoadRef.current = false;
+                // Not awaited, and its failure is its own: a full or blocked store
+                // must never surface as the "Network error" below.
+                updateMasterCache(prev => ({ timestamp: Date.now(), data: { ...(prev?.data || {}), ...newMasterData } }));
             }
         } catch (e) {
             console.error("Fetch Error", e);
@@ -1088,7 +1063,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             const token = localStorage.getItem('access_token');
             const headers = { 'Authorization': `Bearer ${token}` };
             const [wcRes, opRes, locRes] = await Promise.all([
-                authFetch(`${API_BASE}/work-centers?limit=2000`, { headers, cache: 'no-store' }),
+                authFetch(`${API_BASE}/work-centers`, { headers, cache: 'no-store' }),
                 authFetch(`${API_BASE}/operations`, { headers, cache: 'no-store' }),
                 authFetch(`${API_BASE}/locations`, { headers, cache: 'no-store' }),
             ]);
@@ -1100,18 +1075,115 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         } catch (e) { reportRefreshError('routing', e); }
     }, [currentUser, reportRefreshError]);
 
-    // Targeted refresh for a STOCK_UPDATE live event — only the balance table,
-    // not the broad fetchData() (which on stock/manufacturing routes also re-pulls
-    // items + the full nested /boms).
+    // ── On-demand BOMs and stock ─────────────────────────────────────────────
+    // The whole-table feeds (/boms, /boms/lookup, /stock/balance) grew to 76 MB /
+    // 11 MB / 1.7 MB and 3–19 s at post-migration volumes, and held an API worker
+    // the whole time. Screens now ask for the ids/items they show: each key is
+    // fetched once and kept, and a live event re-pulls only the keys held.
+    const bomStoresRef = useRef({
+        full: { path: '/boms', set: setBoms, rows: new Map<string, any>(), ids: new Set<string>(), itemIds: new Set<string>() },
+        slim: { path: '/boms/lookup', set: setBomsLookup, rows: new Map<string, any>(), ids: new Set<string>(), itemIds: new Set<string>() },
+    });
+    const stockItemsRef = useRef(new Set<string>());
+    const lookupsInFlightRef = useRef(new Set<Promise<unknown>>());
+    const [bomPending, setBomPending] = useState(0);
+    const [stockPending, setStockPending] = useState(0);
+
+    // One GET per chunk of keys per param — 100 UUIDs keep the URL ~3.7 kB, well
+    // inside what the Next proxy and uvicorn accept.
+    const fetchByKeys = useCallback(async (path: string, params: Record<string, string[]>) => {
+        const sep = path.includes('?') ? '&' : '?';
+        const urls: string[] = [];
+        for (const [name, keys] of Object.entries(params)) {
+            for (let i = 0; i < keys.length; i += 100) urls.push(`${API_BASE}${path}${sep}${name}=${keys.slice(i, i + 100).join(',')}`);
+        }
+        const out: any[] = [];
+        for (const res of await Promise.all(urls.map(u => authFetch(u, { cache: 'no-store' })))) {
+            if (!res.ok) throw new Error(`HTTP ${res.status} ${res.url}`);
+            out.push(...await res.json());
+        }
+        return out;
+    }, [authFetch]);
+
+    const track = useCallback(<T,>(p: Promise<T>) => {
+        lookupsInFlightRef.current.add(p);
+        p.finally(() => lookupsInFlightRef.current.delete(p)).catch(() => {});
+        return p;
+    }, []);
+
+    const ensureBomsIn = useCallback(async (kind: 'full' | 'slim', { ids = [], itemIds = [] }: BomKeys) => {
+        const store = bomStoresRef.current[kind];
+        const wantIds = Array.from(new Set(ids.filter(Boolean).map(String)));
+        const wantItems = Array.from(new Set(itemIds.filter(Boolean).map(String)));
+        const newIds = wantIds.filter(k => !store.ids.has(k));
+        const newItems = wantItems.filter(k => !store.itemIds.has(k));
+        if (newIds.length || newItems.length) {
+            newIds.forEach(k => store.ids.add(k));
+            newItems.forEach(k => store.itemIds.add(k));
+            setBomPending(n => n + 1);
+            await track((async () => {
+                try {
+                    const rows = await fetchByKeys(store.path, { ids: newIds, item_ids: newItems });
+                    for (const r of rows) store.rows.set(String(r.id), r);
+                    store.set(Array.from(store.rows.values()) as any);
+                } catch (e) {
+                    // Forget the keys so the next ask retries them.
+                    newIds.forEach(k => store.ids.delete(k));
+                    newItems.forEach(k => store.itemIds.delete(k));
+                    reportRefreshError('BOMs', e);
+                } finally { setBomPending(n => n - 1); }
+            })());
+        }
+        // Keys someone else is already fetching: wait for those too.
+        await Promise.allSettled(Array.from(lookupsInFlightRef.current));
+        const items = new Set(wantItems);
+        const idSet = new Set(wantIds);
+        return Array.from(store.rows.values()).filter((b: any) => idSet.has(String(b.id)) || items.has(String(b.item_id)));
+    }, [fetchByKeys, track, reportRefreshError]);
+    const ensureBoms = useCallback((keys: BomKeys) => ensureBomsIn('full', keys), [ensureBomsIn]);
+    const ensureBomsLookup = useCallback((keys: BomKeys) => ensureBomsIn('slim', keys), [ensureBomsIn]);
+
+    // Re-pull every held key and rebuild the store from the answer, so an edited
+    // BOM refreshes and a deleted one drops out.
+    const reloadBoms = useCallback(async () => {
+        for (const store of Object.values(bomStoresRef.current)) {
+            if (!store.ids.size && !store.itemIds.size) continue;
+            try {
+                const rows = await fetchByKeys(store.path, { ids: [...store.ids], item_ids: [...store.itemIds] });
+                store.rows = new Map(rows.map((r: any) => [String(r.id), r]));
+                store.set(Array.from(store.rows.values()) as any);
+            } catch (e) { reportRefreshError('BOMs', e); }
+        }
+    }, [fetchByKeys, reportRefreshError]);
+
+    const ensureStock = useCallback(async (itemIds: string[]) => {
+        const held = stockItemsRef.current;
+        const fresh = Array.from(new Set(itemIds.filter(Boolean).map(String))).filter(k => !held.has(k));
+        if (fresh.length) {
+            fresh.forEach(k => held.add(k));
+            setStockPending(n => n + 1);
+            await track((async () => {
+                try {
+                    const rows = await fetchByKeys('/stock/balance?lean=true', { item_ids: fresh });
+                    const got = new Set(fresh);
+                    setStockBalance(prev => [...prev.filter((r: any) => !got.has(String(r.item_id))), ...rows] as any);
+                } catch (e) {
+                    fresh.forEach(k => held.delete(k));
+                    reportRefreshError('stock balances', e);
+                } finally { setStockPending(n => n - 1); }
+            })());
+        }
+        await Promise.allSettled(Array.from(lookupsInFlightRef.current));
+    }, [fetchByKeys, track, reportRefreshError]);
+
+    // Targeted refresh for a STOCK_UPDATE live event — the held items only.
     const refreshStockBalance = useCallback(async () => {
-        if (!currentUser) return;
+        if (!currentUser || !stockItemsRef.current.size) return;
         try {
-            const token = localStorage.getItem('access_token');
-            const headers = { 'Authorization': `Bearer ${token}` };
-            const res = await authFetch(`${API_BASE}/stock/balance?lean=true`, { headers, cache: 'no-store' });
-            if (res.ok) { const d = await res.json(); setStockBalance(d); }
+            const rows = await fetchByKeys('/stock/balance?lean=true', { item_ids: [...stockItemsRef.current] });
+            setStockBalance(rows as any);
         } catch (e) { reportRefreshError('stock balances', e); }
-    }, [currentUser, reportRefreshError]);
+    }, [currentUser, fetchByKeys, reportRefreshError]);
 
     // Targeted refresh for a PRINT_TEMPLATE_UPDATE live event. Deliberately NOT
     // route-aware (unlike production/stock): a print modal can open from any page,
@@ -1197,6 +1269,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => { refreshManufacturingRef.current = refreshManufacturing; }, [refreshManufacturing]);
     const refreshStockBalanceRef = useRef(refreshStockBalance);
     useEffect(() => { refreshStockBalanceRef.current = refreshStockBalance; }, [refreshStockBalance]);
+    const reloadBomsRef = useRef(reloadBoms);
+    useEffect(() => { reloadBomsRef.current = reloadBoms; }, [reloadBoms]);
     const refreshDashboardKPIsRef = useRef(refreshDashboardKPIs);
     useEffect(() => { refreshDashboardKPIsRef.current = refreshDashboardKPIs; }, [refreshDashboardKPIs]);
     const refreshPrintTemplatesRef = useRef(refreshPrintTemplates);
@@ -1353,9 +1427,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             if (kinds.has('bom')) {
                 // A BOM was created/updated/deleted elsewhere. The /bom page owns its
                 // own paginated /boms/summary list and reloads via subscription below;
-                // DataContext.boms consumers (manufacturing/MES/sales) re-pull the full
-                // /boms on their route refetch.
-                if (routeKinds.has('bom')) fetchDataRef.current(path.replace(/^\//, ''));
+                // the on-demand stores re-pull just the BOMs they hold.
+                if (routeKinds.has('bom')) reloadBomsRef.current();
                 notifyLiveSubsRef.current('bom');
             }
             if (kinds.has('metadata')) {
@@ -1364,9 +1437,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 // them is rare enough not to be worth a routing table — but the
                 // domain IS honoured, so renaming a colour doesn't re-pull looms.
                 if (domains.has('attributes') || domains.has('uoms') || domains.has('categories')) refreshItemMetadataRef.current();
-                // The item list + index are big; only the inventory page re-pulls them
-                // live. Everywhere else picks the change up on its next mount.
-                if (domains.has('items') && path.startsWith('/inventory')) fetchDataRef.current('inventory');
+                // The index resolves item names on every screen and is served from the
+                // cache across page loads, so it follows every item change; the
+                // inventory list itself is re-pulled only where it is shown.
+                if (domains.has('items')) {
+                    fetchDataRef.current('item-index');
+                    if (path.startsWith('/inventory')) fetchDataRef.current('inventory');
+                }
                 if (domains.has('routing') || domains.has('locations')) refreshRoutingRef.current();
                 if (domains.has('partners')) fetchDataRef.current('customers');
                 notifyLiveSubsRef.current('metadata');
@@ -1569,15 +1646,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }, [currentUser]);
 
     const loading = useMemo(() => ({
-        items: !loadedOnce.items, boms: !loadedOnce.boms, manufacturingOrders: !loadedOnce.manufacturingOrders,
+        items: !loadedOnce.items, boms: bomPending > 0, manufacturingOrders: !loadedOnce.manufacturingOrders,
         // Stays true while ANY PR fetch is in flight, not just before the first
         // one lands — a superseded/late response must not uncover the empty state.
-        productionRuns: !loadedOnce.productionRuns || prPending > 0, stockBalance: !loadedOnce.stockBalance,
+        productionRuns: !loadedOnce.productionRuns || prPending > 0, stockBalance: stockPending > 0,
         stockEntries: !loadedOnce.stockEntries, salesOrders: !loadedOnce.salesOrders,
         purchaseOrders: !loadedOnce.purchaseOrders, samples: !loadedOnce.samples, auditLogs: !loadedOnce.auditLogs,
         partners: !loadedOnce.partners, dashboard: !loadedOnce.dashboard,
         dashboardWorkOrders: !loadedOnce.dashboardWorkOrders,
-    }), [loadedOnce, prPending]);
+    }), [loadedOnce, prPending, bomPending, stockPending]);
 
     const value = React.useMemo(() => ({
         items, locations, attributes, categories, uoms, sizes, boms, bomsLookup, manufacturingOrders, productionRuns,
@@ -1590,7 +1667,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         pagination: { itemPage, setItemPage, itemTotal, woPage, setWoPage, woTotal, prPage, setPrPage, prTotal, auditPage, setAuditPage, auditTotal, reportPage, setReportPage, reportTotal, soPage, setSoPage, soTotal, poPage, setPoPage, poTotal, moSearch, setMoSearch: handleSetMoSearch, moSoFilter, setMoSoFilter: handleSetMoSoFilter, moStatusFilter, setMoStatusFilter: handleSetMoStatusFilter, prSearch, setPrSearch: handleSetPrSearch, prSoFilter, setPrSoFilter: handleSetPrSoFilter, prProgressFilter, setPrProgressFilter: handleSetPrProgressFilter, pageSize },
         filters: { itemSearch: itemSearchInput, setItemSearch: handleSetItemSearch, categoryL1, setCategoryL1: handleSetCategoryL1, categoryL2, setCategoryL2: handleSetCategoryL2, categoryL3, setCategoryL3, auditType, setAuditType, soSearch: soSearchInput, setSoSearch: handleSetSoSearch, soCustomerSearch: soCustomerSearchInput, setSoCustomerSearch: handleSetSoCustomerSearch, soStatusFilter, setSoStatusFilter: handleSetSoStatusFilter, soSort, setSoSort: handleSetSoSort, poSearch: poSearchInput, setPoSearch: handleSetPoSearch, poStatusFilter, setPoStatusFilter: handleSetPoStatusFilter },
         soQuery,
-        fetchData, refreshManufacturing, refreshPurchaseOrders, refreshSalesOrders, loadSamples, refreshSamples, refreshItemMetadata, refreshRouting, handleTabHover, authFetch, subscribeLiveEvents
+        fetchData, refreshManufacturing, refreshPurchaseOrders, refreshSalesOrders, loadSamples, refreshSamples, refreshItemMetadata, refreshRouting, ensureBoms, ensureBomsLookup, ensureStock, handleTabHover, authFetch, subscribeLiveEvents
     }), [
         items, locations, attributes, categories, uoms, sizes, boms, bomsLookup, manufacturingOrders, productionRuns,
         stockEntries, stockBalance, workCenters, operations, salesOrders, soStatusCounts, purchaseOrders, poStatusCounts, samples, samplesMeta, auditLogs,
@@ -1598,7 +1675,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         printTemplates, refreshPrintTemplates, wsStatus, loading, loadProgress,
         itemPage, itemTotal, woPage, woTotal, prPage, prTotal, auditPage, auditTotal, reportPage, reportTotal, soPage, soTotal, poPage, poTotal, pageSize,
         itemSearchInput, moSearch, moSoFilter, moStatusFilter, prSearch, prSoFilter, prProgressFilter, categoryL1, categoryL2, categoryL3, auditType,
-        soSearchInput, soCustomerSearchInput, soStatusFilter, soSort, soQuery, poSearchInput, poStatusFilter, fetchData, refreshManufacturing, refreshPurchaseOrders, refreshSalesOrders, loadSamples, refreshSamples, refreshItemMetadata, refreshRouting, handleTabHover, authFetch,
+        soSearchInput, soCustomerSearchInput, soStatusFilter, soSort, soQuery, poSearchInput, poStatusFilter, fetchData, refreshManufacturing, refreshPurchaseOrders, refreshSalesOrders, loadSamples, refreshSamples, refreshItemMetadata, refreshRouting, ensureBoms, ensureBomsLookup, ensureStock, handleTabHover, authFetch,
         handleSetCategoryL1, handleSetCategoryL2, handleSetMoSearch, handleSetMoSoFilter, handleSetMoStatusFilter, handleSetPrSearch, handleSetPrSoFilter, handleSetPrProgressFilter, handleSetItemSearch,
         handleSetSoSearch, handleSetSoCustomerSearch, handleSetSoStatusFilter, handleSetSoSort, handleSetPoSearch, handleSetPoStatusFilter, subscribeLiveEvents
     ]);

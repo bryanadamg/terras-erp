@@ -13,7 +13,7 @@ from app.models.auth import User
 from app.api.auth import get_current_user, require_permission, require_any_permission, get_current_admin
 from app.api.batches import _require_lot_scope
 from app.models.item import Item
-from app.services.item_service import category_scope_allows, category_scope_ids, category_scope_clause
+from app.services.item_service import category_scope_ids, category_scope_clause, require_category_scope
 from app.models.location import Location
 from app.models.stock_balance import StockBalance
 from app.models.audit import AuditLog
@@ -387,8 +387,7 @@ async def create_stock_entry(
     if not item:
         raise HTTPException(status_code=404, detail=f"Item '{payload.item_code}' not found")
 
-    if not await category_scope_allows(db, current_user, item.category_id):
-        raise HTTPException(status_code=403, detail="Not authorized for this category")
+    await require_category_scope(db, current_user, item.category_id)
 
     loc_result = await db.execute(select(Location).filter(Location.code == payload.location_code))
     location = loc_result.scalars().first()
@@ -457,8 +456,7 @@ async def transfer_stock(
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
 
-    if not await category_scope_allows(db, current_user, item.category_id):
-        raise HTTPException(status_code=403, detail="Not authorized for this category")
+    await require_category_scope(db, current_user, item.category_id)
 
     loc_result = await db.execute(
         select(Location).filter(Location.id.in_([payload.from_location_id, payload.to_location_id]))
@@ -539,8 +537,8 @@ async def reverse_transfer(
     if already:
         raise HTTPException(status_code=400, detail="This transfer was already reversed")
     item = (await db.execute(select(Item).filter(Item.id == legs[0].item_id))).scalars().first()
-    if item and not await category_scope_allows(db, current_user, item.category_id):
-        raise HTTPException(status_code=403, detail="Not authorized for this category")
+    if item:
+        await require_category_scope(db, current_user, item.category_id)
 
     # Take the goods out of the destination before putting them back at the source,
     # so the negative-stock guard sees the destination as it really stands.
@@ -605,8 +603,7 @@ async def transfer_stock_bulk(
             raise HTTPException(status_code=404, detail=f"Line {idx} ({item.code}): source location not found")
         if ln.from_location_id == payload.to_location_id:
             raise HTTPException(status_code=400, detail=f"Line {idx} ({item.code}): already at the destination location")
-        if not await category_scope_allows(db, current_user, item.category_id):
-            raise HTTPException(status_code=403, detail=f"Line {idx} ({item.code}): not authorized for this category")
+        await require_category_scope(db, current_user, item.category_id, prefix=f"Line {idx} ({item.code}): ")
         if item.lot_tracked and not ln.batch_id:
             raise HTTPException(status_code=400, detail=f"Line {idx}: item {item.code} is lot-tracked — select a lot to transfer")
         if ln.batch_id:

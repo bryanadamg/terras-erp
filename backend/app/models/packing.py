@@ -230,11 +230,22 @@ class PackingOrder(Base):
         if not self.uom2:
             return None
         total = 0.0
+        counted_logs = set()
         for c in (self.cartons or []):
+            if c.alt_qty is not None:
+                counted_logs.add(c.packing_completion_id)
             if c.quality_status in ("REJECTED", "REJECT_USABLE"):
                 continue
             if c.alt_qty is not None:
                 total += float(c.alt_qty)
+        # Pack logs whose cartons carry no count (an alt unit with no factor to
+        # count by, e.g. a yard order): convert their qty through the order's own
+        # pair rather than read 0 — 0 left such an order short of its alt target
+        # forever, never DELIVERED. Same fallback as so_fulfilment_service.
+        target, target_alt = float(self.qty_target or 0), float(self.qty2 or 0)
+        if target > 0 and target_alt > 0:
+            uncounted = sum(float(c.qty or 0) for c in (self.completions or []) if c.id not in counted_logs)
+            total += uncounted * target_alt / target
         return round(total, 2)
 
     @property

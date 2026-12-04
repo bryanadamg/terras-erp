@@ -10,12 +10,18 @@ import { colorLabel } from '../components/shared/xpTheme';
 import { API_BASE } from '../components/shared/apiBase';
 
 export default function SalesOrdersPage() {
-    const { items, attributes, salesOrders, partners, bomsLookup: boms, refreshSalesOrders, authFetch, filters: { setSoSearch, setSoStatusFilter, setSoCustomerSearch } } = useData();
+    const { items, attributes, salesOrders, partners, bomsLookup: boms, ensureBomsLookup, refreshSalesOrders, authFetch, filters: { setSoSearch, setSoStatusFilter, setSoCustomerSearch } } = useData();
     const { showToast } = useToast();
     const { confirm } = useConfirm();
     const router = useRouter();
     const searchParams = useSearchParams();
     const consumedSoRef = useRef<string | null>(null);
+
+    // The rows' size labels read the recipes of the items on this page's lines.
+    useEffect(() => {
+        const lines = (salesOrders || []).flatMap((so: any) => so.lines || []);
+        ensureBomsLookup({ ids: lines.map((l: any) => l.bom_id), itemIds: lines.map((l: any) => l.item_id) });
+    }, [salesOrders, ensureBomsLookup]);
 
     // Deep link from a chip elsewhere (Packing Order table, etc.) — jump straight
     // to this order by filtering the list to its PO#, same idiom as MO/PR chips
@@ -58,6 +64,11 @@ export default function SalesOrdersPage() {
 
     const handleGeneratePR = async (so: any) => {
         const soLines: any[] = so.lines || [];
+        // Every recipe of the ordered items, fetched for this order (not the plant).
+        const boms = await ensureBomsLookup({
+            ids: soLines.map((l: any) => l.bom_id),
+            itemIds: soLines.map((l: any) => l.item_id),
+        });
 
         // Group lines by (item_id + attribute set + color) — one group = one root MO.
         // Color is part of the key so different shades of the same item split into

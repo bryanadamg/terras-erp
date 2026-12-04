@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import SettingsView from '../components/settings/SettingsView';
 import { useData } from '../context/DataContext';
+import { clearMasterCache } from '../context/masterCache';
 import { API_BASE } from '../components/shared/apiBase';
 
 export default function SettingsPage() {
@@ -44,7 +45,7 @@ export default function SettingsPage() {
                 companyProfile={companyProfile}
                 onUpdateCompanyProfile={handleUpdateCompanyProfile}
                 onUploadLogo={handleUploadLogo}
-                onClearCache={() => { localStorage.removeItem('terras_master_cache_v3'); fetchData(); }}
+                onClearCache={() => { clearMasterCache().then(() => fetchData()); }}
             />
     );
 }

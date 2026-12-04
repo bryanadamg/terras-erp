@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import LabDipRequestView from '../components/lab-dips/LabDipRequestView';
 import { useData } from '../context/DataContext';
@@ -29,7 +29,6 @@ export default function LabDipsPage() {
         router.replace('/lab-dips');
     }, [rawOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const [colors, setColors] = useState<any[]>([]);
     // Finished-goods item picker: shared server-side typeahead (scales past any client cap).
     const { results: items, onSearch: handleItemSearch } = useFinishedGoodsSearch();
 
@@ -37,19 +36,6 @@ export default function LabDipsPage() {
     // and server-filtered, and the filter state that drives those params lives there.
     // The view also refetches after each mutation below, so these handlers only own the
     // call + the toast.
-    const fetchColors = useCallback(async () => {
-        try {
-            // Active colors for the dip picker. Capped; a true 30k library needs a
-            // server-side typeahead (future), but this covers current volumes.
-            const res = await authFetch(`${API_BASE}/colors?status=active&size=500`);
-            if (res.ok) {
-                const data = await res.json();
-                setColors(Array.isArray(data) ? data : (data.items ?? []));
-            }
-        } catch { /* silent */ }
-    }, [authFetch, API_BASE]);
-
-    useEffect(() => { fetchColors(); }, [fetchColors]);
 
     const handleCreate = async (payload: any) => {
         const res = await authFetch(`${API_BASE}/lab-dips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -83,7 +69,7 @@ export default function LabDipsPage() {
                 fd.append('file', extra.image);
                 await authFetch(`${API_BASE}/lab-dips/${reqId}/items/${itemId}/status-image`, { method: 'POST', body: fd });
             }
-            if (status === 'APPROVED') { fetchColors(); showToast('Variant approved · color added to library', 'success'); }
+            if (status === 'APPROVED') { showToast('Variant approved · color added to library', 'success'); }
         } else {
             const err = await res.json().catch(() => null);
             showToast(err?.detail || 'Failed to update variant status', 'danger');
@@ -110,7 +96,6 @@ export default function LabDipsPage() {
             items={items}
             onSearchItems={handleItemSearch}
             attributes={attributes || []}
-            colors={colors}
             onCreate={handleCreate}
             onEdit={handleEdit}
             onUpdateStatus={handleUpdateStatus}

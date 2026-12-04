@@ -201,7 +201,7 @@ export function useWOLogForm(mo: any, workOrder?: any) {
         // drop the newer item's picker and its pick.
         let cancelled = false;
         Promise.all(materialItemIds.map(id =>
-            authFetch(`${API_BASE}/batches?item_id=${id}${loc ? `&location_id=${loc}` : ''}&limit=200`)
+            authFetch(`${API_BASE}/batches?item_id=${id}${loc ? `&location_id=${loc}` : '&in_stock=true'}&limit=200`)
                 .then((r: Response) => (r.ok ? r.json() : []))
                 .catch(() => [])
                 .then((data: any[]) => [id, (data || []).filter((b: any) => (b.remaining ?? 0) > 0 && b.quality_status !== 'REJECTED')] as const)

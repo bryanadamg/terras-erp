@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, cast, String
+from sqlalchemy import select, func, cast, String, or_
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import selectinload, joinedload, aliased
 from app.db.session import get_async_db
 from app.models.batch import Batch, BatchConsumption, BeamMount
 from app.models.manufacturing import MOCompletion, MOCompletionItem
 from app.models.item import Item
-from app.services.item_service import category_scope_allows, category_scope_clause, category_scope_ids
+from app.services.item_service import category_scope_clause, category_scope_ids, require_category_scope
 from app.models.stock_balance import StockBalance
 from app.models.location import Location
 from app.models.work_order import WorkOrder
@@ -44,8 +44,7 @@ async def _require_lot_scope(db: AsyncSession, user: User, batch_id=None, *locat
         item_ids.add((await db.execute(select(Batch.item_id).filter(Batch.id == batch_id))).scalar())
     for iid in filter(None, item_ids):
         cat = (await db.execute(select(Item.category_id).filter(Item.id == iid))).scalar()
-        if not await category_scope_allows(db, user, cat):
-            raise HTTPException(status_code=403, detail="This lot's item is outside your role's category scope")
+        await require_category_scope(db, user, cat, prefix="This lot's item: ")
 
     allowed = user.role.allowed_locations if user.role else None
     if not allowed:
@@ -61,13 +60,26 @@ async def _require_lot_scope(db: AsyncSession, user: User, batch_id=None, *locat
     # Location tree is small (3 levels): walk each bin up to its root in Python.
     parent = {str(i): (str(p) if p else None) for i, p in (await db.execute(select(Location.id, Location.parent_id))).all()}
     allowed_set = {str(a) for a in allowed}
-    for loc in touched:
-        node, ok = loc, False
-        while node and not ok:
-            ok = node in allowed_set
+    def _in_scope(loc):
+        node = loc
+        while node:
+            if node in allowed_set:
+                return True
             node = parent.get(node)
-        if not ok:
-            raise HTTPException(status_code=403, detail="This lot action touches a location outside your role's scope")
+        return False
+
+    outside = [loc for loc in touched if not _in_scope(loc)]
+    if outside:
+        # Name the bin and where to grant it — "outside your scope" alone left the
+        # client guessing which of a transfer's two locations was the problem.
+        names = sorted((await db.execute(
+            select(Location.name).filter(Location.id.in_([uuid.UUID(l) for l in outside]))
+        )).scalars().all())
+        raise HTTPException(status_code=403, detail=(
+            f"{', '.join(names)} {'is' if len(names) == 1 else 'are'} not in the locations of role "
+            f"'{user.role.name}'. An admin can add {'it' if len(names) == 1 else 'them'} under "
+            f"Settings → Roles → {user.role.name} → Locations."
+        ))
 
 
 async def _resolve_gr_origins(db: AsyncSession, batches: list[Batch]) -> None:
@@ -634,6 +646,13 @@ async def list_batches(
                     "for a caller with no order to compare against yet — the New Packing Order lot "
                     "picker, which claims its lots at create time.",
     ),
+    in_stock: bool = Query(
+        False,
+        description="Only lots holding stock somewhere. Decided before `limit`, like location_id: "
+                    "otherwise the newest lots (mostly used up) fill the window and older lots "
+                    "still on hand never reach a plant-wide picker.",
+    ),
+    search: str | None = Query(None, description="Lot number or vendor lot"),
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_async_db),
@@ -658,6 +677,14 @@ async def list_batches(
         # which is exactly what a not-yet-created order may claim.
         from app.services import packing_service
         query = query.filter(packing_service.lock_free_condition(for_packing_order_id))
+    if search:
+        like = f"%{search}%"
+        query = query.filter(or_(Batch.batch_number.ilike(like), Batch.vendor_lot.ilike(like)))
+    if in_stock and not location_id:
+        query = query.filter(Batch.id.in_(
+            select(cast(StockBalance.batch_key, PG_UUID(as_uuid=True)))
+            .filter(StockBalance.qty > 0, StockBalance.batch_key != "")
+        ))
     if location_id:
         # "Lots present here" must be decided BEFORE the limit: otherwise the newest
         # `limit` lots of the item (mostly consumed) fill the window and older lots

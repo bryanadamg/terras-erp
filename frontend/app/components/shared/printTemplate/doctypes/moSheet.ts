@@ -183,7 +183,9 @@ function explode(d: any): Record<string, any>[] {
         // The sub-BOM's own measurement for that size, not the parent's.
         return bs ? joinSize(moSize, sizeMeasurement(bs)) : '';
     };
-    const walk = (lines: any[], level: number, parentQty: number, currentBOM: any) => {
+    // A beam BOM's yarn lines carry each yarn's warp ends in `qty` (BOM designer "Ends").
+    const isBeam = (ends: any, code: any) => ends != null || String(code || '').startsWith('BEAM-');
+    const walk = (lines: any[], level: number, parentQty: number, currentBOM: any, beamParent: boolean) => {
         // ponytail: depth cap only guards a cyclic BOM; the old sheet had none.
         if (level > 12) return;
         for (const line of lines || []) {
@@ -210,16 +212,16 @@ function explode(d: any): Record<string, any>[] {
                 },
                 item_code: line.item_code || d.getItemCode(line.item_id),
                 item_name: name,
-                // Warp ends of a beam component; blank for yarn and everything else.
-                ends: line.item_ends ?? '',
+                // A beam component's own warp ends, or a yarn's share of its beam's ends.
+                ends: line.item_ends ?? (beamParent && Number(line.qty) > 0 ? Math.round(Number(line.qty)) : ''),
                 attributes: attrs.join(', ') || null,
                 source: d.getLocationName(line.source_location_id || mo.source_location_id || mo.location_id) || null,
             });
-            if (subBOM?.lines) walk(subBOM.lines, level + 1, scaled, subBOM);
+            if (subBOM?.lines) walk(subBOM.lines, level + 1, scaled, subBOM, isBeam(line.item_ends, line.item_code || d.getItemCode(line.item_id)));
         }
     };
     const planned = mo.planned_components || [];
-    walk(planned.length ? planned : d.bom?.lines || [], 0, 1, d.bom);
+    walk(planned.length ? planned : d.bom?.lines || [], 0, 1, d.bom, isBeam(mo.item_ends, mo.item_code || d.getItemCode(mo.item_id)));
     return rows;
 }
 
@@ -233,7 +235,7 @@ const MS_MATERIALS: RowSourceDef = {
         { field: 'item', label: 'Component (code + name)' },
         { field: 'item_code', label: 'Item Code' },
         { field: 'item_name', label: 'Item Name' },
-        { field: 'ends', label: 'Ends', numeric: true },
+        { field: 'ends', label: 'Ends', numeric: true, decimals: 0 },
         { field: 'attributes', label: 'Attributes' },
         { field: 'level', label: 'Level', numeric: true },
         { field: 'source', label: 'Source' },
