@@ -177,6 +177,7 @@ const ROUTE_ENTRIES: Record<string, { label: string; i18nKey?: string }> = Objec
     ...NAV_SECTIONS.map(s => [`sections-${s.key}`, s] as const),
     ['dashboard', { label: 'Dashboard', i18nKey: 'dashboard' }] as const,
     ['settings', { label: 'Settings', i18nKey: 'settings' }] as const,
+    ['feedback', { label: 'Feedback Board', i18nKey: 'feedback_board' }] as const,
     ['scanner', { label: 'Scanner', i18nKey: 'scanner' }] as const,
     ['login', { label: 'Login', i18nKey: 'login' }] as const,
 ]);
@@ -217,7 +218,7 @@ export const ROUTE_PERMISSIONS: Record<string, string[]> = Object.fromEntries([
 
 /** Every route worth warming after login: sidebar destinations + section homes. */
 export const PREFETCH_ROUTES: string[] = [
-    '/dashboard', '/scanner', '/settings',
+    '/dashboard', '/scanner', '/settings', '/feedback',
     ...NAV_SECTIONS.flatMap(s => s.items.map(i => `/${i.tab}`)),
     ...NAV_SECTIONS.map(s => `/sections/${s.key}`),
 ];
