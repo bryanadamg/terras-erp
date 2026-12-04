@@ -492,3 +492,13 @@ def test_snapshot_gives_each_item_its_full_category_path(db_session):
     leaf = Category(name=f"Leaf{tag}", parent_id=mid.id); db_session.add(leaf); db_session.flush()
     db_session.add(Item(code=f"CP-{tag}", name="x", uom="kg", category_id=leaf.id)); db_session.flush()
     assert build_snapshot(db_session)["items"][f"CP-{tag}"]["category"] == f"Top{tag} > Mid{tag} > Leaf{tag}"
+
+
+def test_suggest_types_creditor_partners_as_suppliers(tmp_path):
+    work = _write_work(tmp_path, {
+        "ww_art": [], "ww_artg": [], "ww_li": [], "ww_set": [],
+        "ww_adr": [{"Adr_nr": "C1", "Adr_name": "Bukalapak", "Adr_kenn": "C"},
+                   {"Adr_nr": "D1", "Adr_name": "PT Garment", "Adr_kenn": "D"}],
+    }, last_doc={"C1": "2025-01", "D1": "2025-01"})
+    crosswalk.suggest(work, SNAP, since="2025-03", partner_since="2024-03")
+    assert {r["adr_nr"]: r["type"] for r in _csv(work, "partners.csv")} == {"C1": "SUPPLIER", "D1": "CUSTOMER"}

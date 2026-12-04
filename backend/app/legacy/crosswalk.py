@@ -195,7 +195,8 @@ def suggest(work_dir: str, snapshot: dict, since: str, partner_since: str) -> No
         recent = last_doc.get(nr, "") >= partner_since
         rows.append({"adr_nr": nr, "legacy_name": name, "last_doc": last_doc.get(nr, ""),
                      "action": "MAP" if hit else "CREATE" if recent else "SKIP", "terras_partner": hit,
-                     "type": "SUPPLIER" if nr in suppliers else "CUSTOMER"})
+                     # Adr_kenn is the legacy debtor/creditor flag: C(reditor) = supplier.
+                     "type": "SUPPLIER" if nr in suppliers or (d.get("Adr_kenn") or "").upper() == "C" else "CUSTOMER"})
     _write_new_rows(os.path.join(out, "partners.csv"),
                     ["adr_nr", "legacy_name", "last_doc", "action", "terras_partner", "type"], rows, ("adr_nr",))
 
