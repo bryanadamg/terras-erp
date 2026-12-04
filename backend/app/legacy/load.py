@@ -41,8 +41,12 @@ BROADCAST = {"items": "MASTER_DATA_UPDATE", "categories": "MASTER_DATA_UPDATE", 
              "recipes": "MASTER_DATA_UPDATE", "boms": "BOM_UPDATE"}
 
 
-def _read(bundle_dir: str, name: str):
-    with open(os.path.join(bundle_dir, f"{name}.json"), encoding="utf-8") as f:
+def _read(bundle, name: str):
+    """A bundle is a directory of <name>.json files (the CLI) or a dict of row lists
+    (the Data Import screen, read from the client's workbook); a missing key is empty."""
+    if isinstance(bundle, dict):
+        return bundle.get(name, [])
+    with open(os.path.join(bundle, f"{name}.json"), encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -60,8 +64,8 @@ def _category_by_item(bundle_dir: str) -> dict:
 
 
 class Run:
-    def __init__(self, db: AsyncSession, bundle_dir: str, phases=PHASES, categories=None):
-        self.db, self.dir, self.category_filter = db, bundle_dir, categories
+    def __init__(self, db: AsyncSession, bundle_dir, phases=PHASES, categories=None, user_id=None):
+        self.db, self.dir, self.category_filter, self.user_id = db, bundle_dir, categories, user_id
         self.report: dict[str, Counter] = {p: Counter(created=0, matched=0, differs=0, rejected=0) for p in phases}
         self.rejects: list[dict] = []
 
@@ -277,7 +281,7 @@ async def _finish_phase(run: Run, phase: str, dry_run: bool):
         return
     counts = dict(run.report[phase])
     if counts["created"]:
-        await audit_service.log_activity(run.db, None, "LEGACY_IMPORT", phase, "bulk",
+        await audit_service.log_activity(run.db, run.user_id, "LEGACY_IMPORT", phase, "bulk",
                                          details=f"Legacy migration: {phase}", changes=audit_service.added(counts), commit=False)
     await run.db.commit()
     if counts["created"]:
@@ -288,8 +292,8 @@ async def _finish_phase(run: Run, phase: str, dry_run: bool):
             pass  # best-effort: never fail a committed phase on a broadcast
 
 
-async def load_masters(db: AsyncSession, bundle_dir: str, *, dry_run: bool, rejects: list | None = None,
-                       only=None, categories=None) -> dict[str, Counter]:
+async def load_masters(db: AsyncSession, bundle_dir, *, dry_run: bool, rejects: list | None = None,
+                       only=None, categories=None, user_id=None, rollback: bool = True) -> dict[str, Counter]:
     """Run the master phases; returns {phase: Counter(created, matched, differs, rejected)}.
     `only` runs just those phases (in the fixed order), `categories` limits items and
     BOMs to those category subtrees — for migrating piece by piece. Reject details are
@@ -298,7 +302,7 @@ async def load_masters(db: AsyncSession, bundle_dir: str, *, dry_run: bool, reje
     if unknown:
         raise ValueError(f"unknown phase(s): {', '.join(unknown)} — choose from {', '.join(PHASES)}")
     phases = [p for p in PHASES if not only or p in only]
-    run = Run(db, bundle_dir, phases, categories)
+    run = Run(db, bundle_dir, phases, categories, user_id)
     if rejects is not None:
         run.rejects = rejects
     try:
@@ -306,7 +310,8 @@ async def load_masters(db: AsyncSession, bundle_dir: str, *, dry_run: bool, reje
             await getattr(run, phase)()
             await _finish_phase(run, phase, dry_run)
     finally:
-        if dry_run:
+        # rollback=False: a caller checking several sheets in one transaction rolls back itself.
+        if dry_run and rollback:
             await db.rollback()
     return run.report
 
@@ -319,8 +324,8 @@ def _ref_id(ref: str) -> str:
     return ref if len(ref) <= 64 else "sha1:" + hashlib.sha1(ref.encode()).hexdigest()
 
 
-async def load_opening_stock(db: AsyncSession, bundle_dir: str, *, dry_run: bool, rejects: list | None = None,
-                             categories=None) -> dict:
+async def load_opening_stock(db: AsyncSession, bundle_dir, *, dry_run: bool, rejects: list | None = None,
+                             categories=None, user_id=None, rollback: bool = True) -> dict:
     """Post each legacy balance row as LEGACY_OPENING stock on its own legacy lot.
 
     Re-runnable: what is posted is the difference between the bundle quantity and
@@ -399,7 +404,7 @@ async def load_opening_stock(db: AsyncSession, bundle_dir: str, *, dry_run: bool
             c["posted"] += 1
         if not dry_run:
             if c["posted"] or c["batches_created"]:
-                await audit_service.log_activity(db, None, "LEGACY_IMPORT", "stock", "bulk",
+                await audit_service.log_activity(db, user_id, "LEGACY_IMPORT", "stock", "bulk",
                                                  details="Legacy migration: opening stock", changes=audit_service.added(dict(c)), commit=False)
             await db.commit()
             try:
@@ -408,7 +413,8 @@ async def load_opening_stock(db: AsyncSession, bundle_dir: str, *, dry_run: bool
             except Exception:
                 pass
     finally:
-        if dry_run:
+        # rollback=False: a caller checking several sheets in one transaction rolls back itself.
+        if dry_run and rollback:
             await db.rollback()
     return report
 

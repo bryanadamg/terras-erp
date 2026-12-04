@@ -317,3 +317,42 @@ def test_stock_categories_post_only_that_subtree(client, async_db_session, tmp_p
     assert skipped["stock"]["posted"] == 0
     posted = client.portal.call(lambda: load_opening_stock(async_db_session, b, dry_run=False, categories=["Raw Material"]))
     assert posted["stock"]["posted"] == 1
+
+
+# ------------------------------------------------ in-memory bundle / user / rollback
+def _partner(tag):
+    return {"name": f"PT MEMORY {tag}", "status": "NEW", "legacy_code": "K9", "type": "SUPPLIER",
+            "address": None, "phone": None, "fax": None, "email": None, "contact_person": None}
+
+
+def test_masters_accept_an_in_memory_bundle(client, async_db_session):
+    from app.legacy.load import load_masters
+    tag = uuid.uuid4().hex[:6].upper()
+    report = client.portal.call(lambda: load_masters(async_db_session, {"partners": [_partner(tag)]},
+                                                     dry_run=False, only=["partners"]))
+    assert report["partners"]["created"] == 1
+
+
+def test_audit_rows_carry_the_importing_user(client, async_db_session, test_user):
+    from app.legacy.load import load_masters
+    from app.models.audit import AuditLog
+    tag = uuid.uuid4().hex[:6].upper()
+    client.portal.call(lambda: load_masters(async_db_session, {"partners": [_partner(tag)]},
+                                            dry_run=False, only=["partners"], user_id=test_user.id))
+
+    async def who():
+        return (await async_db_session.execute(
+            select(AuditLog.user_id).filter(AuditLog.action == "LEGACY_IMPORT", AuditLog.entity_type == "partners")
+            .order_by(AuditLog.timestamp.desc()))).scalars().first()
+    assert str(client.portal.call(who)) == str(test_user.id)
+
+
+def test_dry_run_without_rollback_leaves_rows_visible_until_caller_rolls_back(client, async_db_session):
+    from app.legacy.load import load_masters
+    from app.models.partner import Partner
+    tag = uuid.uuid4().hex[:6].upper()
+    client.portal.call(lambda: load_masters(async_db_session, {"partners": [_partner(tag)]},
+                                            dry_run=True, only=["partners"], rollback=False))
+    assert client.portal.call(lambda: _acount(async_db_session, Partner, name=f"PT MEMORY {tag}")) == 1
+    client.portal.call(lambda: async_db_session.rollback())
+    assert client.portal.call(lambda: _acount(async_db_session, Partner, name=f"PT MEMORY {tag}")) == 0
