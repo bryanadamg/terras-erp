@@ -1228,6 +1228,29 @@ async def update_sales_order_status(so_id: uuid.UUID, status: str, reason: str |
         if prev_status not in ("SENT", "PARTIAL"):
             raise HTTPException(status_code=400, detail=f"Cannot close a {prev_status} order — only SENT or PARTIAL orders can be closed")
 
+    released_pls: list[str] = []
+    if status in ("DELIVERED", "CANCELLED") and status != prev_status:
+        # Picking moves no stock — a pick list is only a claim on its cartons — so
+        # one left open on a closed order hides them from every other order forever.
+        # Cancel the ones still on the floor; one already loaded on a shipment is
+        # the loading deck's call, so refuse rather than pull it off a printed note.
+        open_pls = (await db.execute(
+            select(PickList).options(selectinload(PickList.shipment)).filter(
+                PickList.sales_order_id == so.id,
+                PickList.status.notin_(("DISPATCHED", "CANCELLED")),
+            )
+        )).scalars().all()
+        on_ship = [pl for pl in open_pls if pl.shipment_id]
+        if on_ship:
+            pl = on_ship[0]
+            raise HTTPException(
+                status_code=400,
+                detail=f"Pick list {pl.code} is loaded on shipment {pl.shipment.code if pl.shipment else ''} — dispatch it or unload it there first",
+            )
+        for pl in open_pls:
+            pl.status = "CANCELLED"
+            released_pls.append(pl.code)
+
     if status in ("DELIVERED", "CANCELLED"):
         # The two states a person decides; everything else is derived.
         so.status = status
@@ -1265,7 +1288,8 @@ async def update_sales_order_status(so_id: uuid.UUID, status: str, reason: str |
         action="STATUS_CHANGE",
         entity_type="SalesOrder",
         entity_id=str(so.id),
-        details=f"Status: {prev_status} -> {status}" + (f" (reason: {reason})" if reason else ""),
+        details=f"Status: {prev_status} -> {status}" + (f" (reason: {reason})" if reason else "")
+                + (f"; cancelled pick list(s) {', '.join(released_pls)}" if released_pls else ""),
         changes=audit_service.diff({"status": prev_status}, {"status": status}),
     )
 

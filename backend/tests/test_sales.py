@@ -130,3 +130,55 @@ def test_cancel_an_order_that_already_has_a_production_run_and_mo(user_factory, 
     assert res.json()["status"] == "CANCELLED"
     mo = client.get(f"/api/manufacturing-orders/{mo_id}", headers=auth_headers).json()
     assert mo["status"] != "CANCELLED"
+
+
+def test_closing_an_order_cancels_its_unshipped_pick_lists(client, auth_headers, async_db_session):
+    """A pick list is only a claim on its cartons (picking moves no stock). Left open
+    on a closed order it hid them from every other order's Allocate from stock
+    (SO-2026-08-00017's PL-00012). Closing cancels it — unless it sits on a shipment."""
+    import uuid
+    from app.models.pick_list import PickList
+    from app.models.shipment import Shipment
+
+    item = client.post("/api/items", json={"code": f"SOPL-{uuid.uuid4().hex[:6]}", "name": "P", "uom": "pcs"},
+                       headers=auth_headers).json()
+
+    def new_so():
+        return client.post("/api/sales-orders", json={
+            "po_number": f"PO-PL-{uuid.uuid4().hex[:6]}", "customer_name": "Acme",
+            "order_date": "2026-02-04T00:00:00",
+            "lines": [{"item_id": item["id"], "qty": 5.0, "due_date": "2026-03-01T00:00:00", "attribute_value_ids": []}],
+        }, headers=auth_headers).json()
+
+    def add_pl(so_id, shipment=False):
+        async def go():
+            ship = None
+            if shipment:
+                ship = Shipment(code=f"SHP-T{uuid.uuid4().hex[:6]}", status="STAGED")
+                async_db_session.add(ship)
+                await async_db_session.flush()
+            pl = PickList(code=f"PL-T{uuid.uuid4().hex[:6]}", sales_order_id=uuid.UUID(so_id),
+                          status="PICKED", shipment_id=ship.id if ship else None)
+            async_db_session.add(pl)
+            await async_db_session.flush()
+            return pl.id
+        return client.portal.call(go)
+
+    def pl_status(pl_id):
+        async def go():
+            pl = await async_db_session.get(PickList, pl_id)
+            await async_db_session.refresh(pl)
+            return pl.status
+        return client.portal.call(go)
+
+    so = new_so()
+    pl_id = add_pl(so["id"])
+    r = client.put(f"/api/sales-orders/{so['id']}/status?status=CANCELLED&reason=customer+cancelled", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert pl_status(pl_id) == "CANCELLED"
+
+    so2 = new_so()
+    loaded = add_pl(so2["id"], shipment=True)
+    r = client.put(f"/api/sales-orders/{so2['id']}/status?status=CANCELLED&reason=customer+cancelled", headers=auth_headers)
+    assert r.status_code == 400 and "shipment" in r.text
+    assert pl_status(loaded) == "PICKED"
