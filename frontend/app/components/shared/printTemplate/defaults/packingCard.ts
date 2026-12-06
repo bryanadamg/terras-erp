@@ -67,10 +67,11 @@ const BANDS: Band[] = [
         id: 'pcard_lots', type: 'table', source: 'pcard_lots', fontSize: BASE, ruleColor: RULE, since: '2026-12-03',
         hideWhenEmpty: true, marginBottom: 10,
         columns: [
-            { field: 'no', label: 'No', width: '8%', align: 'center' },
-            { field: 'lot', label: 'Lot', width: '42%' },
-            { field: 'size', label: 'Size', width: '20%', align: 'center' },
-            { field: 'qty', label: 'Qty', width: '30%', align: 'right', headerAlign: 'center' },
+            { field: 'no', label: 'No', width: '6%', align: 'center' },
+            { field: 'lot', label: 'Lot', width: '32%' },
+            { field: 'size', label: 'Size', width: '14%', align: 'center' },
+            { field: 'qty', label: 'Qty', width: '20%', align: 'right', headerAlign: 'center' },
+            { field: 'note', label: 'Catatan QC', width: '28%', since: '2026-12-06' },
         ],
     },
     {

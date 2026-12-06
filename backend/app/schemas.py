@@ -3423,6 +3423,7 @@ class BatchResponse(BaseModel):
     locked_packing_order_id: Optional[UUID] = None
     quality_status: str = "GOOD"    # GOOD | REJECTED
     quarantine_status: Optional[str] = None  # disposition snapshot; only meaningful when `held` is true
+    quarantine_notes: Optional[str] = None  # QC note set on Quarantine Packing (e.g. "muda"); travels with the lot
     held: bool = False  # quarantine_status not yet OK AND the batch's current location is a quarantine hold area (populated by list endpoint)
     remaining: Optional[float] = None  # stock balance for this batch (populated by list endpoint)
     location_id: Optional[UUID] = None    # current location — beam is atomic, always at most one (populated by list endpoint)

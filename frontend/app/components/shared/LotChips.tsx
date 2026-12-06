@@ -38,6 +38,7 @@ export interface LotLike {
     location_name?: string | null;
     wo_code?: string | null;
     mo_code?: string | null;
+    quarantine_notes?: string | null;
     [k: string]: any;
 }
 
@@ -235,6 +236,15 @@ export function LotChips({
         chips.push(
             <LotChip key="vendor" tone="pending" mono title="Supplier lot">
                 {batch.vendor_lot}
+            </LotChip>,
+        );
+    }
+    // The QC note from Quarantine Packing (e.g. "muda") rides with the lot so
+    // packers don't box it with normal ones.
+    if (batch.quarantine_notes) {
+        chips.push(
+            <LotChip key="qcnote" tone="pending" icon="bi-sticky" title="QC note (Quarantine Packing)">
+                {batch.quarantine_notes}
             </LotChip>,
         );
     }
