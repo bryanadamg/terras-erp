@@ -24,7 +24,7 @@ import TreeSelect, { TreeSelectOption } from '../shared/TreeSelect';
 import { lvSubTh, lvSubTd, lvSubTable, lvSubRow, ExpanderCell, lvThSticky, lvTd, lvZebra, ResizableTable } from '../shared/listViewTheme';
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHECK_COL_W, EXPANDER_COL_W as LV_EXPANDER_COL_W, SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { childrenOfWC, isMachineWC, isTypeWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
-import { rejectTitle } from '../shared/rejectDisplay';
+import { rejectTitle, voidTitle } from '../shared/rejectDisplay';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import VariantChips from '../shared/VariantChips';
 import { Tabs, TabDef } from '../shared/Tabs';
@@ -624,18 +624,22 @@ export default function WorkOrderListView({
                                                 return (
                                                     <React.Fragment key={c.id || ci}>
                                                         {/* No zebra — the rejected-red fill is the only
-                                                            meaningful row colour here. */}
-                                                        <tr style={lvSubRow(ci, { fill: c.rejected ? '#fbe4e4' : undefined })}>
+                                                            meaningful row colour here. A voided log is also
+                                                            `rejected` (so it stops counting) but is an undone
+                                                            typing mistake, not scrap — grey, not red. */}
+                                                        <tr style={lvSubRow(ci, { fill: c.voided_at ? '#eeeeee' : c.rejected ? '#fbe4e4' : undefined })}>
                                                             <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(c.created_at)}</td>
                                                             <td
-                                                                style={{ ...subTd, fontWeight: 'bold', color: c.rejected ? '#900' : '#000080', textAlign: 'right', textDecoration: c.rejected ? 'line-through' : 'none' }}
-                                                                title={c.rejected ? rejectTitle(c, 'Rejected') : undefined}
+                                                                style={{ ...subTd, fontWeight: 'bold', color: c.voided_at ? '#777' : c.rejected ? '#900' : '#000080', textAlign: 'right', textDecoration: c.rejected ? 'line-through' : 'none' }}
+                                                                title={c.voided_at ? voidTitle(c) : c.rejected ? rejectTitle(c, 'Rejected') : undefined}
                                                             >
                                                                 +{parseFloat(c.qty_completed).toFixed(2)}
                                                             </td>
                                                             <td style={{ ...subTd, color: '#333' }}>
                                                                 {c.operator_name || '—'}
-                                                                {c.rejected && <span style={{ borderRadius: CHIP_RADIUS, marginLeft: 5, fontSize: 8, fontWeight: 'bold', color: '#900', border: '1px solid #c88', background: '#fff', padding: '0 3px' }}>REJECTED</span>}
+                                                                {c.voided_at
+                                                                    ? <span title={voidTitle(c)} style={{ borderRadius: CHIP_RADIUS, marginLeft: 5, fontSize: 8, fontWeight: 'bold', color: '#777', border: '1px solid #bbb', background: '#fff', padding: '0 3px' }}>VOIDED</span>
+                                                                    : c.rejected && <span style={{ borderRadius: CHIP_RADIUS, marginLeft: 5, fontSize: 8, fontWeight: 'bold', color: '#900', border: '1px solid #c88', background: '#fff', padding: '0 3px' }}>REJECTED</span>}
                                                                 {/* Partial reject: the log stays active with its qty already trimmed,
                                                                     so the scrapped amount only shows as its own marker. */}
                                                                 {!c.rejected && (c.qty_rejected ?? 0) > 0 && (
