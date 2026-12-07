@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ShellTone } from '@bryanadamg/terras-ui/types';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -8,7 +8,7 @@ import { API_BASE } from '../shared/apiBase';
 import { ShellWindow, ShellTitleBar, ToolbarButton, scrollAreaStyle } from '../shared/shellTheme';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
-import FeedbackButton from '../shared/FeedbackButton';
+import FeedbackButton, { SENT_EVENT } from '../shared/FeedbackButton';
 import { lvRow, lvTd } from '../shared/listViewTheme';
 import { Chip, CodeChip, familyTint, XPEmptyState, XPLoading, XPStatusBar } from '../shared/xpTheme';
 import type { StatusFamily } from '../shared/xpTheme';
@@ -40,19 +40,25 @@ const COLUMNS: { key: Column; tone: ShellTone; icon: string }[] = [
 // Chip palette per triage column, so a Done card still says what it was fixed as.
 const TRIAGE_FAMILY: Record<BoardItem['triage'], StatusFamily> = { urgent: 'red', high: 'amber', low: 'gray', feature: 'blue' };
 
-const UNAVAILABLE = { available: false, items: [] as BoardItem[] };
+const UNAVAILABLE = { available: false, items: [] as BoardItem[], pending: 0 };
 
 export default function FeedbackBoardView() {
     const { authFetch } = useData();
     const { t } = useLanguage();
     const [board, setBoard] = useState<typeof UNAVAILABLE | null>(null);
 
-    useEffect(() => {
+    const load = useCallback(() => {
         authFetch(`${API_BASE}/feedback/board`)
             .then(res => (res.ok ? res.json() : UNAVAILABLE))
             .catch(() => UNAVAILABLE)
             .then(setBoard);
     }, [authFetch]);
+    useEffect(() => {
+        load();
+        // A report just sent counts as pending at once, wherever it was sent from.
+        window.addEventListener(SENT_EVENT, load);
+        return () => window.removeEventListener(SENT_EVENT, load);
+    }, [load]);
 
     if (!board) return <XPLoading />;
 
@@ -60,6 +66,13 @@ export default function FeedbackBoardView() {
         // Same outer frame as every other page; each column is a panel inside it.
         <ShellWindow fill="page">
             <div style={xpToolbar({ padding: '4px 8px' })}>
+                {/* Everyone's reports awaiting review (anonymous, so never "yours"):
+                    the sender's sign theirs landed, and the triager's reminder. */}
+                {board.pending > 0 && (
+                    <Chip size="sm" icon="bi-hourglass-split" tone={familyTint('amber')} title={t('feedback_pending_hint')}>
+                        {t('feedback_pending').replace('{n}', String(board.pending))}
+                    </Chip>
+                )}
                 <ToolbarCount right>{t('feedback_board_count').replace('{n}', String(board.items.length))}</ToolbarCount>
                 <FeedbackButton trigger={open => (
                     <ToolbarButton tone="create" icon="bi-chat-square-text" onClick={open}>{t('fb_new')}</ToolbarButton>

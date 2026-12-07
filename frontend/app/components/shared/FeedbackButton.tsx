@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import FeedbackDialog, { type FeedbackReport } from '@bryanadamg/terras-ui/components/FeedbackDialog';
 import { useToast } from './Toast';
 import { API_BASE } from './apiBase';
@@ -9,7 +9,6 @@ import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { HeaderButton } from '@bryanadamg/terras-ui/components/HeaderButton';
-import { Chip, familyTint } from './xpTheme';
 
 // Header button that opens terras-ui's shared FeedbackDialog; the dialog's
 // report posts to /feedback, which files a GitHub issue. Anonymous unless the
@@ -20,9 +19,9 @@ import { Chip, familyTint } from './xpTheme';
 // on a shared shop-floor PC the next person never opens someone else's
 // half-written — and possibly anonymous — report. Screenshots aren't kept;
 // they're too big for it.
-// Fired after any report is sent, so the header's pending count refreshes even
-// when the report came from the Feedback Board's own button.
-const SENT_EVENT = 'terras-feedback-sent';
+// Fired after any report is sent, so an open Feedback Board refreshes its pending
+// count even when the report came from the header icon.
+export const SENT_EVENT = 'terras-feedback-sent';
 
 const draftKey = (userId: string) => `terras-feedback-draft:${userId}`;
 
@@ -53,22 +52,6 @@ export default function FeedbackButton({ trigger }: { trigger?: (open: () => voi
     const { currentUser } = useUser();
     const userId = currentUser?.id ?? '';
     const [open, setOpen] = useState(false);
-    const router = useRouter();
-    // Reports awaiting review, everyone's (anonymous, so never "yours"): the
-    // sender's sign the report landed, and the triager's reminder. Header only.
-    const [pending, setPending] = useState(0);
-    const loadPending = useCallback(() => {
-        authFetch(`${API_BASE}/feedback/board`)
-            .then(res => (res.ok ? res.json() : null))
-            .then(body => setPending(body?.pending ?? 0))
-            .catch(() => {});
-    }, [authFetch]);
-    useEffect(() => {
-        if (trigger) return;
-        loadPending();
-        window.addEventListener(SENT_EVENT, loadPending);
-        return () => window.removeEventListener(SENT_EVENT, loadPending);
-    }, [trigger, loadPending]);
 
     const submit = async (report: FeedbackReport) => {
         const res = await authFetch(`${API_BASE}/feedback`, {
@@ -90,12 +73,6 @@ export default function FeedbackButton({ trigger }: { trigger?: (open: () => voi
 
     return (
         <>
-            {!trigger && pending > 0 && (
-                <Chip size="sm" icon="bi-hourglass-split" tone={familyTint('amber')} onClick={() => router.push('/feedback')}
-                    title={t('feedback_pending_hint')}>
-                    {t('feedback_pending').replace('{n}', String(pending))}
-                </Chip>
-            )}
             {trigger
                 ? trigger(() => setOpen(true))
                 : <HeaderButton data-testid="feedback-btn" onClick={() => setOpen(true)} title={t('send_feedback')} icon={<i className="bi bi-chat-square-text"></i>} />}
