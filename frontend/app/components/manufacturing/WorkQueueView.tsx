@@ -150,6 +150,17 @@ const HINT_LABEL: Record<string, string> = {
 };
 
 const num = fmtQtyCompact;
+
+// The gating (non-beam) material's Free pool: what was free when this row's turn
+// came. Beam rows already count the beam store in Have, so they have none here.
+const substrateMat = (r: QueueRow) =>
+    r.substrate_is_beam ? undefined : (r.materials || []).find(x => x.is_substrate && !x.is_beam);
+const substrateFree = (r: QueueRow): number | null => substrateMat(r)?.on_hand_qty ?? null;
+// Only worth showing beside Have when the pool holds more than the row claimed.
+const freeBeyondHave = (r: QueueRow): number | null => {
+    const m = substrateMat(r);
+    return m && m.on_hand_qty - m.allocated_qty > 1e-6 ? m.on_hand_qty : null;
+};
 // The unit is declared once per row, on its leading qty — Item.uom is per item, so
 // every other figure on the same row reads in it. Repeating it six times is noise.
 const withUom = (v: number, uom: string | null | undefined) => (
@@ -331,6 +342,7 @@ export default function WorkQueueView() {
                 { label: 'Gating Material', value: r => r.substrate_item_code },
                 { label: 'Need', value: r => r.substrate_required_qty },
                 { label: 'Have', value: r => r.substrate_available_qty },
+                { label: 'Free pool', value: r => substrateFree(r) },
                 { label: 'Unit', value: r => r.substrate_uom },
                 { label: 'Scheduled', value: r => r.priority_date || r.target_start_date },
                 { label: 'Overdue', value: r => (r.is_overdue ? 'Yes' : null) },
@@ -744,6 +756,18 @@ export default function WorkQueueView() {
                                             fontWeight: short > 1e-6 ? 'bold' : 'normal',
                                         }}>
                                             {num(r.substrate_available_qty)}
+                                            {/* Have is what this order claimed (capped at its need); the
+                                                gating material's Free pool may hold more, which stays free
+                                                for the next order. Shown so the row reads like its panel. */}
+                                            {(() => {
+                                                const free = freeBeyondHave(r);
+                                                return free == null ? null : (
+                                                    <div style={{ fontSize: 10, fontWeight: 'normal', color: '#666', whiteSpace: 'nowrap' }}
+                                                        title="Free pool — what was free when this order's turn came. Have is the part it claims; the rest stays free for the next order.">
+                                                        {num(free)} free
+                                                    </div>
+                                                );
+                                            })()}
                                         </td>
                                         <td style={lvTd()} title={DATE_SOURCE_LABEL[r.date_source] || r.date_source}>
                                             <span style={{

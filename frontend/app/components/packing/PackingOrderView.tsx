@@ -29,7 +29,7 @@ import TreeSelect, { buildLocationPickerTree } from '../shared/TreeSelect';
 import { useFinishedGoodsSearch } from '../shared/useEntitySearch';
 import { LotChips, LotChip, lotSizeKey, lotSizeLabel, lotSizeText, lotColorLabel } from '../shared/LotChips';
 
-import { packingSizeMismatch, fetchPackingLots, defaultPackingLots } from './packingLots';
+import { packingSizeMismatch, fetchPackingLots, defaultPackingLots, variantKeyOf } from './packingLots';
 import VariantChips from '../shared/VariantChips';
 import { machinesOfCenterType, toMachineOptions } from '../shared/workCenterTree';
 import {
@@ -1079,6 +1079,22 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
         if (defaultOutputLocId) setOutputLoc((v: string) => v || defaultOutputLocId);
     }, [defaultSourceLocId, defaultOutputLocId]);
 
+    // The shade and size this order will be created under — the same precedence
+    // the create endpoint applies: a deep link's colour/combo, else the picked SO
+    // line's attributes and colour. Without it the claim list offered every
+    // colour of the FG sitting in the hold bin (an ORANGE lot beside a BIRU order).
+    const pickedLine = useMemo(
+        () => (sos.find((s: any) => String(s.id) === soId)?.lines || [])
+            .find((l: any) => String(l.id) === String(soLineId)),
+        [sos, soId, soLineId],
+    );
+    const hintAttrs = initialValues?.combo_value_id ? [initialValues.combo_value_id] : [];
+    const lotVariantKey = variantKeyOf(
+        hintAttrs.length ? hintAttrs : (pickedLine?.attribute_value_ids || []),
+        initialValues?.color_id || (hintAttrs.length ? null : pickedLine?.color_id),
+    );
+    const lotSize = pickedLine?.size_display || initialValues?.size_label || '';
+
     // Candidate lots for the claim above — the same query the pack modal's picker
     // runs, minus the order id it has no way to know yet. `exclude_locked` stands
     // in for that: a lot another open order already holds is not offered here,
@@ -1091,11 +1107,13 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
             try {
                 const res = await authFetch(
                     `${API_BASE}/batches?item_id=${itemId}&location_id=${sourceLoc}&limit=200&exclude_locked=true`
+                    + (lotVariantKey ? `&variant_key=${encodeURIComponent(lotVariantKey)}` : '')
                 );
                 const list = res.ok ? (await res.json() || []) : [];
                 if (!alive) return;
                 const withStock = (list || []).filter(
-                    (b: any) => (b.remaining ?? 0) > 0 && b.quality_status !== 'REJECTED');
+                    (b: any) => (b.remaining ?? 0) > 0 && b.quality_status !== 'REJECTED'
+                        && !packingSizeMismatch(b, lotSize));
                 // Held lots are excluded rather than flagged, exactly as in the pack
                 // modal: packing one is hard-blocked, so claiming it would only
                 // build an order that cannot close.
@@ -1110,7 +1128,7 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
             } finally { if (alive) setLotsLoading(false); }
         })();
         return () => { alive = false; };
-    }, [itemId, sourceLoc, authFetch]);
+    }, [itemId, sourceLoc, authFetch, lotVariantKey, lotSize]);
 
     // A pre-filled item (from a Quarantine Packing suggestion) is only an id —
     // the combobox can't show its name/code until a search has actually returned

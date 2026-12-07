@@ -416,6 +416,7 @@ async def consume_from_mounts(
     mo_id,
     output_batch_id=None,
     reference_id: str | None = None,
+    completion_id=None,
 ) -> float:
     """Deduct `qty` kg of warp for a weaving completion, FIFO across the loom's
     active mounts. No operator picks a beam — the loom decides. Each mount
@@ -440,13 +441,14 @@ async def consume_from_mounts(
         await stock_service.add_stock_entry(
             db, item_id=item_id, location_id=mount.location_id, qty_change=-take,
             reference_type="Manufacturing Order", reference_id=ref,
-            attribute_value_ids=[], batch_id=mount.batch_id,
+            attribute_value_ids=[], batch_id=mount.batch_id, completion_id=completion_id,
         )
         db.add(BatchConsumption(
             manufacturing_order_id=mo_id,
             input_batch_id=mount.batch_id,
             output_batch_id=output_batch_id,
             qty_consumed=take,
+            completion_id=completion_id,
         ))
         remaining_need -= take
 
@@ -456,7 +458,7 @@ async def consume_from_mounts(
         await stock_service.add_stock_entry(
             db, item_id=item_id, location_id=wo.input_location_id, qty_change=-remaining_need,
             reference_type="Manufacturing Order", reference_id=ref,
-            attribute_value_ids=[], batch_id=None,
+            attribute_value_ids=[], batch_id=None, completion_id=completion_id,
         )
         return remaining_need
     return 0.0

@@ -405,6 +405,13 @@ class MOCompletionResponse(ORMResponse):
     rejected_by: str | None = None
     # Defect store the scrap was quarantined into (null = written off / left in place)
     reject_location_id: UUID | None = None
+    # Voided (a wrongly entered log, undone). Also `rejected`, so it stops counting.
+    voided_at: datetime | None = None
+    voided_by: str | None = None
+    void_reason: str | None = None
+
+class MOCompletionVoid(BaseModel):
+    reason: str
 
 class BatchReject(BaseModel):
     """QC-reject a produced lot (from the Lot Management page)."""
@@ -1189,6 +1196,9 @@ class WorkOrderCompletionFlat(BaseModel):
     qty_rejected: float = 0.0   # scrapped out of this log entry (partial or whole)
     reject_reason: str | None = None
     reject_location_name: str | None = None  # defect store the scrap was moved into
+    voided_at: datetime | None = None
+    voided_by: str | None = None
+    void_reason: str | None = None
     output_batch_number: str | None = None   # output lot; drives per-bag label reprint on the WO list
     output_batch_notes: str | None = None    # clean operator note on that lot — printed on the bag label
 
@@ -3423,6 +3433,7 @@ class BatchResponse(BaseModel):
     locked_packing_order_id: Optional[UUID] = None
     quality_status: str = "GOOD"    # GOOD | REJECTED
     quarantine_status: Optional[str] = None  # disposition snapshot; only meaningful when `held` is true
+    quarantine_notes: Optional[str] = None  # QC note set on Quarantine Packing (e.g. "muda"); travels with the lot
     held: bool = False  # quarantine_status not yet OK AND the batch's current location is a quarantine hold area (populated by list endpoint)
     remaining: Optional[float] = None  # stock balance for this batch (populated by list endpoint)
     location_id: Optional[UUID] = None    # current location — beam is atomic, always at most one (populated by list endpoint)

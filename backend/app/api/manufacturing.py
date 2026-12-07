@@ -28,7 +28,7 @@ from app.schemas import (
     MOCompleteWithBatchesPayload,
     BatchConsumptionInMO,
     MOCompletionCreate, MOCompletionResponse, MOCompletionItemCreate,
-    MOCompletionReject,
+    MOCompletionReject, MOCompletionVoid,
     MOAttributeUpdate,
     MOColorUpdate,
     MOPutawayUpdate,
@@ -42,7 +42,7 @@ from app.models.auth import User
 from app.api.auth import get_current_user, require_permission, require_any_permission, require_wo_scope, user_has_permission
 from app.models.item import Item
 from app.models.stock_balance import StockBalance
-from app.models.batch import Batch, BatchConsumption
+from app.models.batch import Batch, BatchConsumption, BeamMount
 from app.models.dyeing_setting import DyeingRun
 from app.api.batches import generate_batch_number, _require_lot_scope
 from datetime import datetime
@@ -1113,6 +1113,9 @@ async def list_work_orders_flat(
                 qty_rejected=float(c.qty_rejected or 0),
                 reject_reason=c.reject_reason,
                 reject_location_name=c.reject_location.name if c.reject_location else None,
+                voided_at=c.voided_at,
+                voided_by=c.voided_by,
+                void_reason=c.void_reason,
                 output_batch_number=c.output_batch_number,
                 output_batch_notes=c.output_batch_notes,
             ))
@@ -1869,6 +1872,7 @@ async def add_mo_completion(
                     qty_change=-qty,
                     reference_type="Manufacturing Order",
                     reference_id=mo.code,
+                    completion_id=completion.id,
                     attribute_value_ids=l_attrs,
                     color_id=l_color,
                     batch_id=b.id,
@@ -1883,6 +1887,7 @@ async def add_mo_completion(
                         db, wo, ai.item_id, float(ai.qty_used), mo.id,
                         output_batch_id=output_batch.id if output_batch else None,
                         reference_id=mo.code,
+                        completion_id=completion.id,
                     )
                     continue
                 in_batch = batch_by_item.get(str(ai.item_id))
@@ -1900,6 +1905,7 @@ async def add_mo_completion(
                     qty_change=-float(ai.qty_used),
                     reference_type="Manufacturing Order",
                     reference_id=mo.code,
+                    completion_id=completion.id,
                     attribute_value_ids=b_attrs,
                     color_id=b_color,
                     batch_id=in_batch.id if in_batch else None,
@@ -1920,6 +1926,7 @@ async def add_mo_completion(
                         db, wo, comp.item_id, req, mo.id,
                         output_batch_id=output_batch.id if output_batch else None,
                         reference_id=mo.code,
+                        completion_id=completion.id,
                     )
                     continue
                 deduct_loc_id = comp.source_location_id or wo_input_loc
@@ -1937,6 +1944,7 @@ async def add_mo_completion(
                     qty_change=-req,
                     reference_type="Manufacturing Order",
                     reference_id=mo.code,
+                    completion_id=completion.id,
                     attribute_value_ids=c_attrs,
                     color_id=c_color,
                     batch_id=in_batch.id if in_batch else None,
@@ -1961,6 +1969,7 @@ async def add_mo_completion(
             input_batch_id=uuid.UUID(bid),
             output_batch_id=output_batch.id if output_batch else None,
             qty_consumed=qty,
+            completion_id=completion.id,
         ))
 
     if wo_output_loc:
@@ -1971,6 +1980,7 @@ async def add_mo_completion(
             qty_change=float(payload.qty_completed),
             reference_type="Manufacturing Order",
             reference_id=mo.code,
+            completion_id=completion.id,
             # Beam batch rows carry no variant attrs — the batch is the identity.
             # Other batched outputs (greige, dyed lots) keep their variant attrs
             # alongside the batch so per-color netting still finds them.
@@ -2252,6 +2262,208 @@ async def reject_mo_completion(
         )).scalars().first()
     await manager.broadcast({"type": "MANUFACTURING_ORDER_UPDATE", **(await mo_progress_fields(db, mo, rejected_wo))})
     await manager.broadcast({"type": "STOCK_UPDATE"})
+    await kpi_service.invalidate_and_broadcast(db, {"type": "KPI_UPDATE"})
+
+    mo_map = await load_mo_tree(db, [mo.id])
+    mo = mo_map.get(mo.id)
+    populate_mo_ids(mo)
+    return mo
+
+
+@router.post("/manufacturing-orders/{mo_id}/completions/{completion_id}/void", response_model=ManufacturingOrderResponse)
+async def void_mo_completion(
+    mo_id: str,
+    completion_id: str,
+    payload: MOCompletionVoid,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission('work_order.void_log')),
+):
+    """Undo a wrongly entered production log, the way ERPs cancel a confirmation:
+    post the exact opposite of every stock row the log wrote (output out, consumed
+    material back to the lots and bins it came from), keep the log marked voided,
+    and let progress, statuses and lot tracing fall back. The operator then logs
+    the right figure.
+
+    Only the tip of a chain can be undone, so nothing downstream ever has to be:
+    the log must be the newest on its work order, and its output lot must be
+    untouched — not moved, staged, mounted, consumed or packed since. Logs posted
+    before voiding existed carry no stock tags and are refused."""
+    reason = (payload.reason or "").strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="A reason is required to void a log")
+
+    mo = (await db.execute(
+        select(ManufacturingOrder).filter(ManufacturingOrder.id == mo_id).options(*get_mo_options())
+    )).unique().scalars().first()
+    if not mo:
+        raise HTTPException(status_code=404, detail="Manufacturing Order not found")
+    comp = next((c for c in mo.completions if str(c.id) == str(completion_id)), None)
+    if not comp:
+        raise HTTPException(status_code=404, detail="Log not found on this MO")
+    if comp.voided_at:
+        raise HTTPException(status_code=400, detail="This log is already voided")
+    if comp.rejected or float(comp.qty_rejected or 0) > 0:
+        raise HTTPException(status_code=400, detail="A rejected log can't be voided — its output has already been moved to the defect store")
+    if mo.status in CLOSED_ORDER_STATUSES:
+        raise HTTPException(status_code=400, detail=f"Reopen {mo.code} before voiding its logs — it is {mo.status}")
+
+    wo = next((w for w in mo.work_orders if str(w.id) == str(comp.work_order_id)), None)
+    if wo and wo.status == "CANCELLED":
+        raise HTTPException(status_code=400, detail=f"Work order {wo.code} is cancelled")
+    wo_wc_type = None
+    if wo and wo.work_center_id:
+        wo_wc_type = (await db.execute(
+            select(WorkCenter.center_type).filter(WorkCenter.id == wo.work_center_id)
+        )).scalar()
+        require_wo_scope(current_user, wo_wc_type)
+        wo_wc_type = (wo_wc_type or "").upper()
+
+    # Newest first: a later log on the same work order may have drawn the same
+    # beams or lots after this one, so undoing out of order would put back stock
+    # into a state that never existed.
+    later = [c for c in mo.completions
+             if c.id != comp.id and not c.voided_at
+             and str(c.work_order_id or "") == str(comp.work_order_id or "")
+             and c.created_at > comp.created_at]
+    if later:
+        newest = max(later, key=lambda c: c.created_at)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Void the newer log first ({float(newest.qty_completed):g} at "
+                   f"{newest.created_at:%d %b %H:%M}) — logs are undone newest first",
+        )
+
+    from app.models.stock_ledger import StockLedger
+    rows = (await db.execute(
+        select(StockLedger).options(selectinload(StockLedger.attribute_values))
+        .filter(StockLedger.completion_id == comp.id)
+        .order_by(StockLedger.created_at.desc())
+    )).scalars().all()
+    if not rows and comp.output_location_id:
+        raise HTTPException(
+            status_code=400,
+            detail="This log was posted before voiding existed, so its stock movements can't be traced — "
+                   "reject it and correct the stock by adjustment instead",
+        )
+
+    out_batch = comp.output_batch
+    if out_batch:
+        moved = (await db.execute(
+            select(StockLedger.reference_type, StockLedger.reference_id)
+            .filter(StockLedger.batch_id == out_batch.id,
+                    or_(StockLedger.completion_id.is_(None), StockLedger.completion_id != comp.id))
+            .order_by(StockLedger.created_at).limit(1)
+        )).first()
+        if moved:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Lot {out_batch.batch_number} has been used or moved since this log "
+                       f"({moved[0]} {moved[1]}) — undo that first",
+            )
+        if (await db.execute(select(BeamMount.id).filter(BeamMount.batch_id == out_batch.id).limit(1))).first():
+            raise HTTPException(
+                status_code=400,
+                detail=f"Beam {out_batch.batch_number} has been mounted on a loom — dismount it and undo that first",
+            )
+
+    note = f"Void log: {reason}"[:500]
+    for r in rows:
+        # no_spill: take back exactly what this row put down. An unlotted output
+        # already partly used is refused here rather than drawn off other lots.
+        await stock_service.add_stock_entry(
+            db, item_id=r.item_id, location_id=r.location_id, qty_change=-float(r.qty_change),
+            reference_type="Log Void", reference_id=mo.code,
+            attribute_value_ids=[v.id for v in r.attribute_values], batch_id=r.batch_id, color_id=r.color_id,
+            cones_change=-(r.qty_cones_change or 0), boxes_change=-(r.qty_boxes_change or 0),
+            drums_change=-(r.qty_drums_change or 0),
+            notes=note, no_spill=True, completion_id=comp.id,
+        )
+
+    # Warp the log ran dry came off the loom automatically; with it back on the
+    # beam, the mount goes back on too — unless that beam has been mounted again since.
+    drawn_lots = {r.batch_id for r in rows if r.batch_id and float(r.qty_change) < 0}
+    if drawn_lots and wo and wo.work_center_id:
+        for m in (await db.execute(
+            select(BeamMount).filter(
+                BeamMount.work_center_id == wo.work_center_id,
+                BeamMount.batch_id.in_(drawn_lots),
+                BeamMount.dismounted_by == "auto (depleted)",
+                BeamMount.dismounted_at >= comp.created_at,
+            )
+        )).scalars().all():
+            remounted = (await db.execute(
+                select(BeamMount.id).filter(BeamMount.batch_id == m.batch_id, BeamMount.mounted_at > m.mounted_at).limit(1)
+            )).first()
+            if not remounted:
+                m.dismounted_at = None
+                m.dismounted_by = None
+
+    now = datetime.utcnow()
+    for bc in (await db.execute(
+        select(BatchConsumption).filter(BatchConsumption.completion_id == comp.id)
+    )).scalars().all():
+        bc.voided_at = now
+    if out_batch:
+        # A dye bath that adopted this lot takes the next log's lot instead.
+        for run in (await db.execute(
+            select(DyeingRun).filter(DyeingRun.output_batch_id == out_batch.id)
+        )).scalars().all():
+            run.output_batch_id = None
+
+    # `rejected` is what every progress sum skips (see the model); qty_rejected stays
+    # 0 so it never reads as scrap.
+    comp.rejected = True
+    comp.voided_at = now
+    comp.voided_by = current_user.username
+    comp.void_reason = reason
+    await db.flush()
+
+    # Statuses fall back by the same rule that moved them forward on the log.
+    met_frac = 1 - await stock_service.measurement_tolerance_pct(db) / 100
+    auto_transitions: list[tuple[str, str, str, str]] = []
+    total_good = float((await db.execute(
+        select(func.sum(MOCompletion.qty_completed))
+        .filter(MOCompletion.mo_id == mo.id, MOCompletion.rejected == False)  # noqa: E712
+    )).scalar() or 0)
+    if mo.status == "DELIVERED" and total_good < float(mo.qty) * met_frac:
+        auto_transitions.append(("ManufacturingOrder", str(mo.id), mo.status, "IN_PROGRESS"))
+        mo.status = "IN_PROGRESS"
+        mo.actual_end_date = None
+    if wo and wo.status == "COMPLETED" and wo.qty:
+        wo_total = float((await db.execute(
+            select(func.sum(MOCompletion.qty_completed)).filter(
+                MOCompletion.work_order_id == wo.id, MOCompletion.rejected == False,  # noqa: E712
+            )
+        )).scalar() or 0)
+        if wo_total < float(wo.qty) * met_frac:
+            auto_transitions.append(("WorkOrder", str(wo.id), wo.status, "IN_PROGRESS"))
+            wo.status = "IN_PROGRESS"
+            wo.actual_end_date = None
+    if wo and wo_wc_type in ("DYEING", "CELUP"):
+        for run, was, now_status in await dyeing_run_service.sync_wo_runs(db, wo.id, wo_status=wo.status):
+            auto_transitions.append(("DyeingRun", str(run.id), was, now_status))
+    if mo.sales_order_id and mo.parent_mo_id is None:
+        await so_fulfilment_service.recompute_so_status(db, mo.sales_order_id)
+
+    await db.commit()
+    await audit_service.log_activity(
+        db, current_user.id, "VOID", "ManufacturingOrder", mo_id,
+        f"Voided log of {float(comp.qty_completed):g}"
+        + (f" (lot {out_batch.batch_number})" if out_batch else "")
+        + (f" on WO {wo.code}" if wo else "")
+        + f", {len(rows)} stock movement(s) reversed: {reason} — good total {total_good:g}/{mo.qty}",
+        changes={"completion_id": str(comp.id), "voided": [False, True]},
+    )
+    for entity_type, entity_id, was, now_status in auto_transitions:
+        await audit_service.log_activity(
+            db, current_user.id, "STATUS_CHANGE", entity_type, entity_id,
+            details=f"{was} -> {now_status} (automatic, log voided)",
+            changes={"status": [was, now_status]},
+        )
+    await manager.broadcast({"type": "MANUFACTURING_ORDER_UPDATE", **(await mo_progress_fields(db, mo, wo))})
+    await manager.broadcast({"type": "STOCK_UPDATE"})
+    if wo:
+        await manager.broadcast({"type": "WORK_ORDER_UPDATE", "wo_id": str(wo.id), "status": wo.status})
     await kpi_service.invalidate_and_broadcast(db, {"type": "KPI_UPDATE"})
 
     mo_map = await load_mo_tree(db, [mo.id])

@@ -112,13 +112,14 @@ const PCARD_LOTS: RowSourceDef = {
     id: 'pcard_lots',
     label: 'Lots to pack (on hand at the source location)',
     docTypes: [PACKING_CARD_DOC],
-    seedColumns: ['no', 'lot', 'size', 'qty'],
+    seedColumns: ['no', 'lot', 'size', 'qty', 'note'],
     columns: [
         { field: 'no', label: 'No' },
         { field: 'lot', label: 'Lot' },
         { field: 'size', label: 'Size' },
         { field: 'colour', label: 'Warna / Colour' },
         { field: 'qty', label: 'Qty on hand' },
+        { field: 'note', label: 'Catatan QC / QC note' },
     ],
     resolve: (ctx) => ({
         rows: (ctx.doc?.lots || []).map((b: any, i: number) => ({
@@ -128,6 +129,7 @@ const PCARD_LOTS: RowSourceDef = {
             size: lotSizeLabel(b) || '',
             colour: lotColorLabel(b)?.label || '',
             qty: `${Number(b.remaining || 0).toLocaleString()} ${ctx.doc?.po?.item_uom || ''}`.trim(),
+            note: b.quarantine_notes || '',
         })),
     }),
 };

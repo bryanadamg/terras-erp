@@ -188,7 +188,8 @@ async def machine_output_report(
     qty_good = func.sum(case((MOCompletion.rejected == False, MOCompletion.qty_completed), else_=0))  # noqa: E712
     qty_rej = func.sum(func.coalesce(MOCompletion.qty_rejected, 0))
 
-    conditions = [eff_wc.is_not(None)]
+    # A voided log was never real production: not a log, not output, not scrap.
+    conditions = [eff_wc.is_not(None), MOCompletion.voided_at.is_(None)]
     if start_date:
         conditions.append(MOCompletion.created_at >= start_date)
     if end_date:

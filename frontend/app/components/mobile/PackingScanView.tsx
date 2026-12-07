@@ -17,6 +17,7 @@ import {
 import { usePackagingTypes } from '../shared/usePackagingTypes';
 import { orderBasePerAlt, altToBase, baseToAlt } from '../shared/altUnit';
 import { API_BASE } from '../shared/apiBase';
+import { fetchPackingLots, packingSizeMismatch } from '../packing/packingLots';
 import { useScannerFocus } from '../shared/useScannerFocus';
 
 
@@ -181,12 +182,12 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
     useEffect(() => {
         (async () => {
             if (!po) return;
-            // Same variant scoping as the desktop picker: a hold bin carries every
-            // colour of this FG, and a lot of another shade is refused by the pack
-            // endpoint — offering it here would only be a 400 waiting to happen.
-            const vq = po.variant_key ? `&variant_key=${encodeURIComponent(po.variant_key)}` : '';
-            const res = await authFetch(`${API_BASE}/batches?item_id=${po.item_id}${vq}&for_packing_order_id=${po.id}`);
-            if (res.ok) setLots(await res.json() || []);
+            // The desktop pack modal's own list: this order's shade at its pack-from
+            // location, quarantine-held lots left out, and only the lots the order
+            // holds while it holds any. Its own fetch here once offered every lot of
+            // the item anywhere — another colour, another order's held pile.
+            const { available } = await fetchPackingLots(authFetch, po);
+            setLots(available.filter((b: any) => !packingSizeMismatch(b, po.size_label)));
         })();
     }, [po, authFetch]);
 
@@ -637,7 +638,7 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                                     <option value="">— select lot —</option>
                                     {lots.map((b: any) => (
                                         <option key={b.id} value={b.id}>
-                                            {b.batch_number}{b.remaining != null ? ` (${Number(b.remaining).toFixed(2)} sisa)` : ''}
+                                            {b.batch_number}{b.remaining != null ? ` (${Number(b.remaining).toFixed(2)} sisa)` : ''}{b.quarantine_notes ? ` · ${b.quarantine_notes}` : ''}
                                         </option>
                                     ))}
                                 </select>
