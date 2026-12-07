@@ -405,6 +405,13 @@ class MOCompletionResponse(ORMResponse):
     rejected_by: str | None = None
     # Defect store the scrap was quarantined into (null = written off / left in place)
     reject_location_id: UUID | None = None
+    # Voided (a wrongly entered log, undone). Also `rejected`, so it stops counting.
+    voided_at: datetime | None = None
+    voided_by: str | None = None
+    void_reason: str | None = None
+
+class MOCompletionVoid(BaseModel):
+    reason: str
 
 class BatchReject(BaseModel):
     """QC-reject a produced lot (from the Lot Management page)."""
@@ -1189,6 +1196,9 @@ class WorkOrderCompletionFlat(BaseModel):
     qty_rejected: float = 0.0   # scrapped out of this log entry (partial or whole)
     reject_reason: str | None = None
     reject_location_name: str | None = None  # defect store the scrap was moved into
+    voided_at: datetime | None = None
+    voided_by: str | None = None
+    void_reason: str | None = None
     output_batch_number: str | None = None   # output lot; drives per-bag label reprint on the WO list
     output_batch_notes: str | None = None    # clean operator note on that lot — printed on the bag label
 

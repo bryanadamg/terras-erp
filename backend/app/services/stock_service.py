@@ -271,11 +271,15 @@ async def add_stock_entry(
     notes: str | None = None,
     transfer_group_id=None,
     no_spill: bool = False,
+    completion_id=None,
 ):
     """`no_spill`: an undo of a specific posting (void a receipt, reverse a transfer)
     takes back exactly what that posting put down. A plain deduction normally draws a
     shortfall off the item's lots; here that would quietly take stock from unrelated
-    lots, so it is refused instead."""
+    lots, so it is refused instead.
+
+    `completion_id`: the production log (MOCompletion) this row belongs to, so voiding
+    that log can post the exact opposite of every row it wrote (lot spills included)."""
     batch_key = str(batch_id) if batch_id else ""
     cones_change = int(cones_change or 0)
     boxes_change = int(boxes_change or 0)
@@ -336,7 +340,7 @@ async def add_stock_entry(
                 await add_stock_entry(
                     db, item_id, location_id, -take, reference_type, reference_id,
                     attribute_value_ids=attribute_value_ids, batch_id=bid, color_id=color_id,
-                    notes=notes, transfer_group_id=transfer_group_id,
+                    notes=notes, transfer_group_id=transfer_group_id, completion_id=completion_id,
                 )
                 spill -= take
                 if spill <= 1e-9:
@@ -379,6 +383,7 @@ async def add_stock_entry(
         qty_drums_change=drums_change or None,
         notes=notes or None,
         transfer_group_id=transfer_group_id,
+        completion_id=completion_id,
     )
 
     if attribute_value_ids:

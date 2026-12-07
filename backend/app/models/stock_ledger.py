@@ -45,6 +45,12 @@ class StockLedger(Base):
     # Shared by the OUT and IN legs of one transfer (line), so the move can be
     # reversed as a unit. Null for every other movement and for old transfers.
     transfer_group_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
+    # The production log that wrote this row (output, consumption, lot spills). Voiding
+    # the log posts the opposite of exactly these rows. Null for every other movement
+    # and for logs posted before voiding existed — those can't be voided.
+    completion_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("mo_completions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     batch_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("batches.id", ondelete="SET NULL"), nullable=True, index=True

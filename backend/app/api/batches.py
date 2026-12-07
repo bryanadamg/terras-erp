@@ -271,7 +271,7 @@ async def _resolve_source_lots(db: AsyncSession, batches: list[Batch]) -> None:
     rows = await db.execute(
         select(BatchConsumption.output_batch_id, Batch.batch_number)
         .join(Batch, Batch.id == BatchConsumption.input_batch_id)
-        .filter(BatchConsumption.output_batch_id.in_(made_ids))
+        .filter(BatchConsumption.output_batch_id.in_(made_ids), BatchConsumption.voided_at.is_(None))
     )
     lot_map: dict = {}
     for out_id, number in rows.all():
@@ -1565,7 +1565,7 @@ async def trace_batch_forward(
     batch.item_name = batch.item.name if batch.item else None
 
     consumptions_result = await db.execute(
-        select(BatchConsumption).filter(BatchConsumption.input_batch_id == batch_id)
+        select(BatchConsumption).filter(BatchConsumption.input_batch_id == batch_id, BatchConsumption.voided_at.is_(None))
     )
     consumptions = consumptions_result.scalars().all()
 
@@ -1624,7 +1624,7 @@ async def trace_batch_backward(
         if depth >= 8:
             return node
         cons_result = await db.execute(
-            select(BatchConsumption).filter(BatchConsumption.output_batch_id == b.id)
+            select(BatchConsumption).filter(BatchConsumption.output_batch_id == b.id, BatchConsumption.voided_at.is_(None))
         )
         cons_rows = list(cons_result.scalars().all())
         # Beam-merge consumptions are pegged at MO level (output_batch_id NULL)
@@ -1641,6 +1641,7 @@ async def trace_batch_backward(
                     select(BatchConsumption).filter(
                         BatchConsumption.manufacturing_order_id == mo_id,
                         BatchConsumption.output_batch_id.is_(None),
+                        BatchConsumption.voided_at.is_(None),
                     )
                 )
                 cons_rows += list(extra.scalars().all())

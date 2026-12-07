@@ -226,6 +226,12 @@ class BatchConsumption(Base):
     )
     qty_consumed: Mapped[float] = mapped_column(Numeric(14, 4))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # The production log that drew this lot. When that log is voided the material
+    # went back, so the link stays for the record but drops out of lot tracing.
+    completion_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("mo_completions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    voided_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     input_batch = relationship("Batch", foreign_keys=[input_batch_id], back_populates="consumptions_as_input")
     output_batch = relationship("Batch", foreign_keys=[output_batch_id], back_populates="consumptions_as_output")

@@ -183,7 +183,9 @@ class ManufacturingOrder(Base):
     )
     batch_consumptions = relationship(
         "BatchConsumption",
-        primaryjoin="ManufacturingOrder.id == foreign(BatchConsumption.manufacturing_order_id)",
+        # Links of a voided log are kept for the record, not traced.
+        primaryjoin="and_(ManufacturingOrder.id == foreign(BatchConsumption.manufacturing_order_id), "
+                    "BatchConsumption.voided_at.is_(None))",
         lazy="noload",
     )
     completions: Mapped[List["MOCompletion"]] = relationship(
@@ -279,6 +281,15 @@ class MOCompletion(Base):
     reject_location_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True), ForeignKey("locations.id", ondelete="SET NULL"), nullable=True
     )
+    # Void: a wrongly entered log, undone by posting the opposite of its stock rows
+    # (see api/manufacturing.void_mo_completion). Kept, never deleted. A voided log
+    # is ALSO `rejected` (with qty_rejected 0) on purpose: `rejected` is what every
+    # progress, KPI and fulfilment sum already skips, so a voided log stops counting
+    # everywhere without each reader learning a second flag. voided_at is what tells
+    # it apart from a QC reject.
+    voided_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    voided_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    void_reason: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
 
     mo = relationship("ManufacturingOrder", back_populates="completions")
     work_order: Mapped[Optional["WorkOrder"]] = relationship("WorkOrder", back_populates="completions")

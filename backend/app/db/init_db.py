@@ -536,6 +536,7 @@ def seed_rbac(db):
             ("work_order.view", "View Work Orders"),
             ("work_order.export", "Export Work Orders Excel"),
             ("work_order.stage", "Stage Work Order Materials"),
+            ("work_order.void_log", "Void Production Logs"),
             # Weaving Monitor
             ("weaving_monitor.start", "Start Weaving Runs"),
             ("weaving_monitor.stop", "Stop Weaving Runs"),
