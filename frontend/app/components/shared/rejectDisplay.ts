@@ -33,3 +33,10 @@ export const rejectTitle = (
     c.reject_reason || null,
     c.reject_location_name ? `→ ${c.reject_location_name}` : null,
 ].filter(Boolean).join(' · ');
+
+/**
+ * A voided log is also `rejected` (so it stops counting), but it is an undone
+ * typing mistake, not scrap — badge and tooltip say so.
+ */
+export const voidTitle = (c: { voided_by?: string | null; void_reason?: string | null }): string =>
+    `Voided${c.voided_by ? ` by ${c.voided_by}` : ''}${c.void_reason ? `: ${c.void_reason}` : ''} — its stock movements were reversed`;

@@ -21,6 +21,7 @@ const REF_META: Record<string, RefMeta> = {
     'adjustment':             { label: 'Stock Adjustment',    tone: T.neutral },
     'Lot Opening':            { label: 'Lot Opening',         tone: T.neutral },
     'Manufacturing Order':    { label: 'Manufacturing',       tone: T.blue },
+    'Log Void':               { label: 'Log Void',            tone: T.red },
     'Work Order':             { label: 'Work Order',          tone: T.purple },
     'Staging':                { label: 'Staging',             tone: T.purple },
     'Staging On Line':        { label: 'Staged on Line',      tone: T.purple },

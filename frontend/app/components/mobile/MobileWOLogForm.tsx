@@ -13,7 +13,7 @@ import { xpFont as XP_FONT, CHIP_RADIUS, CodeChip } from '../shared/xpTheme';
 import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
 import { MobilePanel, MobileButton, MobileNotice, MobileSearchField } from './mobileTheme';
 import { LotChips } from '../shared/LotChips';
-import { rejectTitle } from '../shared/rejectDisplay';
+import { rejectTitle, voidTitle } from '../shared/rejectDisplay';
 import { API_BASE } from '../shared/apiBase';
 import { useData } from '../../context/DataContext';
 import { useTimezone } from '../../context/TimezoneContext';
@@ -445,10 +445,10 @@ export default function MobileWOLogForm({ mo, wo, onRefresh }: {
                                 <div key={c.id} style={{
                                     display: 'flex', alignItems: 'center', gap: 8, padding: '6px 4px',
                                     borderBottom: '1px solid #e0ded6', fontFamily: XP_FONT, fontSize: 11,
-                                    background: c.rejected ? '#fbe4e4' : undefined,
+                                    background: c.voided_at ? '#eeeeee' : c.rejected ? '#fbe4e4' : undefined,
                                 }}>
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontWeight: 'bold', textDecoration: c.rejected ? 'line-through' : 'none', color: c.rejected ? '#900' : undefined }}>
+                                        <div style={{ fontWeight: 'bold', textDecoration: c.rejected ? 'line-through' : 'none', color: c.voided_at ? '#777' : c.rejected ? '#900' : undefined }}>
                                             {parseFloat(c.qty_completed).toFixed(2)}
                                             {!c.rejected && (c.qty_rejected ?? 0) > 0 && (
                                                 <span title={rejectTitle(c, 'Partially rejected')} style={{ marginLeft: 4, fontSize: 10, color: '#900' }}>
@@ -461,7 +461,9 @@ export default function MobileWOLogForm({ mo, wo, onRefresh }: {
                                             {[pkg, c.operator_name, c.work_center_name, formatDateTime(c.created_at)].filter(Boolean).join(' · ')}
                                         </div>
                                     </div>
-                                    {c.rejected ? (
+                                    {c.voided_at ? (
+                                        <span style={{ fontSize: 10, fontWeight: 'bold', color: '#777' }} title={voidTitle(c)}>VOIDED</span>
+                                    ) : c.rejected ? (
                                         <span style={{ fontSize: 10, fontWeight: 'bold', color: '#900' }} title={rejectTitle(c, 'Rejected')}>REJECTED</span>
                                     ) : canPrintLabel && seq ? (
                                         <MobileButton compact icon="bi-tag" onClick={() => setLabels({ bags: [c], seq, mo })}>Label</MobileButton>

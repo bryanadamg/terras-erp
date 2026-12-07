@@ -14,7 +14,7 @@ import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { LV_STICKY_THEAD, lvPickerRow } from '../shared/listViewTheme';
 import { RowCheckbox } from '@bryanadamg/terras-ui/components/Table';
 import { LotChips } from '../shared/LotChips';
-import { rejectTitle } from '../shared/rejectDisplay';
+import { rejectTitle, voidTitle } from '../shared/rejectDisplay';
 import { API_BASE } from '../shared/apiBase';
 import { useUser } from '../../context/UserContext';
 
@@ -66,7 +66,13 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
     const [actualItems, setActualItems] = useState<ActualItem[]>([]);
     const [submitting, setSubmitting] = useState(false);
     // Bag labels: one sticker per weighed bag (= one lotted completion on this WO)
-    const canPrintLabel = useUser().hasPermission('work_order.print_label');
+    const { hasPermission } = useUser();
+    const canPrintLabel = hasPermission('work_order.print_label');
+    // Void: undo a wrongly entered log (stock movements reversed, the log kept
+    // marked voided). The server only takes the newest log of a work order.
+    const canVoid = hasPermission('work_order.void_log');
+    const [voiding, setVoiding] = useState<{ c: any; reason: string } | null>(null);
+    const [voidBusy, setVoidBusy] = useState(false);
     const [labelBags, setLabelBags] = useState<any[] | null>(null);
     const [labelSeqStart, setLabelSeqStart] = useState(1);
     // Set once a log saves a new bag: the form swaps for that bag's label preview,
@@ -122,6 +128,34 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
     };
 
     const completions = mo.completions ? [...mo.completions].reverse() : [];
+    const isNewest = (c: any) => !completions.some((o: any) => o.id !== c.id && !o.voided_at
+        && String(o.work_order_id || '') === String(c.work_order_id || '')
+        && new Date(o.created_at) > new Date(c.created_at));
+
+    const submitVoid = async () => {
+        if (!voiding || !voiding.reason.trim()) return;
+        setVoidBusy(true);
+        try {
+            const res = await authFetch(`${API_BASE}/manufacturing-orders/${mo.id}/completions/${voiding.c.id}/void`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: voiding.reason.trim() }),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.detail || 'Failed to void the log');
+            }
+            const updated = await res.json();
+            showToast(`Log of ${parseFloat(voiding.c.qty_completed).toFixed(2)} voided — its stock is back. Log the correct figure now.`, 'success');
+            setVoiding(null);
+            onSaved(updated);
+            onClose();
+        } catch (err: any) {
+            showToast(err.message, 'danger');
+        } finally {
+            setVoidBusy(false);
+        }
+    };
 
     const itemOptions = itemResults.map(itemToOption);
 
@@ -603,14 +637,14 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                                 <th style={{ padding: '2px 6px', textAlign: 'left', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)' }}>Machine</th>
                                                 <th style={{ padding: '2px 6px', textAlign: 'left', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)' }}>Items Used</th>
                                                 <th style={{ padding: '2px 6px', textAlign: 'left', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)' }}>Time</th>
-                                                <th style={{ padding: '2px 4px', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)', width: 42 }}></th>
+                                                <th style={{ padding: '2px 4px', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)', width: canVoid ? 84 : 42 }}></th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {completions.map((c: any, i: number) => (
-                                                <tr key={c.id} style={{ background: c.rejected ? '#fbe4e4' : i % 2 === 0 ? 'var(--terras-table-bg, #fff)' : 'var(--terras-row-stripe-sub, #fbfaf7)' }}>
+                                                <tr key={c.id} style={{ background: c.voided_at ? '#eeeeee' : c.rejected ? '#fbe4e4' : i % 2 === 0 ? 'var(--terras-table-bg, #fff)' : 'var(--terras-row-stripe-sub, #fbfaf7)' }}>
                                                     <td
-                                                        style={{ padding: '2px 6px', textAlign: 'right', fontWeight: 'bold', textDecoration: c.rejected ? 'line-through' : 'none', color: c.rejected ? '#900' : undefined }}
+                                                        style={{ padding: '2px 6px', textAlign: 'right', fontWeight: 'bold', textDecoration: c.rejected ? 'line-through' : 'none', color: c.voided_at ? '#777' : c.rejected ? '#900' : undefined }}
                                                         title={c.output_batch_number ? `Lot ${c.output_batch_number}` : undefined}
                                                     >
                                                         {parseFloat(c.qty_completed).toFixed(2)}
@@ -637,7 +671,11 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                                     <td style={{ padding: '2px 6px', color: '#555' }}>{tzDateTime(c.created_at)}</td>
                                                     <td style={{ padding: '2px 4px', textAlign: 'center' }}>
                                                         {/* QC disposition lives on the Lot Management page — read-only marker here */}
-                                                        {c.rejected ? (
+                                                        {c.voided_at ? (
+                                                            <span style={{ fontSize: 9, fontWeight: 'bold', color: '#777' }} title={voidTitle(c)}>
+                                                                VOIDED
+                                                            </span>
+                                                        ) : c.rejected ? (
                                                             <span style={{ fontSize: 9, fontWeight: 'bold', color: '#900' }} title={rejectTitle(c, 'Rejected')}>
                                                                 REJECTED
                                                             </span>
@@ -652,6 +690,17 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                                                 Label
                                                             </button>
                                                         ) : null}
+                                                        {!c.rejected && canVoid && isNewest(c) && (
+                                                            <button
+                                                                type="button"
+                                                                className={XP_BTN}
+                                                                onClick={() => setVoiding({ c, reason: '' })}
+                                                                style={{ ...xpBtn(), fontSize: 9, padding: '0 6px', marginLeft: 3 }}
+                                                                title="Void this log — entered wrongly. Its output comes back out of stock and the material goes back, then log the right figure."
+                                                            >
+                                                                Void
+                                                            </button>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -670,6 +719,31 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                         seqStart={labelSeqStart}
                         onClose={() => setLabelBags(null)}
                     />
+                )}
+                {voiding && (
+                    <ModalWrapper
+                        isOpen
+                        onClose={() => setVoiding(null)}
+                        title={<><i className="bi bi-arrow-counterclockwise me-2"></i>Void Log — {parseFloat(voiding.c.qty_completed).toFixed(2)}{voiding.c.output_batch_number ? ` (${voiding.c.output_batch_number})` : ''}</>}
+                        size="sm"
+                        modeless
+                        footer={<>
+                            <button type="button" className={XP_BTN} style={xpBtn()} onClick={() => setVoiding(null)}>Cancel</button>
+                            <button type="button" className={XP_BTN} disabled={!voiding.reason.trim() || voidBusy}
+                                style={voiding.reason.trim() && !voidBusy ? xpBtnBase({ ...BTN_TONES.danger, padding: '2px 14px' }) : { ...xpBtn(), opacity: 0.5 }}
+                                onClick={submitVoid}>
+                                {voidBusy ? 'Voiding...' : 'Void Log'}
+                            </button>
+                        </>}
+                    >
+                        <p style={{ fontFamily: xpFont, fontSize: 12, marginBottom: 8 }}>
+                            The log stays on record, marked voided. Its output is taken back out of stock and the
+                            material it used goes back to the lots and bins it came from. Then log the right figure.
+                        </p>
+                        <label style={xpLabel}>Reason</label>
+                        <textarea autoFocus rows={3} style={{ ...xpInput, resize: 'vertical' }}
+                            value={voiding.reason} onChange={e => setVoiding({ ...voiding, reason: e.target.value })} />
+                    </ModalWrapper>
                 )}
         </ModalWrapper>
     );
