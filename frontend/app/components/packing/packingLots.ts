@@ -10,6 +10,11 @@ export const packingSizeMismatch = (lot: any, orderSize: string | null | undefin
     return !!want && !!have && want !== have;
 };
 
+/** Client mirror of `stock_service._generate_variant_key`: sorted attribute ids,
+ *  then the colour folded in as a trailing `c:<uuid>`. */
+export const variantKeyOf = (attrIds: any[], colorId: any): string =>
+    [...attrIds.map(String).sort(), ...(colorId ? [`c:${colorId}`] : [])].join(',');
+
 /**
  * The lots a packing order can draw: stock on hand at its source location, in its
  * shade, not REJECTED. Quarantine-held lots come back counted, not offered — the
