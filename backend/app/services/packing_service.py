@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.batch import Batch, BatchConsumption
-from app.models.packing import PackingOrder, PackingCompletion
+from app.models.packing import PackingOrder, PackingCompletion, packing_order_values
 from app.models.packaging_type import PackagingType
 from app.models.pick_list import PickList, PickListLine
 from app.models.stock_balance import StockBalance
@@ -259,6 +259,18 @@ async def claim_lots(db: AsyncSession, po: PackingOrder, batch_ids) -> list[str]
         return []
     await assert_lots_unlocked(db, po.id, ids)
     await assert_lot_sizes_match(db, po, ids)
+    # Colour too: a lot of another shade is refused at pack time
+    # (`resolve_lot_variant`), so holding one strands it — never packed, never free.
+    attr_ids = (await db.execute(
+        select(packing_order_values.c.attribute_value_id)
+        .filter(packing_order_values.c.packing_order_id == po.id)
+    )).scalars().all()
+    want = _generate_variant_key([str(a) for a in attr_ids], po.color_id)
+    have = await carton_variant_keys(db, ids)
+    wrong = [str(b) for b, key in have.items() if not stock_service.variant_matches(want, key)]
+    if wrong:
+        names = (await db.execute(select(Batch.batch_number).filter(cast(Batch.id, String).in_(wrong)))).scalars().all()
+        raise ValueError(f"Lot(s) of another colour/variant can't be held by this order: {', '.join(sorted(names))}")
     batches = (await db.execute(
         select(Batch).filter(Batch.id.in_(ids), Batch.item_id == po.item_id)
     )).scalars().all()
