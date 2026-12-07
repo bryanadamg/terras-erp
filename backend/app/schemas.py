@@ -3428,6 +3428,7 @@ class BatchResponse(BaseModel):
     package_no: Optional[int] = None
     alt_qty: Optional[float] = None
     alt_uom: Optional[str] = None
+    alt_unit: Optional[str] = None  # alt_uom, or a carton's packing-order uom2 (list endpoints)
     # The packing order holding this lot (claimed off the desk); the pack form
     # preselects the order's own held lots first.
     locked_packing_order_id: Optional[UUID] = None

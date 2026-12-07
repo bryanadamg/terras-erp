@@ -97,3 +97,11 @@ def test_lot_create_with_alt_count(client, auth_headers):
     child = client.post(f"/api/batches/{lot['id']}/split", json={"qty": 5}, headers=auth_headers)
     assert child.status_code == 200, child.text
     assert (child.json()["alt_qty"], child.json()["alt_uom"]) == (6, "Pcs")
+
+    # The Lots list names the count's unit, so the split dialog can ask for it;
+    # a stated count goes into the new lot as typed instead of by weight.
+    listed = client.get(f"/api/batches/paginated?search={lot['batch_number']}", headers=auth_headers).json()["items"]
+    assert {b["id"]: b["alt_unit"] for b in listed}[lot["id"]] == "Pcs"
+    child2 = client.post(f"/api/batches/{lot['id']}/split", json={"qty": 1, "alt_qty": 4}, headers=auth_headers)
+    assert child2.status_code == 200, child2.text
+    assert child2.json()["alt_qty"] == 4
