@@ -192,8 +192,17 @@ BOARD_COLUMNS = {
 BOARD_TTL_SECONDS = 5 * 60
 # Done shows the most recently closed this many; open issues are always read in full.
 BOARD_DONE_LIMIT = 100
-# repo → (fetched at, items). Per worker; a few extra reads an hour is nothing.
-_board_cache: dict[str, tuple[float, list[dict]]] = {}
+# repo → (fetched at, items, untriaged count). Per worker; a few extra reads an hour is nothing.
+_board_cache: dict[str, tuple[float, list[dict], int]] = {}
+
+
+def untriaged_count(issues: list[dict]) -> int:
+    """Open reports not yet given a triage label — waiting for review, off the board."""
+    return sum(
+        1 for i in issues
+        if "pull_request" not in i and i["state"] == "open"
+        and not {label["name"] for label in i.get("labels", [])} & BOARD_COLUMNS.keys()
+    )
 
 
 def board_items(issues: list[dict]) -> list[dict]:
@@ -223,15 +232,20 @@ def board_items(issues: list[dict]) -> list[dict]:
     return items
 
 
-async def fetch_board(transport: httpx.AsyncBaseTransport | None = None) -> list[dict] | None:
-    """Board items for this app, cached; the last good copy if GitHub is down; None if never fetched."""
+def forget_board() -> None:
+    """Drop this worker's cached board, so a report just filed counts as pending at once."""
+    _board_cache.pop(os.getenv("FEEDBACK_GITHUB_REPO") or "", None)
+
+
+async def fetch_board(transport: httpx.AsyncBaseTransport | None = None) -> tuple[list[dict], int] | None:
+    """(board items, untriaged count) for this app, cached; the last good copy if GitHub is down; None if never fetched."""
     token = os.getenv("FEEDBACK_GITHUB_TOKEN")
     repo = os.getenv("FEEDBACK_GITHUB_REPO")
     if not token or not repo:
         return None
     cached = _board_cache.get(repo)
     if cached and time.monotonic() - cached[0] < BOARD_TTL_SECONDS:
-        return cached[1]
+        return cached[1], cached[2]
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
     try:
         async with httpx.AsyncClient(timeout=15, transport=transport) as client:
@@ -252,9 +266,9 @@ async def fetch_board(transport: httpx.AsyncBaseTransport | None = None) -> list
             })
             _expect(res, (200,), "list the closed issues")
             issues += res.json()
-        items = board_items(issues)
+        items, untriaged = board_items(issues), untriaged_count(issues)
     except (DeliveryError, httpx.HTTPError, ValueError, KeyError) as e:
         logger.warning("Feedback board not refreshed: %s", e)
-        return cached[1] if cached else None
-    _board_cache[repo] = (time.monotonic(), items)
-    return items
+        return (cached[1], cached[2]) if cached else None
+    _board_cache[repo] = (time.monotonic(), items, untriaged)
+    return items, untriaged

@@ -20,6 +20,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import get_current_user
@@ -73,6 +74,7 @@ async def submit_feedback(
     await db.commit()
 
     if await feedback_service.send_pending(db, only_id=row_id):
+        feedback_service.forget_board()
         return {"queued": False}
     response.status_code = 202
     return {"queued": True}
@@ -80,7 +82,14 @@ async def submit_feedback(
 
 # Open to every logged-in user: the board is how the floor sees what happened to
 # what it reported. Triaged titles only — see feedback_service.board_items.
+# `pending` is how many reports await review: still in the outbox, or filed but
+# not yet labelled. A count only — nothing says whose, so it stays anonymous.
 @router.get("/feedback/board")
-async def feedback_board(current_user: User = Depends(get_current_user)):
-    items = await feedback_service.fetch_board()
-    return {"available": items is not None, "items": items or []}
+async def feedback_board(
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(get_current_user),
+):
+    board = await feedback_service.fetch_board()
+    queued = (await db.execute(select(func.count()).select_from(FeedbackOutbox))).scalar_one()
+    items, untriaged = board or ([], 0)
+    return {"available": board is not None, "items": items, "pending": queued + untriaged}

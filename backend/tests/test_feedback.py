@@ -228,13 +228,14 @@ def test_board_caches_and_survives_github_going_down(client, auth_headers, monke
         return httpx.Response(200, json=[_issue(2, ["priority: urgent"])] if open_ else [])
 
     fetch = feedback_service.fetch_board
-    assert [i["number"] for i in client.portal.call(fetch, httpx.MockTransport(up))] == [2]
+    items, untriaged = client.portal.call(fetch, httpx.MockTransport(up))
+    assert [i["number"] for i in items] == [2] and untriaged == 0
     client.portal.call(fetch, httpx.MockTransport(up))
     assert calls == ["terras-erp", "terras-erp"]  # open + closed once; second read came from the cache
 
     monkeypatch.setattr(feedback_service, "BOARD_TTL_SECONDS", 0)
     down = httpx.MockTransport(lambda r: httpx.Response(502))
-    assert [i["number"] for i in client.portal.call(fetch, down)] == [2]  # last good copy
+    assert [i["number"] for i in client.portal.call(fetch, down)[0]] == [2]  # last good copy
 
     monkeypatch.setattr(feedback_service, "_board_cache", {})
     assert client.portal.call(fetch, down) is None
@@ -257,7 +258,7 @@ def test_board_reads_every_open_page_but_only_the_latest_closed(client, monkeypa
         nxt = "https://api.github.com/repos/o/paging-test/issues?labels=terras-erp&state=open&per_page=100&page=2"
         return httpx.Response(200, json=[_issue(5, ["priority: urgent"])], headers={"Link": f'<{nxt}>; rel="next"'})
 
-    items = client.portal.call(feedback_service.fetch_board, httpx.MockTransport(gh))
+    items, _ = client.portal.call(feedback_service.fetch_board, httpx.MockTransport(gh))
     assert [(i["number"], i["column"]) for i in items] == [(5, "urgent"), (1, "feature"), (9, "done")]
     assert closed_params == [{"labels": "terras-erp", "state": "closed", "sort": "updated",
                               "per_page": str(feedback_service.BOARD_DONE_LIMIT)}]
@@ -267,4 +268,16 @@ def test_board_route_says_when_it_is_unavailable(client, auth_headers, monkeypat
     monkeypatch.delenv("FEEDBACK_GITHUB_TOKEN", raising=False)
     assert client.get("/api/feedback/board").status_code == 401
     res = client.get("/api/feedback/board", headers=auth_headers)
-    assert res.json() == {"available": False, "items": []}
+    body = res.json()
+    assert (body["available"], body["items"]) == (False, [])
+    assert isinstance(body["pending"], int)  # outbox rows still count while GitHub is out of reach
+
+
+def test_pending_counts_open_reports_not_yet_triaged():
+    assert feedback_service.untriaged_count([
+        _issue(1, []),                                           # waiting for review
+        _issue(2, ["bug"]),                                      # a non-triage label isn't review
+        _issue(3, ["priority: high"]),                           # triaged: on the board
+        _issue(4, [], state="closed", state_reason="not_planned"),
+        _issue(5, [], pull_request={}),
+    ]) == 2
