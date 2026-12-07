@@ -15,6 +15,20 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-07
+
+### Added
+- Split a lot by its alt-unit count (Gross, Yd, Pcs). The split dialog takes the count and fills in the weight in proportion, for the operator to correct to the scale reading. Stock still moves by the weighed kg, and the new lot keeps the count as typed
+- The Feedback Board has a New Feedback button, and shows how many sent reports are still waiting to be reviewed
+- A Done card on the Feedback Board keeps a chip saying whether it was urgent, a weekend fix, a later one or a feature
+
+### Changed
+- The Feedback Board draws its columns at once while it loads, so New Feedback can be used before the reports arrive
+
+### Fixed
+- The Feedback Board shows every open report however long ago it was last touched, not only the 100 most recently updated
+- Feedback screenshots are stored in a new place each month, so reports with screenshots keep getting through as they pile up
+
 ## [1.21.0] - 2026-12-07
 
 ### Added
