@@ -15,6 +15,11 @@ export const packingSizeMismatch = (lot: any, orderSize: string | null | undefin
  * shade, not REJECTED. Quarantine-held lots come back counted, not offered — the
  * server hard-blocks packing them (assert_lots_released), so offering them would
  * just be a checkbox that always 400s on submit.
+ *
+ * An order holding lots (ticked on New Packing Order / claimed off Quarantine
+ * Packing) is offered only those while any still has stock: it was cut to pack
+ * that pile out, and showing the other free lots beside it is how one gets ticked
+ * by mistake. Once the pile is drained, the free pool comes back.
  */
 export async function fetchPackingLots(authFetch: any, po: any): Promise<{ available: any[]; heldCount: number }> {
     if (!po.source_location_id) return { available: [], heldCount: 0 };
@@ -30,7 +35,9 @@ export async function fetchPackingLots(authFetch: any, po: any): Promise<{ avail
     );
     const list = res.ok ? (await res.json() || []) : [];
     const withStock = (list || []).filter((b: any) => (b.remaining ?? 0) > 0 && b.quality_status !== 'REJECTED');
-    return { available: withStock.filter((b: any) => !b.held), heldCount: withStock.filter((b: any) => b.held).length };
+    const free = withStock.filter((b: any) => !b.held);
+    const own = free.filter((b: any) => String(b.locked_packing_order_id || '') === String(po.id));
+    return { available: own.length ? own : free, heldCount: withStock.filter((b: any) => b.held).length };
 }
 
 /**
