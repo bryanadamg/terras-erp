@@ -87,9 +87,11 @@ const BOM_STEP_LINES: RowSourceDef = {
         const bomLines = usedAllLines ? allBomLines : stepLines;
 
         // Actual consumed materials logged against this WO, summed across completions.
+        // A voided log's material went back to stock, so it is not "used" — a QC
+        // reject's material was, so only the void is skipped.
         const actualByItem: Record<string, number> = {};
         (mo?.completions || [])
-            .filter((c: any) => String(c.work_order_id || '') === String(wo.id))
+            .filter((c: any) => String(c.work_order_id || '') === String(wo.id) && !c.voided_at)
             .forEach((c: any) =>
                 (c.actual_items || []).forEach((ai: any) => {
                     const k = String(ai.item_id);
