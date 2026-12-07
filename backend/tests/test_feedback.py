@@ -41,13 +41,13 @@ def fake_github(calls=None, fail_issue=False):
         if calls is not None:
             calls.append((request.method, request.url.host, request.url.path))
         path = request.url.path
-        if path.endswith("/releases/tags/screenshots"):
+        if "/releases/tags/screenshots-" in path:
             return httpx.Response(404)
         if path.endswith("/releases"):
             return httpx.Response(201, json={"id": 7})
         if request.url.host == "uploads.github.com":
             name = request.url.params["name"]
-            return httpx.Response(201, json={"browser_download_url": f"https://github.com/o/r/releases/download/screenshots/{name}"})
+            return httpx.Response(201, json={"browser_download_url": f"https://github.com/o/r/releases/download/screenshots-2026-10/{name}"})
         if path.endswith("/issues"):
             return httpx.Response(500 if fail_issue else 201, json={})
         return httpx.Response(404)
@@ -98,8 +98,9 @@ def test_upload_creates_the_release_once_then_uploads_each_asset(client):
             return await upload_screenshots(c, "o/r", {}, [(PNG, "png"), (PNG, "png")], date(2026, 10, 21))
 
     urls = client.portal.call(run)
-    assert len(urls) == 2 and all(u.startswith("https://github.com/o/r/releases/download/screenshots/2026-10-21-") for u in urls)
+    assert len(urls) == 2 and all(u.startswith("https://github.com/o/r/releases/download/screenshots-2026-10/2026-10-21-") for u in urls)
     assert [c[0] for c in calls] == ["GET", "POST", "POST", "POST"]
+    assert calls[0][2] == "/repos/o/r/releases/tags/screenshots-2026-10"  # one release per month
     assert calls[2][1:] == ("uploads.github.com", "/repos/o/r/releases/7/assets")
 
 
@@ -222,12 +223,13 @@ def test_board_caches_and_survives_github_going_down(client, auth_headers, monke
 
     def up(request):
         calls.append(request.url.params["labels"])
-        return httpx.Response(200, json=[_issue(2, ["priority: urgent"])])
+        open_ = request.url.params["state"] == "open"
+        return httpx.Response(200, json=[_issue(2, ["priority: urgent"])] if open_ else [])
 
     fetch = feedback_service.fetch_board
     assert [i["number"] for i in client.portal.call(fetch, httpx.MockTransport(up))] == [2]
     client.portal.call(fetch, httpx.MockTransport(up))
-    assert calls == ["terras-erp"]  # second read came from the cache
+    assert calls == ["terras-erp", "terras-erp"]  # open + closed once; second read came from the cache
 
     monkeypatch.setattr(feedback_service, "BOARD_TTL_SECONDS", 0)
     down = httpx.MockTransport(lambda r: httpx.Response(502))
@@ -235,6 +237,29 @@ def test_board_caches_and_survives_github_going_down(client, auth_headers, monke
 
     monkeypatch.setattr(feedback_service, "_board_cache", {})
     assert client.portal.call(fetch, down) is None
+
+
+def test_board_reads_every_open_page_but_only_the_latest_closed(client, monkeypatch):
+    """An open issue nobody touched lately sits on a later page; it must still show."""
+    monkeypatch.setenv("FEEDBACK_GITHUB_TOKEN", "t")
+    monkeypatch.setenv("FEEDBACK_GITHUB_REPO", "o/paging-test")
+    monkeypatch.setattr(feedback_service, "_board_cache", {})
+    closed_params = []
+
+    def gh(request):
+        p = request.url.params
+        if p.get("state") == "closed":
+            closed_params.append(dict(p))
+            return httpx.Response(200, json=[_issue(9, ["priority: high"], state="closed", state_reason="completed")])
+        if p.get("page") == "2":
+            return httpx.Response(200, json=[_issue(1, ["type: feature"])])
+        nxt = "https://api.github.com/repos/o/paging-test/issues?labels=terras-erp&state=open&per_page=100&page=2"
+        return httpx.Response(200, json=[_issue(5, ["priority: urgent"])], headers={"Link": f'<{nxt}>; rel="next"'})
+
+    items = client.portal.call(feedback_service.fetch_board, httpx.MockTransport(gh))
+    assert [(i["number"], i["column"]) for i in items] == [(5, "urgent"), (1, "feature"), (9, "done")]
+    assert closed_params == [{"labels": "terras-erp", "state": "closed", "sort": "updated",
+                              "per_page": str(feedback_service.BOARD_DONE_LIMIT)}]
 
 
 def test_board_route_says_when_it_is_unavailable(client, auth_headers, monkeypatch):
