@@ -212,6 +212,7 @@ def test_board_shows_only_triaged_reports_and_never_the_body():
     ])
     assert [(i["number"], i["column"]) for i in items] == [(2, "urgent"), (3, "feature"), (4, "done"), (7, "high")]
     assert items[2]["version"] == "v1.20.0" and items[2]["closed_on"] == "2026-12-03"
+    assert items[2]["triage"] == "high"  # a Done card keeps the priority it was fixed under
     assert all("body" not in i for i in items)
 
 

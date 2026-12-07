@@ -205,6 +205,7 @@ def board_items(issues: list[dict]) -> list[dict]:
         column = next((col for label, col in BOARD_COLUMNS.items() if label in labels), None)
         if column is None:
             continue  # not triaged yet
+        triage = column  # kept on a Done card, so the board still shows it was urgent
         if issue["state"] == "closed":
             if issue.get("state_reason") != "completed":
                 continue  # duplicate / won't do: not "done", just gone
@@ -213,6 +214,7 @@ def board_items(issues: list[dict]) -> list[dict]:
             "number": issue["number"],
             "title": issue["title"],
             "column": column,
+            "triage": triage,
             "opened_on": issue["created_at"][:10],
             "closed_on": (issue.get("closed_at") or "")[:10] or None,
             # Set a milestone named after the release (e.g. v1.20.0) to show it.

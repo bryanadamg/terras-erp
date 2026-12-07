@@ -7,7 +7,8 @@ import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE } from '../shared/apiBase';
 import { ShellWindow, ShellTitleBar, scrollAreaStyle } from '../shared/shellTheme';
 import { lvRow, lvTd } from '../shared/listViewTheme';
-import { CodeChip, XPEmptyState, XPLoading, XPStatusBar } from '../shared/xpTheme';
+import { Chip, CodeChip, familyTint, XPEmptyState, XPLoading, XPStatusBar } from '../shared/xpTheme';
+import type { StatusFamily } from '../shared/xpTheme';
 
 // Shared board of feedback reports, read back from the GitHub inbox by
 // GET /feedback/board. Shows a report only once it has been triaged (labelled),
@@ -19,6 +20,7 @@ interface BoardItem {
     number: number;
     title: string;
     column: Column;
+    triage: Exclude<Column, 'done'>;  // the column it sat in before Done
     opened_on: string;
     closed_on: string | null;
     version: string | null;
@@ -31,6 +33,9 @@ const COLUMNS: { key: Column; tone: ShellTone; icon: string }[] = [
     { key: 'feature', tone: 'blue', icon: 'bi-stars' },
     { key: 'done', tone: 'green', icon: 'bi-check2-circle' },
 ];
+
+// Chip palette per triage column, so a Done card still says what it was fixed as.
+const TRIAGE_FAMILY: Record<BoardItem['triage'], StatusFamily> = { urgent: 'red', high: 'amber', low: 'gray', feature: 'blue' };
 
 const UNAVAILABLE = { available: false, items: [] as BoardItem[] };
 
@@ -74,7 +79,10 @@ export default function FeedbackBoardView() {
                                                         </td>
                                                         <td style={{ ...lvTd(), borderRight: 'none', wordBreak: 'break-word' }}>
                                                             <div>{item.title}</div>
-                                                            <div style={{ fontSize: 9, color: '#666' }}>
+                                                            <div style={{ fontSize: 9, color: '#666', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                                                {col.key === 'done' && item.triage && (
+                                                                    <Chip size="xs" tone={familyTint(TRIAGE_FAMILY[item.triage])}>{t(`fb_tag_${item.triage}`)}</Chip>
+                                                                )}
                                                                 {col.key === 'done'
                                                                     ? `${t('fb_fixed')} · ${item.version ?? item.closed_on}`
                                                                     : item.opened_on}
