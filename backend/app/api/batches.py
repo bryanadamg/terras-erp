@@ -5,6 +5,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import selectinload, joinedload, aliased
 from app.db.session import get_async_db
 from app.models.batch import Batch, BatchConsumption, BeamMount
+from app.models.packing import PackingOrder
 from app.models.manufacturing import MOCompletion, MOCompletionItem
 from app.models.item import Item
 from app.services.item_service import category_scope_clause, category_scope_ids, require_category_scope
@@ -601,7 +602,16 @@ async def _enrich_batches(db: AsyncSession, batches: list[Batch], location_id: u
         )
         mount_map = {str(bid): (wc_id, code or name) for bid, wc_id, code, name in mres.all()}
 
+    # Unit of the lot's counted alt qty: a carton reads it off its packing order's
+    # selling unit (`uom2`), a hand-made lot carries its own `alt_uom`.
+    carton_units: dict = {}
+    po_ids = {b.packing_order_id for b in batches if b.packing_order_id and b.alt_qty is not None}
+    if po_ids:
+        ures = await db.execute(select(PackingOrder.id, PackingOrder.uom2).where(PackingOrder.id.in_(po_ids)))
+        carton_units = dict(ures.all())
+
     for b in batches:
+        b.alt_unit = b.alt_uom or carton_units.get(b.packing_order_id)
         b.remaining = remaining_map.get(str(b.id), 0.0)
         b.location_id, b.location_name = location_map.get(str(b.id), (None, None))
         b.variant_key = variant_map.get(str(b.id))

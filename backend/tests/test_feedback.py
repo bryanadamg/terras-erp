@@ -41,13 +41,13 @@ def fake_github(calls=None, fail_issue=False):
         if calls is not None:
             calls.append((request.method, request.url.host, request.url.path))
         path = request.url.path
-        if path.endswith("/releases/tags/screenshots"):
+        if "/releases/tags/screenshots-" in path:
             return httpx.Response(404)
         if path.endswith("/releases"):
             return httpx.Response(201, json={"id": 7})
         if request.url.host == "uploads.github.com":
             name = request.url.params["name"]
-            return httpx.Response(201, json={"browser_download_url": f"https://github.com/o/r/releases/download/screenshots/{name}"})
+            return httpx.Response(201, json={"browser_download_url": f"https://github.com/o/r/releases/download/screenshots-2026-10/{name}"})
         if path.endswith("/issues"):
             return httpx.Response(500 if fail_issue else 201, json={})
         return httpx.Response(404)
@@ -98,8 +98,9 @@ def test_upload_creates_the_release_once_then_uploads_each_asset(client):
             return await upload_screenshots(c, "o/r", {}, [(PNG, "png"), (PNG, "png")], date(2026, 10, 21))
 
     urls = client.portal.call(run)
-    assert len(urls) == 2 and all(u.startswith("https://github.com/o/r/releases/download/screenshots/2026-10-21-") for u in urls)
+    assert len(urls) == 2 and all(u.startswith("https://github.com/o/r/releases/download/screenshots-2026-10/2026-10-21-") for u in urls)
     assert [c[0] for c in calls] == ["GET", "POST", "POST", "POST"]
+    assert calls[0][2] == "/repos/o/r/releases/tags/screenshots-2026-10"  # one release per month
     assert calls[2][1:] == ("uploads.github.com", "/repos/o/r/releases/7/assets")
 
 
@@ -211,6 +212,7 @@ def test_board_shows_only_triaged_reports_and_never_the_body():
     ])
     assert [(i["number"], i["column"]) for i in items] == [(2, "urgent"), (3, "feature"), (4, "done"), (7, "high")]
     assert items[2]["version"] == "v1.20.0" and items[2]["closed_on"] == "2026-12-03"
+    assert items[2]["triage"] == "high"  # a Done card keeps the priority it was fixed under
     assert all("body" not in i for i in items)
 
 
@@ -222,23 +224,60 @@ def test_board_caches_and_survives_github_going_down(client, auth_headers, monke
 
     def up(request):
         calls.append(request.url.params["labels"])
-        return httpx.Response(200, json=[_issue(2, ["priority: urgent"])])
+        open_ = request.url.params["state"] == "open"
+        return httpx.Response(200, json=[_issue(2, ["priority: urgent"])] if open_ else [])
 
     fetch = feedback_service.fetch_board
-    assert [i["number"] for i in client.portal.call(fetch, httpx.MockTransport(up))] == [2]
+    items, untriaged = client.portal.call(fetch, httpx.MockTransport(up))
+    assert [i["number"] for i in items] == [2] and untriaged == 0
     client.portal.call(fetch, httpx.MockTransport(up))
-    assert calls == ["terras-erp"]  # second read came from the cache
+    assert calls == ["terras-erp", "terras-erp"]  # open + closed once; second read came from the cache
 
     monkeypatch.setattr(feedback_service, "BOARD_TTL_SECONDS", 0)
     down = httpx.MockTransport(lambda r: httpx.Response(502))
-    assert [i["number"] for i in client.portal.call(fetch, down)] == [2]  # last good copy
+    assert [i["number"] for i in client.portal.call(fetch, down)[0]] == [2]  # last good copy
 
     monkeypatch.setattr(feedback_service, "_board_cache", {})
     assert client.portal.call(fetch, down) is None
+
+
+def test_board_reads_every_open_page_but_only_the_latest_closed(client, monkeypatch):
+    """An open issue nobody touched lately sits on a later page; it must still show."""
+    monkeypatch.setenv("FEEDBACK_GITHUB_TOKEN", "t")
+    monkeypatch.setenv("FEEDBACK_GITHUB_REPO", "o/paging-test")
+    monkeypatch.setattr(feedback_service, "_board_cache", {})
+    closed_params = []
+
+    def gh(request):
+        p = request.url.params
+        if p.get("state") == "closed":
+            closed_params.append(dict(p))
+            return httpx.Response(200, json=[_issue(9, ["priority: high"], state="closed", state_reason="completed")])
+        if p.get("page") == "2":
+            return httpx.Response(200, json=[_issue(1, ["type: feature"])])
+        nxt = "https://api.github.com/repos/o/paging-test/issues?labels=terras-erp&state=open&per_page=100&page=2"
+        return httpx.Response(200, json=[_issue(5, ["priority: urgent"])], headers={"Link": f'<{nxt}>; rel="next"'})
+
+    items, _ = client.portal.call(feedback_service.fetch_board, httpx.MockTransport(gh))
+    assert [(i["number"], i["column"]) for i in items] == [(5, "urgent"), (1, "feature"), (9, "done")]
+    assert closed_params == [{"labels": "terras-erp", "state": "closed", "sort": "updated",
+                              "per_page": str(feedback_service.BOARD_DONE_LIMIT)}]
 
 
 def test_board_route_says_when_it_is_unavailable(client, auth_headers, monkeypatch):
     monkeypatch.delenv("FEEDBACK_GITHUB_TOKEN", raising=False)
     assert client.get("/api/feedback/board").status_code == 401
     res = client.get("/api/feedback/board", headers=auth_headers)
-    assert res.json() == {"available": False, "items": []}
+    body = res.json()
+    assert (body["available"], body["items"]) == (False, [])
+    assert isinstance(body["pending"], int)  # outbox rows still count while GitHub is out of reach
+
+
+def test_pending_counts_open_reports_not_yet_triaged():
+    assert feedback_service.untriaged_count([
+        _issue(1, []),                                           # waiting for review
+        _issue(2, ["bug"]),                                      # a non-triage label isn't review
+        _issue(3, ["priority: high"]),                           # triaged: on the board
+        _issue(4, [], state="closed", state_reason="not_planned"),
+        _issue(5, [], pull_request={}),
+    ]) == 2

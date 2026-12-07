@@ -11,8 +11,8 @@ report is sent by exactly one of them. The one way to send twice is a crash
 between GitHub accepting the issue and the row's delete committing; triage
 closes the duplicate.
 
-Screenshots are stored as assets of the inbox repo's `screenshots` release and
-shown inline in the issue — release assets rather than committed files: each
+Screenshots are stored as assets of the inbox repo's monthly `screenshots-YYYY-MM`
+release (one release per month: GitHub caps a release's asset count) and shown inline in the issue — release assets rather than committed files: each
 can be deleted on its own without rewriting git history, and in a private repo
 they render only for people with access to it. The token therefore needs
 Contents: write as well as Issues.
@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 APP_NAME = "terras-erp"
 GITHUB_API = "https://api.github.com"
-SCREENSHOT_RELEASE = "screenshots"
+SCREENSHOT_RELEASE = "screenshots-{:%Y-%m}"  # formatted with the report's day
 # Mirrors the dialog's own limits (terras-ui FeedbackDialog).
 MAX_SHOTS = 3
 MAX_SHOT_BYTES = 4 * 1024 * 1024
@@ -95,12 +95,13 @@ def _expect(res: httpx.Response, codes: tuple[int, ...], what: str) -> None:
 async def upload_screenshots(
     client: httpx.AsyncClient, repo: str, headers: dict, shots: Sequence[tuple[bytes, str]], day: date
 ) -> list[str]:
-    """Upload each image as an asset of the `screenshots` release; return their URLs."""
-    res = await client.get(f"{GITHUB_API}/repos/{repo}/releases/tags/{SCREENSHOT_RELEASE}", headers=headers)
+    """Upload each image as an asset of that month's screenshots release; return their URLs."""
+    tag = SCREENSHOT_RELEASE.format(day)
+    res = await client.get(f"{GITHUB_API}/repos/{repo}/releases/tags/{tag}", headers=headers)
     if res.status_code == 404:
         res = await client.post(f"{GITHUB_API}/repos/{repo}/releases", headers=headers, json={
-            "tag_name": SCREENSHOT_RELEASE,
-            "name": SCREENSHOT_RELEASE,
+            "tag_name": tag,
+            "name": tag,
             "body": "Storage for feedback screenshots. Delete an asset to remove its image from the issue.",
             "prerelease": True,
         })
@@ -189,8 +190,19 @@ BOARD_COLUMNS = {
     "type: feature": "feature",
 }
 BOARD_TTL_SECONDS = 5 * 60
-# repo → (fetched at, items). Per worker; a few extra reads an hour is nothing.
-_board_cache: dict[str, tuple[float, list[dict]]] = {}
+# Done shows the most recently closed this many; open issues are always read in full.
+BOARD_DONE_LIMIT = 100
+# repo → (fetched at, items, untriaged count). Per worker; a few extra reads an hour is nothing.
+_board_cache: dict[str, tuple[float, list[dict], int]] = {}
+
+
+def untriaged_count(issues: list[dict]) -> int:
+    """Open reports not yet given a triage label — waiting for review, off the board."""
+    return sum(
+        1 for i in issues
+        if "pull_request" not in i and i["state"] == "open"
+        and not {label["name"] for label in i.get("labels", [])} & BOARD_COLUMNS.keys()
+    )
 
 
 def board_items(issues: list[dict]) -> list[dict]:
@@ -202,6 +214,7 @@ def board_items(issues: list[dict]) -> list[dict]:
         column = next((col for label, col in BOARD_COLUMNS.items() if label in labels), None)
         if column is None:
             continue  # not triaged yet
+        triage = column  # kept on a Done card, so the board still shows it was urgent
         if issue["state"] == "closed":
             if issue.get("state_reason") != "completed":
                 continue  # duplicate / won't do: not "done", just gone
@@ -210,6 +223,7 @@ def board_items(issues: list[dict]) -> list[dict]:
             "number": issue["number"],
             "title": issue["title"],
             "column": column,
+            "triage": triage,
             "opened_on": issue["created_at"][:10],
             "closed_on": (issue.get("closed_at") or "")[:10] or None,
             # Set a milestone named after the release (e.g. v1.20.0) to show it.
@@ -218,27 +232,43 @@ def board_items(issues: list[dict]) -> list[dict]:
     return items
 
 
-async def fetch_board(transport: httpx.AsyncBaseTransport | None = None) -> list[dict] | None:
-    """Board items for this app, cached; the last good copy if GitHub is down; None if never fetched."""
+def forget_board() -> None:
+    """Drop this worker's cached board, so a report just filed counts as pending at once."""
+    _board_cache.pop(os.getenv("FEEDBACK_GITHUB_REPO") or "", None)
+
+
+async def fetch_board(transport: httpx.AsyncBaseTransport | None = None) -> tuple[list[dict], int] | None:
+    """(board items, untriaged count) for this app, cached; the last good copy if GitHub is down; None if never fetched."""
     token = os.getenv("FEEDBACK_GITHUB_TOKEN")
     repo = os.getenv("FEEDBACK_GITHUB_REPO")
     if not token or not repo:
         return None
     cached = _board_cache.get(repo)
     if cached and time.monotonic() - cached[0] < BOARD_TTL_SECONDS:
-        return cached[1]
+        return cached[1], cached[2]
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
     try:
         async with httpx.AsyncClient(timeout=15, transport=transport) as client:
-            # ponytail: one page of the 100 most recently updated issues; old
-            # done items fall off the end, page through if the board needs history.
+            # Every open issue, page by page, so one nobody has touched lately
+            # can't be pushed off the board by newer reports; then only the
+            # latest closed ones, so Done stays a recent list.
+            issues: list[dict] = []
+            url, params = f"{GITHUB_API}/repos/{repo}/issues", {
+                "labels": APP_NAME, "state": "open", "per_page": 100,
+            }
+            while url:
+                res = await client.get(url, headers=headers, params=params)
+                _expect(res, (200,), "list the open issues")
+                issues += res.json()
+                url, params = res.links.get("next", {}).get("url"), None  # next URL carries its own query
             res = await client.get(f"{GITHUB_API}/repos/{repo}/issues", headers=headers, params={
-                "labels": APP_NAME, "state": "all", "sort": "updated", "per_page": 100,
+                "labels": APP_NAME, "state": "closed", "sort": "updated", "per_page": BOARD_DONE_LIMIT,
             })
-        _expect(res, (200,), "list the issues")
-        items = board_items(res.json())
+            _expect(res, (200,), "list the closed issues")
+            issues += res.json()
+        items, untriaged = board_items(issues), untriaged_count(issues)
     except (DeliveryError, httpx.HTTPError, ValueError, KeyError) as e:
         logger.warning("Feedback board not refreshed: %s", e)
-        return cached[1] if cached else None
-    _board_cache[repo] = (time.monotonic(), items)
-    return items
+        return (cached[1], cached[2]) if cached else None
+    _board_cache[repo] = (time.monotonic(), items, untriaged)
+    return items, untriaged

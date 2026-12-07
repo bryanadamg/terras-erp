@@ -86,6 +86,9 @@ interface Batch {
   po_number: string | null;
   // Set when the lot is a packed carton (PU-); routes Print Label to the carton sticker.
   packing_order_id: string | null;
+  // Counted alt-unit figure beside the kg (12 Pcs, 7 Gross) and its unit.
+  alt_qty?: number | null;
+  alt_unit?: string | null;
 }
 
 interface BatchConsumption {
@@ -340,6 +343,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
   // its label. Same /batches/{id}/split the dyeing stager uses for leftovers.
   const [splitBatch, setSplitBatch] = useState<Batch | null>(null);
   const [splitQty, setSplitQty] = useState('');
+  const [splitAlt, setSplitAlt] = useState('');
   const [splitReason, setSplitReason] = useState('');
   const [splitting, setSplitting] = useState(false);
   const [lotLabels, setLotLabels] = useState<any[] | null>(null);
@@ -347,7 +351,18 @@ export default function BatchesView({ items, locations, categories, workCenters,
   const openSplit = (b: Batch) => {
     setSplitBatch(b);
     setSplitQty('');
+    setSplitAlt('');
     setSplitReason('');
+  };
+
+  // Typing the alt count pre-fills the kg in proportion to the lot's own count —
+  // a starting figure only; the operator overwrites it with the scale reading.
+  const onSplitAltChange = (v: string) => {
+    setSplitAlt(v);
+    const a = parseFloat(v);
+    const parentAlt = Number(splitBatch?.alt_qty ?? 0);
+    const rem = Number(splitBatch?.remaining ?? 0);
+    if (a > 0 && parentAlt > 0 && rem > 0) setSplitQty(String(Math.round((rem * a / parentAlt) * 100) / 100));
   };
 
   // Change size — re-label a lot's size in place (same item, same stock), e.g. a
@@ -427,12 +442,17 @@ export default function BatchesView({ items, locations, categories, workCenters,
     const q = parseFloat(splitQty);
     if (isNaN(q) || q <= 0) { showToast('Split qty must be positive', 'warning'); return; }
     if (q >= rem - 1e-9) { showToast(`Split qty must be less than remaining (${rem.toFixed(2)})`, 'warning'); return; }
+    const alt = parseFloat(splitAlt);
+    const hasAlt = splitBatch.alt_qty != null && alt > 0;
+    if (hasAlt && alt >= Number(splitBatch.alt_qty) - 1e-9) {
+      showToast(`Count must be less than the lot's ${Number(splitBatch.alt_qty)} ${splitBatch.alt_unit || ''}`, 'warning'); return;
+    }
     setSplitting(true);
     try {
       const res = await authFetch(`${apiBase}/batches/${splitBatch.id}/split`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ qty: q, reason: splitReason.trim() || null }),
+        body: JSON.stringify({ qty: q, alt_qty: hasAlt ? alt : null, reason: splitReason.trim() || null }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -1543,9 +1563,28 @@ export default function BatchesView({ items, locations, categories, workCenters,
           <div className="mb-2" style={{ fontFamily: xpFont, fontSize: 11 }}>
             <strong>{batchItemCode(splitBatch)}</strong>
             {splitBatch.remaining != null && <> — {rem.toFixed(2)} remaining</>}
+            {splitBatch.alt_qty != null && <> · {Number(splitBatch.alt_qty)} {splitBatch.alt_unit || ''}</>}
           </div>
+          {splitBatch.alt_qty != null && (
+            <div className="mb-3">
+              <label style={{ fontFamily: xpFont, fontSize: 11 }}>Count to peel off ({splitBatch.alt_unit || 'alt unit'})</label>
+              <input
+                type="number"
+                min={0}
+                max={Number(splitBatch.alt_qty)}
+                step="any"
+                style={{ ...xpInput, width: '100%', height: 22 }}
+                value={splitAlt}
+                onChange={e => onSplitAltChange(e.target.value)}
+                placeholder={`0 – ${Number(splitBatch.alt_qty)}`}
+              />
+              <div style={{ fontFamily: xpFont, fontSize: 10, color: '#555', marginTop: 2 }}>
+                Fills the weight below in proportion — weigh the piece and correct it. Left blank, the count is split by weight.
+              </div>
+            </div>
+          )}
           <div className="mb-3">
-            <label style={{ fontFamily: xpFont, fontSize: 11 }}>Quantity to peel off</label>
+            <label style={{ fontFamily: xpFont, fontSize: 11 }}>Quantity to peel off{splitBatch.alt_qty != null ? ' (weighed)' : ''}</label>
             <input
               type="number"
               min={0}

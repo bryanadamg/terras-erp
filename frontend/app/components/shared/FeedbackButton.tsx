@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import FeedbackDialog, { type FeedbackReport } from '@bryanadamg/terras-ui/components/FeedbackDialog';
 import { useToast } from './Toast';
@@ -19,6 +19,10 @@ import { HeaderButton } from '@bryanadamg/terras-ui/components/HeaderButton';
 // on a shared shop-floor PC the next person never opens someone else's
 // half-written — and possibly anonymous — report. Screenshots aren't kept;
 // they're too big for it.
+// Fired after any report is sent, so an open Feedback Board refreshes its pending
+// count even when the report came from the header icon.
+export const SENT_EVENT = 'terras-feedback-sent';
+
 const draftKey = (userId: string) => `terras-feedback-draft:${userId}`;
 
 function readDraft(userId: string): string {
@@ -38,7 +42,9 @@ function saveDraft(userId: string, message: string) {
     }
 }
 
-export default function FeedbackButton() {
+// `trigger` swaps the header icon for another control (the Feedback Board's
+// toolbar button) that opens the same dialog, draft and all.
+export default function FeedbackButton({ trigger }: { trigger?: (open: () => void) => ReactNode } = {}) {
     const { authFetch } = useData();
     const { t } = useLanguage();
     const { showToast } = useToast();
@@ -61,12 +67,15 @@ export default function FeedbackButton() {
         // reach GitHub — not lost, but not in the inbox yet either.
         const { queued } = await res.json();
         saveDraft(userId, '');
+        window.dispatchEvent(new Event(SENT_EVENT));
         showToast(t(queued ? 'feedback_queued' : 'feedback_sent'), 'success');
     };
 
     return (
         <>
-            <HeaderButton data-testid="feedback-btn" onClick={() => setOpen(true)} title={t('send_feedback')} icon={<i className="bi bi-chat-square-text"></i>} />
+            {trigger
+                ? trigger(() => setOpen(true))
+                : <HeaderButton data-testid="feedback-btn" onClick={() => setOpen(true)} title={t('send_feedback')} icon={<i className="bi bi-chat-square-text"></i>} />}
             {open && (
                 <FeedbackDialog
                     onClose={() => setOpen(false)}
