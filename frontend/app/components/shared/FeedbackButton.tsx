@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import FeedbackDialog, { type FeedbackReport } from '@bryanadamg/terras-ui/components/FeedbackDialog';
 import { useToast } from './Toast';
@@ -38,7 +38,9 @@ function saveDraft(userId: string, message: string) {
     }
 }
 
-export default function FeedbackButton() {
+// `trigger` swaps the header icon for another control (the Feedback Board's
+// toolbar button) that opens the same dialog, draft and all.
+export default function FeedbackButton({ trigger }: { trigger?: (open: () => void) => ReactNode } = {}) {
     const { authFetch } = useData();
     const { t } = useLanguage();
     const { showToast } = useToast();
@@ -66,7 +68,9 @@ export default function FeedbackButton() {
 
     return (
         <>
-            <HeaderButton data-testid="feedback-btn" onClick={() => setOpen(true)} title={t('send_feedback')} icon={<i className="bi bi-chat-square-text"></i>} />
+            {trigger
+                ? trigger(() => setOpen(true))
+                : <HeaderButton data-testid="feedback-btn" onClick={() => setOpen(true)} title={t('send_feedback')} icon={<i className="bi bi-chat-square-text"></i>} />}
             {open && (
                 <FeedbackDialog
                     onClose={() => setOpen(false)}

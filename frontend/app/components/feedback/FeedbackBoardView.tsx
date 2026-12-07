@@ -5,7 +5,10 @@ import type { ShellTone } from '@bryanadamg/terras-ui/types';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE } from '../shared/apiBase';
-import { ShellWindow, ShellTitleBar, scrollAreaStyle } from '../shared/shellTheme';
+import { ShellWindow, ShellTitleBar, ToolbarButton, scrollAreaStyle } from '../shared/shellTheme';
+import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
+import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import FeedbackButton from '../shared/FeedbackButton';
 import { lvRow, lvTd } from '../shared/listViewTheme';
 import { Chip, CodeChip, familyTint, XPEmptyState, XPLoading, XPStatusBar } from '../shared/xpTheme';
 import type { StatusFamily } from '../shared/xpTheme';
@@ -56,6 +59,12 @@ export default function FeedbackBoardView() {
     return (
         // Same outer frame as every other page; each column is a panel inside it.
         <ShellWindow fill="page">
+            <div style={xpToolbar({ padding: '4px 8px' })}>
+                <ToolbarCount right>{t('feedback_board_count').replace('{n}', String(board.items.length))}</ToolbarCount>
+                <FeedbackButton trigger={open => (
+                    <ToolbarButton tone="create" icon="bi-chat-square-text" onClick={open}>{t('fb_new')}</ToolbarButton>
+                )} />
+            </div>
             {board.available ? (
                 <div style={{ display: 'flex', gap: 6, flex: 1, minHeight: 0, overflowX: 'auto', padding: 4 }}>
                     {COLUMNS.map(col => {
