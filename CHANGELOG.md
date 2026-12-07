@@ -15,6 +15,21 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-07
+
+### Added
+- Void a wrongly entered production log from its history, with a reason. Its stock movements are reversed, progress and statuses fall back, and the log stays marked VOIDED in grey on the log form, the phone and the work order list. Only a work order's newest log can be voided, and only while its output lot is untouched
+- The Work Queue shows the gating material's free pool under Have when the pool holds more than the order claims
+- A lot's Quarantine Packing note (e.g. "muda") shows on its lot chips everywhere, including New Packing Order's Held Lots and the phone packing screen, and prints on the Kartu Packing
+
+### Fixed
+- Closing a sales order cancels its unshipped pick lists, so their cartons show up again in Allocate from stock. Pick lists already stranded on closed orders are cancelled on upgrade
+- The Pack dialog and the phone packing screen list only the lots the packing order holds, until those are packed out
+- New Packing Order's Held Lots lists only lots in the order's colour, combo and size, and a packing order can no longer hold a lot of another colour
+- The phone packing screen offers only lots at the order's pack-from location and leaves out lots still held in quarantine
+- Printed work order cards leave a voided log's material out of the actual-used column
+- The production log history keeps Pkg, Time and the row buttons on one line
+
 ## [1.20.0] - 2026-12-04
 
 ### Added
