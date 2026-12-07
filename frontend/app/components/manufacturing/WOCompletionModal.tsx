@@ -658,7 +658,7 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                                             </span>
                                                         )}
                                                     </td>
-                                                    <td style={{ padding: '2px 6px', color: '#555' }}>
+                                                    <td style={{ padding: '2px 6px', color: '#555', whiteSpace: 'nowrap' }}>
                                                         {[c.qty_cones ? `${c.qty_cones} cn` : null, c.qty_boxes ? `${c.qty_boxes} bx` : null].filter(Boolean).join(', ') || '—'}
                                                     </td>
                                                     <td style={{ padding: '2px 6px', color: '#555' }}>{c.operator_name || '—'}</td>
@@ -668,8 +668,8 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                                             ? c.actual_items.map((ai: any) => `${ai.item_code || ai.item_id} ×${parseFloat(ai.qty_used).toFixed(2)}`).join(', ')
                                                             : '—'}
                                                     </td>
-                                                    <td style={{ padding: '2px 6px', color: '#555' }}>{tzDateTime(c.created_at)}</td>
-                                                    <td style={{ padding: '2px 4px', textAlign: 'center' }}>
+                                                    <td style={{ padding: '2px 6px', color: '#555', whiteSpace: 'nowrap' }}>{tzDateTime(c.created_at)}</td>
+                                                    <td style={{ padding: '2px 4px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                                                         {/* QC disposition lives on the Lot Management page — read-only marker here */}
                                                         {c.voided_at ? (
                                                             <span style={{ fontSize: 9, fontWeight: 'bold', color: '#777' }} title={voidTitle(c)}>
