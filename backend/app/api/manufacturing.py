@@ -96,6 +96,16 @@ async def mo_target_qty(db: AsyncSession, mo) -> float:
     return max(float(mo.qty or 0), float(wo_total or 0))
 
 
+async def mo_met_frac(db: AsyncSession, mo, target: float) -> float:
+    """Share of the target that counts as "met" for auto-close (WO COMPLETED, MO
+    DELIVERED): the weighing tolerance short of it — except on an MO whose work
+    orders were cut above its qty on purpose. That headroom is deliberate, so the
+    order runs to the full WO qty instead of closing a tolerance early."""
+    if target > float(mo.qty or 0) + 1e-9:
+        return 1.0
+    return 1 - await stock_service.measurement_tolerance_pct(db) / 100
+
+
 def get_mo_options():
     """Eager loads for ONE MO and its own relationships — the write paths' loader.
 
@@ -2017,7 +2027,7 @@ async def add_mo_completion(
     # can keep logging (spare beams, extra bags) until someone closes it explicitly.
     # "Met" allows the weighing tolerance short: a 19 kg order that weighs out at
     # 18.8 kg is the same material on a different scale, not an unfinished order.
-    met_frac = 1 - await stock_service.measurement_tolerance_pct(db) / 100
+    met_frac = await mo_met_frac(db, mo, mo_target)
     if total_completed >= mo_target * met_frac and mo.status not in ("DELIVERED", "COMPLETED"):
         auto_transitions.append(("ManufacturingOrder", str(mo.id), mo.status, "DELIVERED"))
         mo.status = "DELIVERED"
@@ -2434,13 +2444,14 @@ async def void_mo_completion(
     await db.flush()
 
     # Statuses fall back by the same rule that moved them forward on the log.
-    met_frac = 1 - await stock_service.measurement_tolerance_pct(db) / 100
+    mo_target = await mo_target_qty(db, mo)
+    met_frac = await mo_met_frac(db, mo, mo_target)
     auto_transitions: list[tuple[str, str, str, str]] = []
     total_good = float((await db.execute(
         select(func.sum(MOCompletion.qty_completed))
         .filter(MOCompletion.mo_id == mo.id, MOCompletion.rejected == False)  # noqa: E712
     )).scalar() or 0)
-    if mo.status == "DELIVERED" and total_good < await mo_target_qty(db, mo) * met_frac:
+    if mo.status == "DELIVERED" and total_good < mo_target * met_frac:
         auto_transitions.append(("ManufacturingOrder", str(mo.id), mo.status, "IN_PROGRESS"))
         mo.status = "IN_PROGRESS"
         mo.actual_end_date = None
