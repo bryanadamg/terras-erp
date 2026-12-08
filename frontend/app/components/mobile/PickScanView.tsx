@@ -19,6 +19,8 @@ const subLabel: React.CSSProperties = {
     paddingBottom: 3, marginBottom: 6, marginTop: 12,
 };
 
+const MOVE_TO_KEY = 'pickScan.moveTo';
+
 const num = (v: any) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
 
 function playBeep(ok = true) {
@@ -66,12 +68,27 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
     const plRef = useRef<any | null>(null);
     useEffect(() => { plRef.current = pl; }, [pl]);
 
+    // Where scanned cartons are taken (e.g. the loading deck); empty = they stay
+    // put. Remembered on this device — a picker walks to the same deck all shift.
+    const [locations, setLocations] = useState<any[]>([]);
+    const [moveTo, setMoveTo] = useState(() => (typeof window !== 'undefined' && localStorage.getItem(MOVE_TO_KEY)) || '');
+    const moveToRef = useRef(moveTo);
+    useEffect(() => {
+        moveToRef.current = moveTo;
+        if (moveTo) localStorage.setItem(MOVE_TO_KEY, moveTo); else localStorage.removeItem(MOVE_TO_KEY);
+    }, [moveTo]);
+    useEffect(() => {
+        authFetch(`${API_BASE}/locations`).then(r => (r.ok ? r.json() : [])).then(rows => {
+            setLocations([...rows].sort((a: any, b: any) => String(a.full_path || a.name).localeCompare(String(b.full_path || b.name))));
+        }).catch(() => {});
+    }, [authFetch]);
+
     const scanCarton = useCallback(async (code: string, target: any) => {
         setBusy(true);
         try {
             const res = await authFetch(`${API_BASE}/pick-lists/${target.id}/scan`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code }),
+                body: JSON.stringify({ code, target_location_id: moveToRef.current || null }),
             });
             if (res.ok) {
                 const fresh = await res.json();
@@ -242,6 +259,17 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
                             All cartons scanned. Hand to QC — dispatch and the Surat Jalan are done on the desktop.
                         </MobileNotice>
                     )}
+                    <div style={{ ...subLabel, marginTop: 10 }}>Move scanned cartons to</div>
+                    <select style={xpInput} value={moveTo} onChange={e => setMoveTo(e.target.value)}>
+                        <option value="">— leave where they are —</option>
+                        {/* A remembered location that no longer exists is shown, not silently dropped. */}
+                        {moveTo && locations.length > 0 && !locations.some(l => String(l.id) === moveTo) && (
+                            <option value={moveTo}>(unknown location)</option>
+                        )}
+                        {locations.map((l: any) => (
+                            <option key={l.id} value={l.id}>{l.full_path || l.name} ({l.code})</option>
+                        ))}
+                    </select>
                     <MobileButton icon="bi-x-lg" onClick={reset} style={{ marginTop: 10 }}>Close list</MobileButton>
                 </MobilePanel>
             )}

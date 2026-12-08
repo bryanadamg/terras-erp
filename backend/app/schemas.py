@@ -3985,6 +3985,9 @@ class PickListScanPayload(BaseModel):
     """Picker scanned a carton QR — confirms the suggested line, or appends one."""
     code: str
     picked_by: str | None = None
+    # Where the picker is taking the carton (e.g. the loading deck). Set = the
+    # carton's stock moves there on this scan and the line ships from there.
+    target_location_id: UUID | None = None
 
 class PickListCartonIdentity(BaseModel):
     """What is physically IN a picked carton — shade/combo off its StockBalance

@@ -1180,21 +1180,25 @@ async def update_pick_list(
             )
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
+        # A confirmed carton also keeps its line's location: a scan may have moved
+        # it, and an editor opened before that scan still holds the old one.
         confirmed = {
-            str(old.batch_id): (old.picked_at, old.picked_by)
+            str(old.batch_id): (old.picked_at, old.picked_by, old.source_location_id)
             for old in pl.lines if old.batch_id and old.picked_at
         }
         for old in list(pl.lines):
             await db.delete(old)
         await db.flush()
         for l in payload.lines:
-            picked_at, picked_by = confirmed.get(str(l.batch_id), (None, None)) if l.batch_id else (None, None)
+            picked_at, picked_by, kept_loc = (
+                confirmed.get(str(l.batch_id), (None, None, None)) if l.batch_id else (None, None, None)
+            )
             db.add(PickListLine(
                 pick_list_id=pl.id,
                 sales_order_line_id=l.sales_order_line_id,
                 item_id=l.item_id,
                 qty_picked=l.qty_picked,
-                source_location_id=l.source_location_id,
+                source_location_id=kept_loc or l.source_location_id,
                 batch_id=l.batch_id,
                 picked_at=picked_at,
                 picked_by=picked_by,
@@ -1245,6 +1249,12 @@ async def scan_pick_list_unit(
         raise HTTPException(status_code=400, detail=f"{code} is not a packed carton")
     if pu.quality_status != "GOOD":
         raise HTTPException(status_code=400, detail=f"Carton {code} is {pu.quality_status}")
+    target = None
+    if payload.target_location_id:
+        from app.models.location import Location
+        target = await db.get(Location, payload.target_location_id)
+        if not target:
+            raise HTTPException(status_code=404, detail="Target location not found")
 
     picked_by = payload.picked_by or current_user.username
     line = next((l for l in pl.lines if l.batch_id == pu.id), None)
@@ -1276,12 +1286,12 @@ async def scan_pick_list_unit(
         # the same item and size. Same rule as the create/edit/staging gate.
         line_keys = await packing_service.line_variant_keys(db, [sl.id for sl in sized])
         pu_key = (await packing_service.carton_variant_keys(db, [pu.id])).get(str(pu.id))
-        target = next(
+        so_line = next(
             (sl for sl in sized
              if pu_key is None or stock_service.variant_matches(line_keys.get(str(sl.id), ""), pu_key)),
             None,
         )
-        if not target:
+        if not so_line:
             raise HTTPException(
                 status_code=400,
                 detail=f"Carton {code} is a colour/variant this sales order doesn't order in that size",
@@ -1294,13 +1304,22 @@ async def scan_pick_list_unit(
             qty = await stock_service.get_stock_balance(db, pu.item_id, loc, ids, str(pu.id), color_id=cid)
         line = PickListLine(
             pick_list_id=pl.id,
-            sales_order_line_id=target.id,
+            sales_order_line_id=so_line.id,
             item_id=pu.item_id,
             qty_picked=qty,
             source_location_id=loc,
             batch_id=pu.id,
         )
         db.add(line)
+
+    if target:
+        # Same two-sided move as a lot reject: OUT where the carton sits, IN at the
+        # target, under the pick list's code so the ledger says why it moved.
+        await stock_service.relocate_batch_stock(
+            db, item_id=pu.item_id, batch_id=pu.id, location_id=target.id,
+            reference_type="PICKING", reference_id=pl.code,
+        )
+        line.source_location_id = target.id
 
     line.picked_at = datetime.utcnow()
     line.picked_by = picked_by
@@ -1326,7 +1345,7 @@ async def scan_pick_list_unit(
 
     await audit_service.log_activity(
         db, user_id=current_user.id, action="PICK", entity_type="PickList",
-        entity_id=str(pl_id), details=f"Scanned carton {code} onto pick list {pl.code}",
+        entity_id=str(pl_id), details=f"Scanned carton {code} onto pick list {pl.code}" + (f", moved to {target.code}" if target else ""),
     )
 
     pl = await _load(db, pl_id)

@@ -1298,6 +1298,8 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
     const [notes, setNotes] = useState<string>(initialPl.notes || '');
     const [saving, setSaving] = useState(false);
     const [scanCode, setScanCode] = useState('');
+    // Where scanned cartons are taken (e.g. the loading deck); empty = they stay put.
+    const [scanTarget, setScanTarget] = useState('');
     const [scanning, setScanning] = useState(false);
     const [showOtherLines, setShowOtherLines] = useState(false);
     const scanRef = useRef<HTMLInputElement | null>(null);
@@ -1382,12 +1384,12 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
         try {
             const res = await authFetch(`${API_BASE}/pick-lists/${pl.id}/scan`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code: trimmed }),
+                body: JSON.stringify({ code: trimmed, target_location_id: scanTarget || null }),
             });
             if (res.ok) {
                 applyServer(await res.json());
                 setScanCode('');
-                showToast(`${trimmed} confirmed`, 'success');
+                showToast(`${trimmed} confirmed${scanTarget ? ' and moved' : ''}`, 'success');
             } else {
                 const e = await res.json().catch(() => ({}));
                 showToast(`${e.detail || 'Scan failed'}`, 'danger');
@@ -1479,6 +1481,10 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
                             <span style={{ fontSize: 10, color: scannedCount === cartonLines.length && cartonLines.length > 0 ? '#0a3e0a' : '#c77800' }}>
                                 {scannedCount}/{cartonLines.length} cartons scanned
                             </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                            <label style={{ ...xpLabel, margin: 0 }}>Move scanned cartons to</label>
+                            <TreeSelect options={locPickerTreeOptions} value={scanTarget} onChange={setScanTarget} allowEmpty emptyLabel="— leave where they are —" size="sm" style={{ width: 260 }} />
                         </div>
                         <div style={{ fontSize: 10, color: '#666', marginTop: 4 }}>
                             Scanning a carton that was not suggested adds it, as long as the order includes that item.
