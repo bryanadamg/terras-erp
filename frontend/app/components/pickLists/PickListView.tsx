@@ -344,7 +344,6 @@ export default function PickListView() {
                                 <div style={colHeader}>Loading Deck</div>
                                 {infoRow('Shipment', pl.shipment_code || 'not staged')}
                                 {infoRow('Deck status', pl.shipment_status || '—')}
-                                {infoRow('Surat Jalan', pl.delivery_note_number || '—')}
                                 <div style={{ borderTop: '1px solid #e0ddd8', margin: '3px 0' }} />
                                 {infoRow('Created', pl.created_at ? tzDateTime(pl.created_at) : '—')}
                                 {infoRow('Dispatched', pl.dispatched_at ? tzDateTime(pl.dispatched_at) : '—')}
@@ -519,7 +518,7 @@ export default function PickListView() {
                     { label: 'Customer', value: pl => pl.customer_name },
                     { label: 'Status', value: pl => pl.status },
                     { label: 'Cartons Picked', value: pl => cartonProgress(pl) },
-                    { label: 'Surat Jalan', value: pl => pl.delivery_note_number },
+                    { label: 'Shipment', value: pl => pl.shipment_code },
                     { label: 'Created', value: pl => xlsDateTime(pl.created_at) },
                     { label: 'Dispatched', value: pl => xlsDateTime(pl.dispatched_at) },
                 ]} />
@@ -534,7 +533,7 @@ export default function PickListView() {
                             <th style={xpTableHeader}>Customer</th>
                             <th style={xpTableHeader}>Status</th>
                             <th style={{ ...xpTableHeader, textAlign: 'right' }}>Cartons scanned</th>
-                            <th style={xpTableHeader}>Delivery Note</th>
+                            <th style={xpTableHeader}>Shipment</th>
                             <th style={xpTableHeader}>Dispatched</th>
                             <th style={{ ...xpTableHeader, textAlign: 'right' }}>Actions</th>
                         </tr>
@@ -562,7 +561,7 @@ export default function PickListView() {
                                 <td style={td}>{pl.customer_name || '—'}</td>
                                 <td style={td}><StatusChip status={pl.status} /></td>
                                 <td style={{ ...td, textAlign: 'right' }}>{cartonProgress(pl)}</td>
-                                <td style={td}>{pl.delivery_note_number || '—'}</td>
+                                <td style={td}>{pl.shipment_code || '—'}</td>
                                 <td style={td}>{pl.dispatched_at ? tzDate(pl.dispatched_at) : '—'}</td>
                                 <td style={{ ...td, textAlign: 'right' }} onClick={e => e.stopPropagation()}>
                                     <span style={{ marginRight: 2 }}>

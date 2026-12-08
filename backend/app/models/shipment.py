@@ -43,9 +43,8 @@ class Shipment(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     code: Mapped[str] = mapped_column(String(32), unique=True, index=True)  # SHP-00001
 
-    # The printed Surat Jalan number. Auto-allocated in the client's format at
-    # creation but editable — their paper series predates this system.
-    delivery_note_number: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    # No Surat Jalan number column: it is typed on the print dialog each time and
+    # printed only — the client runs that series on paper, not in the ERP.
     delivery_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
     # Snapshot of the single customer this note addresses; every member pick list

@@ -249,7 +249,7 @@ export function buildSuratJalanContext({
 
     const customerName = shp.customer_name || '';
     const doc = {
-        sjNo: (overrides.sjNo || '').trim() || shp.delivery_note_number || shp.code,
+        sjNo: (overrides.sjNo || '').trim(),
         shipmentCode: shp.code,
         date: fmtDate(overrides.dateIso || shp.delivery_date || shp.dispatched_at || shp.staged_at),
         vehicle: (overrides.vehicle ?? shp.vehicle_plate) || '',

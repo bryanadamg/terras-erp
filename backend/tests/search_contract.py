@@ -96,9 +96,9 @@ ENDPOINTS = {
         "packed_units[].batch_number", "packed_units[].item_code", "packed_units[].color_code",
         "packed_units[].packing_order_code", "completions[].source_batch_number",
     ], {}),
-    "pick_lists": ("/api/pick-lists", {}, [*_PICK_LIST, "delivery_note_number", "shipment_code"], {}),
+    "pick_lists": ("/api/pick-lists", {}, [*_PICK_LIST, "shipment_code"], {}),
     "shipments": ("/api/shipments", {}, [
-        "code", "delivery_note_number", *[f"pick_lists[].{f}" for f in _PICK_LIST],
+        "code", *[f"pick_lists[].{f}" for f in _PICK_LIST],
     ], {}),
     "purchase_orders": ("/api/purchase-orders", {}, [
         "po_number", "code", "lines[].item_code", "receipts[].delivery_note_number",

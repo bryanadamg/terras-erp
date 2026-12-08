@@ -479,15 +479,14 @@ async def get_sales_orders(
             .where(ProductionRun.sales_order_id == SalesOrder.id, ProductionRun.code.ilike(like))
             .exists()
         )
-        # The SHP- chips on the row, and the pick lists / Surat Jalan behind them: a
-        # scanned delivery note or shipment code must find the order it carried.
+        # The SHP- chips on the row, and the pick lists behind them: a scanned
+        # shipment code must find the order it carried.
         has_shipment = (
             select(PickList.id)
             .outerjoin(Shipment, Shipment.id == PickList.shipment_id)
             .where(
                 PickList.sales_order_id == SalesOrder.id,
-                or_(PickList.code.ilike(like), Shipment.code.ilike(like),
-                    Shipment.delivery_note_number.ilike(like)),
+                or_(PickList.code.ilike(like), Shipment.code.ilike(like)),
             )
             .exists()
         )

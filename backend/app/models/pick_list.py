@@ -53,7 +53,6 @@ class PickList(Base):
     # kept read-only for rows dispatched before that split (and are mirrored onto a
     # backfilled Shipment), so nothing writes them any more. Read the note through
     # `shipment`, never from here.
-    delivery_note_number: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     delivery_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     carrier: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     vehicle_plate: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

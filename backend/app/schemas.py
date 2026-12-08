@@ -4073,7 +4073,6 @@ class PickListResponse(BaseModel):
     qc_at: datetime | None = None
     # Legacy Surat Jalan fields, read-only: populated only on rows dispatched
     # before the Shipment split. Live delivery-note data comes off the shipment.
-    delivery_note_number: str | None = None
     delivery_date: datetime | None = None
     carrier: str | None = None
     vehicle_plate: str | None = None
@@ -4100,11 +4099,8 @@ class PickListListResponse(BaseModel):
 # See models/shipment.py for why the note lives here and not on PickList.
 
 class ShipmentCreate(BaseModel):
-    # No delivery_note_number: the Surat Jalan number is allocated from the
-    # SURAT_JALAN series at stage time and is never accepted from a client. A
-    # typed one is a one-off on the paper that came off the printer, not a record
-    # — saving it let a hand-typed string ("2343knlkn224") replace the series
-    # number that the ERP, its search box and the customer's own books refer to.
+    # No Surat Jalan number: it is typed on the print dialog and printed only,
+    # never stored anywhere in the system.
     pick_list_ids: list[UUID]
     delivery_date: datetime | None = None
     carrier: str | None = None
@@ -4115,7 +4111,7 @@ class ShipmentCreate(BaseModel):
 class ShipmentUpdate(BaseModel):
     # None = leave alone. An empty list on pick_list_ids does mean "unload
     # everything", so it is distinguishable from omitting the field.
-    # delivery_note_number is absent on purpose — see ShipmentCreate.
+    # No Surat Jalan number on purpose — see ShipmentCreate.
     pick_list_ids: list[UUID] | None = None
     delivery_date: datetime | None = None
     carrier: str | None = None
@@ -4149,7 +4145,6 @@ class ShipmentPickListRef(BaseModel):
 class ShipmentResponse(BaseModel):
     id: UUID
     code: str
-    delivery_note_number: str | None = None
     delivery_date: datetime | None = None
     customer_name: str | None = None
     carrier: str | None = None
