@@ -7,7 +7,7 @@ import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { xpFont, xpBtn, TableSkeleton, useTableSkeletonMetrics, CodeChip, CODE_FONT, CHIP_RADIUS, XP_BTN, VariantChip } from '../shared/xpTheme';
 import { useSortable, ExpandedRowPanel, expandedRowFrame, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
-import { SearchField, pageFillStyle, RefreshButton } from '../shared/shellTheme';
+import { SearchField, pageFillStyle, scrollAreaStyle, RefreshButton } from '../shared/shellTheme';
 import { bevel as sharedXpBevel, toolbar as sharedXpToolbar } from '@bryanadamg/terras-ui/styles';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import Pager from '../shared/Pager';
@@ -239,7 +239,7 @@ export default function BookingStockView() {
 
     return (
         <div className={'fade-in'} style={pageFillStyle}>
-            <div style={{ ...xpBevel, display: 'flex', flexDirection: 'column', flex: 1 }} className={undefined}>
+            <div style={{ ...xpBevel, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} className={undefined}>
                 <div style={xpToolbar} className={undefined}>
                     <SearchField value={searchInput} onChange={setSearch} placeholder="Search item..." width={200} />
                     <TreeSelect options={catTree} value={categoryFilter} onChange={setCategoryFilter}
@@ -265,7 +265,7 @@ export default function BookingStockView() {
                 </div>
 
 
-                <div style={{ flex: 1, overflowY: 'auto', background: '#ffffff', maxHeight: 'calc(var(--app-vh) - 200px)' }} className={undefined}>
+                <div style={{ ...scrollAreaStyle, background: '#ffffff' }} className={undefined}>
                     <ResizableTable style={{ width: '100%', borderCollapse: 'collapse' }} className={undefined}>
                         <thead className={undefined}>
                             <tr>
