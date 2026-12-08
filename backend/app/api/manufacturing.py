@@ -75,11 +75,25 @@ def mo_overdelivery_pct(mo) -> float:
     return DEFAULT_OVERDELIVERY_PCT
 
 
-def mo_max_loggable_qty(mo) -> float | None:
-    """Highest cumulative good qty this MO may carry. None = no ceiling."""
+def mo_max_loggable_qty(mo, target: float | None = None) -> float | None:
+    """Highest cumulative good qty this MO may carry. None = no ceiling.
+    `target` is mo_target_qty(); the tolerance rides on top of it."""
     if mo.allow_unlimited_overdelivery:
         return None
-    return float(mo.qty) * (1 + mo_overdelivery_pct(mo) / 100)
+    return (float(mo.qty) if target is None else target) * (1 + mo_overdelivery_pct(mo) / 100)
+
+
+async def mo_target_qty(db: AsyncSession, mo) -> float:
+    """The qty that makes this MO DELIVERED: its own qty, or its open work orders'
+    total when the floor cut them larger on purpose to cover expected production
+    excess — the MO then keeps running to the WO qty instead of closing at its own."""
+    wo_total = (await db.execute(
+        select(func.sum(WorkOrderModel.qty)).where(
+            WorkOrderModel.manufacturing_order_id == mo.id,
+            WorkOrderModel.status != "CANCELLED",
+        )
+    )).scalar()
+    return max(float(mo.qty or 0), float(wo_total or 0))
 
 
 def get_mo_options():
@@ -1494,7 +1508,8 @@ async def add_mo_completion(
 
     # Overdelivery gate: the order qty is a target, not a ceiling. Logging past it is
     # allowed up to the tolerance snapshotted on the MO (unlimited for beams).
-    max_loggable = mo_max_loggable_qty(mo)
+    mo_target = await mo_target_qty(db, mo)
+    max_loggable = mo_max_loggable_qty(mo, mo_target)
     if max_loggable is not None:
         already = sum(float(c.qty_completed) for c in mo.completions if not c.rejected)
         if already + float(payload.qty_completed) > max_loggable + 1e-9:
@@ -1503,7 +1518,7 @@ async def add_mo_completion(
                 detail=(
                     f"Overdelivery limit reached: logging {float(payload.qty_completed):g} would bring the total to "
                     f"{already + float(payload.qty_completed):g}, past the allowed "
-                    f"{max_loggable:g} ({float(mo.qty):g} + {mo_overdelivery_pct(mo):g}%). "
+                    f"{max_loggable:g} ({mo_target:g} + {mo_overdelivery_pct(mo):g}%). "
                     "Raise the tolerance on this MO to log more."
                 ),
             )
@@ -2003,7 +2018,7 @@ async def add_mo_completion(
     # "Met" allows the weighing tolerance short: a 19 kg order that weighs out at
     # 18.8 kg is the same material on a different scale, not an unfinished order.
     met_frac = 1 - await stock_service.measurement_tolerance_pct(db) / 100
-    if total_completed >= float(mo.qty) * met_frac and mo.status not in ("DELIVERED", "COMPLETED"):
+    if total_completed >= mo_target * met_frac and mo.status not in ("DELIVERED", "COMPLETED"):
         auto_transitions.append(("ManufacturingOrder", str(mo.id), mo.status, "DELIVERED"))
         mo.status = "DELIVERED"
         mo.actual_end_date = datetime.utcnow()
@@ -2229,7 +2244,7 @@ async def reject_mo_completion(
     )
     total_good = float(total_result.scalar() or 0)
     reopened_from = None
-    if mo.status in ("DELIVERED", "COMPLETED") and total_good < float(mo.qty):
+    if mo.status in ("DELIVERED", "COMPLETED") and total_good < await mo_target_qty(db, mo):
         reopened_from = mo.status
         mo.status = "IN_PROGRESS"
         mo.actual_end_date = None
@@ -2425,7 +2440,7 @@ async def void_mo_completion(
         select(func.sum(MOCompletion.qty_completed))
         .filter(MOCompletion.mo_id == mo.id, MOCompletion.rejected == False)  # noqa: E712
     )).scalar() or 0)
-    if mo.status == "DELIVERED" and total_good < float(mo.qty) * met_frac:
+    if mo.status == "DELIVERED" and total_good < await mo_target_qty(db, mo) * met_frac:
         auto_transitions.append(("ManufacturingOrder", str(mo.id), mo.status, "IN_PROGRESS"))
         mo.status = "IN_PROGRESS"
         mo.actual_end_date = None
