@@ -89,15 +89,27 @@ function runDagre(nodes: string[], edges: Edge[], size: (id: string) => { width:
     return g;
 }
 
-/** Left-to-right curve through the given points: every segment leaves and
- *  arrives horizontally, so a link reads as flowing from one card to the next. */
-function pathOf(pts: { x: number; y: number }[]): string {
-    let d = `M${pts[0].x},${pts[0].y}`;
-    for (let i = 1; i < pts.length; i++) {
-        const p = pts[i - 1], q = pts[i], dx = (q.x - p.x) / 2;
-        d += ` C${p.x + dx},${p.y} ${q.x - dx},${q.y} ${q.x},${q.y}`;
+type Pt = { x: number; y: number };
+
+/**
+ * Right-angled links: each hop runs out horizontally, turns down/up in its own
+ * vertical lane inside the gap, and runs in horizontally, with rounded corners.
+ * Lanes are spread across each gap so two links never share a vertical run —
+ * a shared run is what makes right angles unreadable.
+ */
+function orthogonalPaths(routes: Pt[][]): string[] {
+    const segs = routes.flatMap((pts, r) => pts.slice(1).map((q, i) => ({ r, p: pts[i], q, lane: 0 })));
+    const gaps = new Map<number, typeof segs>();
+    for (const sg of segs) if (Math.abs(sg.q.y - sg.p.y) >= 1) (gaps.get(Math.round(sg.p.x)) ?? gaps.set(Math.round(sg.p.x), []).get(Math.round(sg.p.x))!).push(sg);
+    for (const list of gaps.values()) {
+        list.sort((a, b) => (a.p.y + a.q.y) - (b.p.y + b.q.y));
+        list.forEach((sg, i) => { sg.lane = sg.p.x + (sg.q.x - sg.p.x) * (i + 1) / (list.length + 1); });
     }
-    return d;
+    return routes.map((pts, r) => segs.filter(sg => sg.r === r).reduce((d, { p, q, lane }) => {
+        if (Math.abs(q.y - p.y) < 1) return `${d} L${q.x},${q.y}`;
+        const dy = Math.sign(q.y - p.y), c = Math.min(6, Math.abs(q.y - p.y) / 2, lane - p.x, q.x - lane);
+        return `${d} L${lane - c},${p.y} Q${lane},${p.y} ${lane},${p.y + dy * c} L${lane},${q.y - dy * c} Q${lane},${q.y} ${lane + c},${q.y} L${q.x},${q.y}`;
+    }, `M${pts[0].x},${pts[0].y}`));
 }
 
 export default function FlowView() {
@@ -173,20 +185,18 @@ export default function FlowView() {
             return n.y - span / 2 + (mine.length > 1 ? span * i / (mine.length - 1) : 0);
         };
         const layerXs = [...new Set(graph.nodes.map(id => g.node(id).x))];
-        const paths = graph.edges.map(e => {
+        const routes = graph.edges.map(e => {
             const a = g.node(e.from), b = g.node(e.to);
             const left = a.x + a.width! / 2, right = b.x - b.width! / 2;
             // A link that skips a layer keeps dagre's bend points in that layer: dagre
             // reserved a free slot there, so the link runs straight across the layer
-            // through it and only curves in the gaps, never behind a card.
+            // through it and only turns in the gaps, never behind a card.
             const bends = (g.edge(e.from, e.to).points || []).slice(1, -1)
                 .filter(p => layerXs.some(x => Math.abs(x - p.x) < 2) && p.x > left && p.x < right)
                 .flatMap(p => [{ x: p.x - cardW / 2, y: p.y }, { x: p.x + cardW / 2, y: p.y }]);
-            return {
-                d: pathOf([{ x: left, y: port(e.from, 'out', e) }, ...bends, { x: right, y: port(e.to, 'in', e) }]),
-                w: 1.5 + 3.5 * Math.log(e.weight) / Math.log(maxW + 1),
-            };
+            return [{ x: left, y: port(e.from, 'out', e) }, ...bends, { x: right, y: port(e.to, 'in', e) }];
         });
+        const paths = orthogonalPaths(routes).map((d, i) => ({ d, w: 1.5 + 3.5 * Math.log(graph.edges[i].weight) / Math.log(maxW + 1) }));
         setPlaced({ boxes, paths, height: g.graph().height ?? 0, width: g.graph().width ?? 0, room });
     }, [graph, cardW, pane, measured]);
 
