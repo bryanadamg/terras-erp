@@ -918,9 +918,18 @@ async def list_work_orders_flat(
     ),
     window: PageWindow = Depends(PageParams(default_size=50)),
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("work_order.view", "manufacturing_order.view")),
+    current_user: User = Depends(require_any_permission(
+        "work_order.view", "manufacturing_order.view", "dye_order.view", "setting_order.view")),
 ):
     from sqlalchemy import and_
+
+    # Dye/Setting Order view alone reads only its own tab — the Dyeing/Setting
+    # Orders tabs page through this list filtered to their center type.
+    if not (user_has_permission(current_user, "work_order.view")
+            or user_has_permission(current_user, "manufacturing_order.view")):
+        tab_perm = {"DYEING": "dye_order.view", "SETTING": "setting_order.view"}.get(center_type.upper())
+        if not tab_perm or not user_has_permission(current_user, tab_perm):
+            raise HTTPException(status_code=403, detail="Missing permission: one of work_order.view, manufacturing_order.view")
 
     conditions = []
     if unprinted:
