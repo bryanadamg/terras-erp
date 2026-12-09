@@ -627,7 +627,7 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                     </button>
                                 ) : undefined}
                             >
-                                <div style={{ maxHeight: 140, overflowY: 'auto' }}>
+                                <div style={{ maxHeight: 240, overflow: 'auto' }}>
                                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10, fontFamily: xpFont }}>
                                         <thead style={LV_STICKY_THEAD}>
                                             <tr style={{ background: 'var(--terras-toolbar-bg, #f5f4ef)' }}>
@@ -642,7 +642,7 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                         </thead>
                                         <tbody>
                                             {completions.map((c: any, i: number) => (
-                                                <tr key={c.id} style={{ background: c.voided_at ? '#eeeeee' : c.rejected ? '#fbe4e4' : i % 2 === 0 ? 'var(--terras-table-bg, #fff)' : 'var(--terras-row-stripe-sub, #fbfaf7)' }}>
+                                                <tr key={c.id} style={{ verticalAlign: 'top', background: c.voided_at ? '#eeeeee' : c.rejected ? '#fbe4e4' : i % 2 === 0 ? 'var(--terras-table-bg, #fff)' : 'var(--terras-row-stripe-sub, #fbfaf7)' }}>
                                                     <td
                                                         style={{ padding: '2px 6px', textAlign: 'right', fontWeight: 'bold', textDecoration: c.rejected ? 'line-through' : 'none', color: c.voided_at ? '#777' : c.rejected ? '#900' : undefined }}
                                                         title={c.output_batch_number ? `Lot ${c.output_batch_number}` : undefined}
@@ -661,11 +661,15 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                                     <td style={{ padding: '2px 6px', color: '#555', whiteSpace: 'nowrap' }}>
                                                         {[c.qty_cones ? `${c.qty_cones} cn` : null, c.qty_boxes ? `${c.qty_boxes} bx` : null].filter(Boolean).join(', ') || '—'}
                                                     </td>
-                                                    <td style={{ padding: '2px 6px', color: '#555' }}>{c.operator_name || '—'}</td>
-                                                    <td style={{ padding: '2px 6px', color: '#555' }}>{c.work_center_name || '—'}</td>
-                                                    <td style={{ padding: '2px 6px', color: '#555' }}>
+                                                    <td style={{ padding: '2px 6px', color: '#555', whiteSpace: 'nowrap' }}>{c.operator_name || '—'}</td>
+                                                    <td style={{ padding: '2px 6px', color: '#555', whiteSpace: 'nowrap' }}>{c.work_center_name || '—'}</td>
+                                                    {/* One item per line, never wrapped mid-code: long yarn/beam codes
+                                                        broke word by word and made a single log fill the whole panel. */}
+                                                    <td style={{ padding: '2px 6px', color: '#555', whiteSpace: 'nowrap' }}>
                                                         {c.actual_items && c.actual_items.length > 0
-                                                            ? c.actual_items.map((ai: any) => `${ai.item_code || ai.item_id} ×${parseFloat(ai.qty_used).toFixed(2)}`).join(', ')
+                                                            ? c.actual_items.map((ai: any, k: number) => (
+                                                                <div key={k}>{ai.item_code || ai.item_id} <b>×{parseFloat(ai.qty_used).toFixed(2)}</b></div>
+                                                            ))
                                                             : '—'}
                                                     </td>
                                                     <td style={{ padding: '2px 6px', color: '#555', whiteSpace: 'nowrap' }}>{tzDateTime(c.created_at)}</td>
@@ -690,15 +694,15 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                                                 Label
                                                             </button>
                                                         ) : null}
-                                                        {!c.rejected && canVoid && isNewest(c) && (
+                                                        {!c.rejected && !c.voided_at && canVoid && isNewest(c) && (
                                                             <button
                                                                 type="button"
                                                                 className={XP_BTN}
                                                                 onClick={() => setVoiding({ c, reason: '' })}
-                                                                style={{ ...xpBtn(), fontSize: 9, padding: '0 6px', marginLeft: 3 }}
+                                                                style={{ ...xpBtnBase({ ...BTN_TONES.danger, padding: '0 6px' }), fontSize: 9, marginLeft: 4 }}
                                                                 title="Void this log — entered wrongly. Its output comes back out of stock and the material goes back, then log the right figure."
                                                             >
-                                                                Void
+                                                                <i className="bi bi-arrow-counterclockwise me-1"></i>Void
                                                             </button>
                                                         )}
                                                     </td>
