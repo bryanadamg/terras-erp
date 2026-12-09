@@ -116,6 +116,14 @@ export default function ColumnsButton({ table }: { table: string }) {
         if (next.join('\u0001') !== labels.join('\u0001')) setLabels(next);
     });
 
+    // Dragged widths were measured for the old set of columns (a hidden one froze
+    // at 0): ResizableTable resets them on this event.
+    const hiddenKey = hidden.join('\u0001');
+    useEffect(() => {
+        document.querySelector(`table[data-cols="${table}"]`)
+            ?.dispatchEvent(new Event('terras-columns-change', { bubbles: true }));
+    }, [table, hiddenKey]);
+
     useEffect(() => {
         if (!open) return;
         const close = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
