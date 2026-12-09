@@ -182,11 +182,12 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     const { formatCustom: tzFmt } = useTimezone();
     const { workCenters, attributes } = useData();
     const { hasPermission } = useUser();
-    // Setup (bath, ropes, chemicals) and the shade are separate jobs. Closing a bath that
-    // is still running is the monitor's Stop, so an open one also needs dyeing_monitor.stop.
+    // Setup (bath, ropes, chemicals) and the shade are separate jobs. The shade is
+    // dye_order.record_shade's; closing a bath still running is the monitor's Stop,
+    // so an open one also needs dyeing_monitor.stop.
     const canManage = hasPermission('dye_order.edit');
     const canShade = (run?: { completed_at?: string | null } | null) =>
-        hasPermission('dyeing_monitor.stop') || (!!run?.completed_at && hasPermission('dye_order.record_shade'));
+        hasPermission('dye_order.record_shade') && (!!run?.completed_at || hasPermission('dyeing_monitor.stop'));
 
     const xpInput = makeInput();
     const xpBtn = makeBtn();
