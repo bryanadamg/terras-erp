@@ -39,12 +39,13 @@ type Flow = {
     dispatch: { packing_open: number; shipments_staged: number } | null;
 };
 type Edge = { from: string; to: string; weight: number };
-type Placed = { boxes: Map<string, { x: number; y: number }>; paths: { d: string; w: number }[]; height: number; width: number; room: number };
+type Placed = { boxes: Map<string, { x: number; y: number }>; paths: { d: string; w: number; head: string }[]; height: number; width: number; room: number };
 
 // Same order as the Work Queue's verdict chips.
 const VERDICTS = ['RUNNING', 'STAGED', 'READY', 'PARTIAL', 'WAITING_UPSTREAM', 'SHORT', 'NO_MATERIALS', 'NOT_RELEASED'];
 // TintCard's body has no side padding of its own; the chips need room off the edge.
 const BODY: React.CSSProperties = { padding: '8px 10px 10px' };
+const LINK = 'color-mix(in srgb, var(--terras-status-gray) 70%, var(--terras-table-bg, #fff))';
 const LAYER_GAP = 48, NODE_GAP = 22, MAX_NODE_GAP = 120, PAD = 16, GAP = 12;
 const MIN_CARD = 140, MAX_CARD = 300;
 
@@ -222,7 +223,11 @@ export default function FlowView() {
             return n.y - span / 2 + (mine.length > 1 ? span * i / (mine.length - 1) : 0);
         };
         const layerXs = [...new Set(graph.nodes.map(id => g.node(id).x))];
-        const routes = graph.edges.map(e => {
+        const widths = graph.edges.map(e => 1.5 + 3.5 * Math.log(e.weight) / Math.log(maxW + 1));
+        // The head grows with its line, and the line stops where the head starts,
+        // so a thick line never pokes through its own tip.
+        const headOf = (w: number) => ({ len: 6 + 1.6 * w, half: 3 + 1.2 * w });
+        const routes = graph.edges.map((e, i) => {
             const a = g.node(e.from), b = g.node(e.to);
             const left = a.x + a.width! / 2, right = b.x - b.width! / 2;
             // A link that skips a layer keeps dagre's bend points in that layer: dagre
@@ -231,9 +236,17 @@ export default function FlowView() {
             const bends = (g.edge(e.from, e.to).points || []).slice(1, -1)
                 .filter(p => layerXs.some(x => Math.abs(x - p.x) < 2) && p.x > left && p.x < right)
                 .flatMap(p => [{ x: p.x - cardW / 2, y: p.y }, { x: p.x + cardW / 2, y: p.y }]);
-            return [{ x: left, y: port(e.from, 'out', e) }, ...bends, { x: right, y: port(e.to, 'in', e) }];
+            const y1 = port(e.from, 'out', e);
+            let y2 = port(e.to, 'in', e);
+            // Nearly level: arrive at the height it left, if that still lands on the
+            // card — a few-pixel step would draw as a wiggle, not a turn.
+            if (!bends.length && Math.abs(y2 - y1) < 12 && y1 > b.y - b.height! / 2 + 8 && y1 < b.y + b.height! / 2 - 8) y2 = y1;
+            return [{ x: left, y: y1 }, ...bends, { x: right - headOf(widths[i]).len, y: y2 }];
         });
-        const paths = orthogonalPaths(routes).map((d, i) => ({ d, w: 1.5 + 3.5 * Math.log(graph.edges[i].weight) / Math.log(maxW + 1) }));
+        const paths = orthogonalPaths(routes).map((d, i) => {
+            const end = routes[i][routes[i].length - 1], { len, half } = headOf(widths[i]);
+            return { d, w: widths[i], head: `${end.x - 1},${end.y - half} ${end.x + len},${end.y} ${end.x - 1},${end.y + half}` };
+        });
         setPlaced({ boxes, paths, height: g.graph().height ?? 0, width: g.graph().width ?? 0, room });
     }, [graph, cardW, pane, measured]);
 
@@ -303,14 +316,12 @@ export default function FlowView() {
             }}>
                 <div style={{ position: 'relative', height: placed?.height ?? '100%', width: placed?.width || '100%', margin: '0 auto' }}>
                     <svg aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
-                        <defs>
-                            <marker id="flow-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto">
-                                <path d="M0,0 L8,4 L0,8 z" fill="var(--terras-status-gray)" />
-                            </marker>
-                        </defs>
+                        {/* Opaque, not faded: a translucent line darkens wherever it overlaps its own head or another line. */}
                         {placed?.paths.map((p, i) => (
-                            <path key={i} d={p.d} fill="none" stroke="var(--terras-status-gray)" strokeOpacity={0.7}
-                                strokeWidth={p.w} markerEnd="url(#flow-arrow)" />
+                            <g key={i} fill={LINK} stroke={LINK}>
+                                <path d={p.d} fill="none" strokeWidth={p.w} strokeLinejoin="round" />
+                                <polygon points={p.head} strokeWidth={1} strokeLinejoin="round" />
+                            </g>
                         ))}
                     </svg>
                     {graph!.nodes.map(id => card(byId.get(id)!, spot(id)))}
