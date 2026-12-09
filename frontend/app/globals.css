@@ -1446,6 +1446,13 @@ textarea {
 .ui-style-classic {
   --terras-font-data: var(--font-data), "Cascadia Mono", Consolas, monospace;
 }
+/* terras-ui's CodeChip reads --terras-font-code (default Courier New); erp's codes
+   are the data face, = CODE_FONT. On the root, where layout.tsx sets --font-data,
+   so a code's popout (portalled to body) gets it too. html:root outranks the
+   package's own :root default whatever the stylesheet order. */
+html:root {
+  --terras-font-code: var(--font-data), 'Courier New', Consolas, monospace;
+}
 /* Quantity columns: there is no shared quantity style to switch — erp writes
    ~450 right-aligned cells inline across 58 views — so this targets the
    convention itself. A right-aligned body cell is a number column; buttons in
