@@ -14,24 +14,35 @@ import { OVERLAY_Z } from './zLayers';
 // `data-cols="<id>"` and put <ColumnsButton table="<id>" /> in its toolbar.
 // Columns are read from the table's last header row (unlabelled ones — chevron,
 // checkbox, actions — can't be hidden) and hidden by CSS, so the view's own
-// cells stay untouched. Right-clicking a labelled header offers "Hide" too. Remembered per user (the `table_cols_<id>` preference),
-// by header label, and cached in localStorage so a reload hides them before
-// the first paint instead of flashing them until the preference arrives.
+// cells stay untouched. Right-clicking a labelled header offers "Hide" too.
+// Remembered per user (the `table_cols_<id>` preference) by column key — the
+// header cell's `data-col`, else its text. A header written with t() needs a
+// `data-col`, or switching EN/ID changes its key and the column reappears.
+// Cached in localStorage so a reload hides them before the first paint instead
+// of flashing them until the preference arrives.
 // ponytail: a row holding a colspan cell (detail panel, empty state, group band,
-// totals) keeps all its cells; key by a column id if a table needs those exact.
+// totals) keeps all its cells.
 
 const labelOf = (th: Element) => (th.textContent || '').replace(/[▲▼]/g, '').trim();
 
-const isHidden = (labels: string[], hidden: string[]) => labels.map(l => !!l && hidden.includes(l));
+/** One header cell: what's saved (`key`) and what the menus show (`label`).
+ *  Unlabelled cells get key '' and can't be hidden. */
+type Col = { key: string; label: string };
+const colOf = (th: Element): Col => {
+    const label = labelOf(th);
+    return { key: label ? th.getAttribute('data-col') || label : '', label };
+};
+
+const isHidden = (keys: string[], hidden: string[]) => keys.map(k => !!k && hidden.includes(k));
 const MARK = 'var(--terras-accent, #1f4fd1)';
 
-/** The stylesheet hiding the `hidden` labels' columns (1-based nth-child) of the
+/** The stylesheet hiding the `hidden` keys' columns (1-based nth-child) of the
  *  table, plus Excel's marker: a bar on the header border where a run of hidden
  *  columns sits — right edge of the column before it, or left edge of the first
  *  shown column when the run leads the table. !important: cells carry inline styles. */
-export function hideCss(table: string, labels: string[], hidden: string[]): string {
+export function hideCss(table: string, keys: string[], hidden: string[]): string {
     const scope = `table[data-cols="${table}"]`;
-    const h = isHidden(labels, hidden);
+    const h = isHidden(keys, hidden);
     const sel = h.flatMap((hid, i) => (hid ? [
         `${scope} > :is(thead,tbody,tfoot) > tr:not(:has(> [colspan])) > :nth-child(${i + 1})`,
         `${scope} > colgroup > col:nth-child(${i + 1})`,
@@ -51,12 +62,12 @@ export function hideCss(table: string, labels: string[], hidden: string[]): stri
     ].join('\n');
 }
 
-/** Labels of the hidden columns directly either side of column `i`. */
-export function hiddenBeside(labels: string[], hidden: string[], i: number): string[] {
-    const h = isHidden(labels, hidden);
-    const out: string[] = [];
-    for (let j = i - 1; j >= 0 && h[j]; j--) out.unshift(labels[j]);
-    for (let j = i + 1; j < h.length && h[j]; j++) out.push(labels[j]);
+/** Indexes of the hidden columns directly either side of column `i`. */
+export function hiddenBeside(keys: string[], hidden: string[], i: number): number[] {
+    const h = isHidden(keys, hidden);
+    const out: number[] = [];
+    for (let j = i - 1; j >= 0 && h[j]; j--) out.unshift(j);
+    for (let j = i + 1; j < h.length && h[j]; j++) out.push(j);
     return out;
 }
 
@@ -64,10 +75,11 @@ export default function ColumnsButton({ table }: { table: string }) {
     const { authFetch } = useData();
     const { t } = useLanguage();
     const [hidden, setHidden] = useState<string[]>([]);
-    const [labels, setLabels] = useState<string[]>([]);
+    const [cols, setCols] = useState<Col[]>([]);
+    const keys = cols.map(c => c.key);
     const [open, setOpen] = useState(false);
     /** The header right-click menu: which column, at which point. */
-    const [ctx, setCtx] = useState<{ label: string; index: number; x: number; y: number } | null>(null);
+    const [ctx, setCtx] = useState<{ col: Col; index: number; x: number; y: number } | null>(null);
     const wrap = useRef<HTMLSpanElement>(null);
     const ctxMenu = useRef<HTMLDivElement>(null);
     const prefUrl = `${API_BASE}/preferences/table_cols_${table}`;
@@ -111,9 +123,10 @@ export default function ColumnsButton({ table }: { table: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     useLayoutEffect(() => {
         const row = document.querySelector(`table[data-cols="${table}"] > thead > tr:last-child`);
-        const next = row ? Array.from(row.children).map(labelOf) : [];
+        const next = row ? Array.from(row.children).map(colOf) : [];
+        const sig = (c: Col[]) => c.map(x => `${x.key}\u0002${x.label}`).join('\u0001');
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (next.join('\u0001') !== labels.join('\u0001')) setLabels(next);
+        if (sig(next) !== sig(cols)) setCols(next);
     });
 
     // Dragged widths were measured for the old set of columns (a hidden one froze
@@ -141,16 +154,17 @@ export default function ColumnsButton({ table }: { table: string }) {
             const head = row?.parentElement;
             if (!th || !head || head.tagName !== 'THEAD' || row !== head.lastElementChild) return;
             if (!head.parentElement?.matches(`table[data-cols="${table}"]`)) return;
-            const label = labelOf(th);
+            const col = colOf(th);
             const index = Array.prototype.indexOf.call(row.children, th);
-            if (!label && !hiddenBeside(labels, hidden, index).length) return;
+            if (!col.key && !hiddenBeside(keys, hidden, index).length) return;
             e.preventDefault();
             // eslint-disable-next-line no-restricted-syntax -- converted with toLayoutPx right here
-            setCtx({ label, index, x: toLayoutPx(e.clientX), y: toLayoutPx(e.clientY) });
+            setCtx({ col, index, x: toLayoutPx(e.clientX), y: toLayoutPx(e.clientY) });
         };
         document.addEventListener('contextmenu', onMenu);
         return () => document.removeEventListener('contextmenu', onMenu);
-    }, [table, labels, hidden]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [table, cols, hidden]);
 
     useEffect(() => {
         if (!ctx) return;
@@ -179,18 +193,18 @@ export default function ColumnsButton({ table }: { table: string }) {
             body: JSON.stringify({ value: next }),
         }).catch(() => {});
     };
-    const toggle = (l: string) => save(hidden.includes(l) ? hidden.filter(h => h !== l) : [...hidden, l]);
+    const toggle = (k: string) => save(hidden.includes(k) ? hidden.filter(h => h !== k) : [...hidden, k]);
 
-    const named = labels.filter(Boolean);
+    const named = cols.filter(c => c.key);
     const menuItem: React.CSSProperties = {
         display: 'block', width: '100%', padding: '3px 8px', textAlign: 'left',
         border: 'none', cursor: 'pointer', fontFamily: xpFont, fontSize: 11, whiteSpace: 'nowrap',
     };
-    const hiddenCount = named.filter(l => hidden.includes(l)).length;
+    const hiddenCount = named.filter(c => hidden.includes(c.key)).length;
 
     return (
         <span ref={wrap} style={{ position: 'relative', display: 'inline-block' }}>
-            <style>{hideCss(table, labels, hidden)}</style>
+            <style>{hideCss(table, keys, hidden)}</style>
             <ToolbarButton icon="bi-layout-three-columns" onClick={() => setOpen(o => !o)} title={t('columns')}>
                 {t('columns')}{hiddenCount ? ` (${hiddenCount} ${t('columns_hidden')})` : ''}
             </ToolbarButton>
@@ -200,10 +214,10 @@ export default function ColumnsButton({ table }: { table: string }) {
                     minWidth: 180, maxHeight: 360, overflowY: 'auto', padding: 4,
                     fontFamily: xpFont, fontSize: 11, boxShadow: '2px 2px 4px rgba(0,0,0,0.25)',
                 })}>
-                    {named.map(l => (
-                        <label key={l} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 4px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                            <input type="checkbox" checked={!hidden.includes(l)} onChange={() => toggle(l)} />
-                            {l}
+                    {named.map(c => (
+                        <label key={c.key} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 4px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                            <input type="checkbox" checked={!hidden.includes(c.key)} onChange={() => toggle(c.key)} />
+                            {c.label}
                         </label>
                     ))}
                     {hiddenCount > 0 && (
@@ -219,18 +233,18 @@ export default function ColumnsButton({ table }: { table: string }) {
                     position: 'fixed', left: ctx.x, top: ctx.y, zIndex: OVERLAY_Z, padding: 2,
                     minWidth: 160, boxShadow: '2px 2px 4px rgba(0,0,0,0.25)',
                 })}>
-                    {ctx.label && (
+                    {ctx.col.key && (
                         <button type="button" role="menuitem" style={menuItem} className="terras-menu-item"
-                            onClick={() => { save([...hidden.filter(h => h !== ctx.label), ctx.label]); setCtx(null); }}>
+                            onClick={() => { save([...hidden.filter(h => h !== ctx.col.key), ctx.col.key]); setCtx(null); }}>
                             <i className="bi bi-eye-slash" style={{ marginRight: 6 }} />
-                            {t('hide_column')} &ldquo;{ctx.label}&rdquo;
+                            {t('hide_column')} &ldquo;{ctx.col.label}&rdquo;
                         </button>
                     )}
-                    {hiddenBeside(labels, hidden, ctx.index).map(l => (
-                        <button key={l} type="button" role="menuitem" style={menuItem} className="terras-menu-item"
-                            onClick={() => { save(hidden.filter(h => h !== l)); setCtx(null); }}>
+                    {hiddenBeside(keys, hidden, ctx.index).map(j => cols[j]).map(c => (
+                        <button key={c.key} type="button" role="menuitem" style={menuItem} className="terras-menu-item"
+                            onClick={() => { save(hidden.filter(h => h !== c.key)); setCtx(null); }}>
                             <i className="bi bi-eye" style={{ marginRight: 6 }} />
-                            {t('show_column')} &ldquo;{l}&rdquo;
+                            {t('show_column')} &ldquo;{c.label}&rdquo;
                         </button>
                     ))}
                     {hiddenCount > 0 && (

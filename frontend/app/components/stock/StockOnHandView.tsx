@@ -1329,12 +1329,12 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                                 <SortableTh sort={sort} colKey="item" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.item }}>Item</SortableTh>
                                 <th className={undefined} style={{ ...xpTableHeader, textAlign: 'right', width: COL_W.ends }}>Ends</th>
                                 <SortableTh sort={sort} colKey="itemCategory" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.category }}>Item Category</SortableTh>
-                                <SortableTh sort={sort} colKey="location" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.location }}>{t('locations') || 'Location'}</SortableTh>
+                                <SortableTh data-col="locations" sort={sort} colKey="location" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.location }}>{t('locations') || 'Location'}</SortableTh>
                                 <SortableTh sort={sort} colKey="batch" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.lot }}>Lot</SortableTh>
                                 <SortableTh sort={sort} colKey="mo" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.mo }}>MO</SortableTh>
                                 <SortableTh sort={sort} colKey="wo" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.wo }}>WO</SortableTh>
-                                <th style={{ ...xpTableHeader, width: COL_W.attrs }}>{t('attributes') || 'Attributes'}</th>
-                                <SortableTh sort={sort} colKey="qty" onSort={toggleSort} style={{ ...xpTableHeader, textAlign: 'right', width: COL_W.qty }} className={undefined}>{t('qty') || 'Qty'}</SortableTh>
+                                <th data-col="attributes" style={{ ...xpTableHeader, width: COL_W.attrs }}>{t('attributes') || 'Attributes'}</th>
+                                <SortableTh data-col="qty" sort={sort} colKey="qty" onSort={toggleSort} style={{ ...xpTableHeader, textAlign: 'right', width: COL_W.qty }} className={undefined}>{t('qty') || 'Qty'}</SortableTh>
                                 <th style={{ ...xpTableHeader, width: COL_W.uom }}>UOM</th>
                                 <SortableTh sort={sort} colKey="packaging" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.packaging }}>Packaging</SortableTh>
                                 <SortableTh sort={sort} colKey="notes" onSort={toggleSort} style={{ ...xpTableHeader, width: COL_W.notes }}>Notes</SortableTh>

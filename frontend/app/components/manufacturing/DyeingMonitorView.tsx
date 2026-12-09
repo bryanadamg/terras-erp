@@ -270,17 +270,17 @@ export default function DyeingMonitorView() {
                             <tr>
                                 <th style={thStyle} />
                                 <th style={thStyle}>MO</th>
-                                <th style={thStyle}>{t('work_order')}</th>
-                                <th style={thStyle}>{t('item')}</th>
-                                <th style={thStyle}>{t('variant')}</th>
-                                <th style={thStyle}>{t('vessel')}</th>
-                                <th style={thStyle}>{t('status')}</th>
-                                <th style={{ ...thStyle, textAlign: 'right' }}>{t('speed')} ({t('yd_per_min')})</th>
-                                <th style={{ ...thStyle, textAlign: 'right' }}>{t('run_time')}</th>
-                                <th style={thStyle} title={t('time_output_hint')}>{t('time_output_vs_wo')}</th>
-                                <th style={thStyle}>{t('start_color_matching')}</th>
-                                <th style={thStyle}>{t('start_batch')}</th>
-                                <th style={thStyle}>{t('complete_batch')}</th>
+                                <th data-col="work_order" style={thStyle}>{t('work_order')}</th>
+                                <th data-col="item" style={thStyle}>{t('item')}</th>
+                                <th data-col="variant" style={thStyle}>{t('variant')}</th>
+                                <th data-col="vessel" style={thStyle}>{t('vessel')}</th>
+                                <th data-col="status" style={thStyle}>{t('status')}</th>
+                                <th data-col="speed" style={{ ...thStyle, textAlign: 'right' }}>{t('speed')} ({t('yd_per_min')})</th>
+                                <th data-col="run_time" style={{ ...thStyle, textAlign: 'right' }}>{t('run_time')}</th>
+                                <th data-col="time_output_vs_wo" style={thStyle} title={t('time_output_hint')}>{t('time_output_vs_wo')}</th>
+                                <th data-col="start_color_matching" style={thStyle}>{t('start_color_matching')}</th>
+                                <th data-col="start_batch" style={thStyle}>{t('start_batch')}</th>
+                                <th data-col="complete_batch" style={thStyle}>{t('complete_batch')}</th>
                                 <th style={thStyle} />
                             </tr>
                         </thead>

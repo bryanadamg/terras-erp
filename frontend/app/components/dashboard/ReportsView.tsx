@@ -394,11 +394,11 @@ export default function ReportsView(_props: any) {
             <ResizableTable data-cols="reports" className={undefined} style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead className={undefined} style={undefined}>
                     <tr>
-                        <SortableTh sort={sort} colKey="date" onSort={toggleSort} style={th}>{t('date')}</SortableTh>
+                        <SortableTh data-col="date" sort={sort} colKey="date" onSort={toggleSort} style={th}>{t('date')}</SortableTh>
                         <SortableTh sort={sort} colKey="item" onSort={toggleSort} style={th}>Item</SortableTh>
                         <th style={th}>Variant</th>
                         <SortableTh sort={sort} colKey="category" onSort={toggleSort} style={th}>Category</SortableTh>
-                        <SortableTh sort={sort} colKey="location" onSort={toggleSort} style={th}>{t('locations')}</SortableTh>
+                        <SortableTh data-col="locations" sort={sort} colKey="location" onSort={toggleSort} style={th}>{t('locations')}</SortableTh>
                         <th style={th}>Lot</th>
                         <SortableTh sort={sort} colKey="qty" onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>Movement</SortableTh>
                         <th className={undefined} style={{ ...th, borderRight: 'none' }}>Source</th>

@@ -733,7 +733,7 @@ export default function BOMView({
                                         </th>
                                         <th style={{ width: LV_EXPANDER_COL_W, padding: '4px 6px', borderRight: '1px solid #b0aaa0' }} />
                                         <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>BOM Code</th>
-                                        <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>{t('finished_good')}</th>
+                                        <th data-col="finished_good" style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>{t('finished_good')}</th>
                                         <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>Code</th>
                                         <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>Variant</th>
                                         <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>Machine</th>
