@@ -541,6 +541,7 @@ def seed_rbac(db):
             ("weaving_monitor.start", "Start Weaving Runs"),
             ("weaving_monitor.stop", "Stop Weaving Runs"),
             ("weaving_monitor.export", "Export Weaving Monitor Excel"),
+            ("weaving_monitor.set_rate", "Set Weaving Run Target, Lines & Rate"),
             ("weaving_monitor.view", "View Weaving Monitor"),
             # Dyeing Monitor: the vessel clock (start/stop) and each batch's rate.
             ("dyeing_monitor.start", "Start Dyeing Batches"),
@@ -644,6 +645,7 @@ def seed_rbac(db):
                 "work_order.create", "work_order.log", "work_order.edit", "work_order.delete",
                 "work_order.print_card", "work_order.print_label", "work_order.view", "work_order.stage", "work_order.export",
                 "weaving_monitor.start", "weaving_monitor.stop", "weaving_monitor.export", "weaving_monitor.view",
+                "weaving_monitor.set_rate",
                 "dyeing_monitor.start", "dyeing_monitor.stop", "dyeing_monitor.export", "dyeing_monitor.view",
                 "dyeing_monitor.set_rate",
                 "calendar.edit", "calendar.view", "beam.unmount", "beam.view",

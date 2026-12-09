@@ -157,7 +157,7 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     // it was missing from this row, so work_order.create existed in the backend
     // taxonomy with no checkbox anywhere that could grant it.
     work_order: [CREATE, A('log', 'Log'), EDIT, DELETE, A('print_card', 'Print Kartu Kerja'), VIEW, A('print_label', 'Print Label'), A('stage', 'Stage'), A('void_log', 'Void Log'), A('export', 'Export Excel')],
-    weaving_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('export', 'Export Excel'), VIEW],
+    weaving_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('set_rate', 'Set Rate'), A('export', 'Export Excel'), VIEW],
     // start/stop run the vessel clock; stop also closes a bath that is still open
     // when its shade is recorded. export takes the grid off as Excel.
     dyeing_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('set_rate', 'Set Rate'), A('export', 'Export Excel'), VIEW],

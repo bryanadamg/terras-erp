@@ -91,10 +91,12 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
     const canStop = hasPermission('weaving_monitor.stop');
     const canEditCalendar = hasPermission('calendar.edit');
     const canUnmount = hasPermission('beam.unmount');
-    // Mounting and run edits (target, lines, rate) are gated on what their endpoints
+    // Mounting and the actual-qty override are gated on what their endpoints
     // enforce (work_order.edit), not on the
     // unmount permission — putting warp up and taking it down are different calls.
     const canMount = hasPermission('work_order.edit');
+    // Target, lines and rate are the monitor's own Set Rate grant.
+    const canSetRate = hasPermission('weaving_monitor.set_rate');
 
     // Any childless location is a destination — a warehouse with no zones holds
     // stock directly (same leaf rule as the backend's putaway bins).
@@ -797,7 +799,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
                             ) : (
                                 <>
                                     <span>{t('target')} {fmt(run.target_efficiency_pct, 0)}% · <span style={{ color: effColor, fontWeight: 'bold' }}>{onTarget ? t('on_target') : t('below_target')}</span></span>
-                                    {canMount && (
+                                    {canSetRate && (
                                         <XPActionButton tone="neutral" icon="bi-pencil-square" title="Edit target" onClick={() => { setTargetVal(String(run.target_efficiency_pct ?? '')); setTargetRunId(run.id); }} />
                                     )}
                                 </>
@@ -822,7 +824,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
                         ) : (
                             <div style={{ fontFamily: xpFont, fontSize: 22, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
                                 <span>{fmt(run.actual_kg, 2)}<span style={{ fontSize: 11, color: '#888' }}> kg</span></span>
-                                <XPActionButton tone="neutral" icon="bi-pencil-square" title="Override" onClick={() => { setOverrideVal(run.actual_qty_override ?? ''); setOverrideRunId(run.id); }} />
+                                {canMount && <XPActionButton tone="neutral" icon="bi-pencil-square" title="Override" onClick={() => { setOverrideVal(run.actual_qty_override ?? ''); setOverrideRunId(run.id); }} />}
                             </div>
                         )}
                     </CardBox>
@@ -849,7 +851,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
                         ) : (
                             <span className="d-flex align-items-center gap-1">
                                 {run.lines}
-                                {canMount && <XPActionButton tone="neutral" icon="bi-pencil-square" title="Edit lines" onClick={() => { setLinesVal(String(run.lines ?? '')); setLinesRunId(run.id); }} />}
+                                {canSetRate && <XPActionButton tone="neutral" icon="bi-pencil-square" title="Edit lines" onClick={() => { setLinesVal(String(run.lines ?? '')); setLinesRunId(run.id); }} />}
                             </span>
                         )} />
                         <Stat label={t('rate_per_line')} value={editingRate ? (
@@ -861,7 +863,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
                         ) : (
                             <span className="d-flex align-items-center gap-1">
                                 {fmt(run.rate_per_line_g_min, 2)}<span style={{ fontSize: 9, fontWeight: 'normal', color: '#888' }}>g/min</span>
-                                {canMount && <XPActionButton tone="neutral" icon="bi-pencil-square" title="Edit rate" onClick={() => { setRateVal(String(run.rate_per_line_g_min ?? '')); setRateRunId(run.id); }} />}
+                                {canSetRate && <XPActionButton tone="neutral" icon="bi-pencil-square" title="Edit rate" onClick={() => { setRateVal(String(run.rate_per_line_g_min ?? '')); setRateRunId(run.id); }} />}
                             </span>
                         )} />
                         <Stat label={t('target_100_day')} value={fmt(run.target_100_per_day_kg, 2)} unit="kg" />
