@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { ShellTone } from '@bryanadamg/terras-ui/types';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { API_BASE } from '../shared/apiBase';
-import { ShellWindow, ShellTitleBar, ToolbarButton, scrollAreaStyle } from '../shared/shellTheme';
+import { ShellWindow, ToolbarButton, scrollAreaStyle } from '../shared/shellTheme';
+import { TintCard } from '../shared/RequestDetailPanel';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import FeedbackButton, { SENT_EVENT } from '../shared/FeedbackButton';
@@ -30,10 +30,10 @@ interface BoardItem {
     version: string | null;
 }
 
-const COLUMNS: { key: Column; tone: ShellTone; icon: string }[] = [
+const COLUMNS: { key: Column; tone: StatusFamily; icon: string }[] = [
     { key: 'urgent', tone: 'red', icon: 'bi-exclamation-octagon' },
     { key: 'high', tone: 'amber', icon: 'bi-calendar-week' },
-    { key: 'low', tone: 'grey', icon: 'bi-hourglass-split' },
+    { key: 'low', tone: 'gray', icon: 'bi-hourglass-split' },
     { key: 'feature', tone: 'blue', icon: 'bi-stars' },
     { key: 'done', tone: 'green', icon: 'bi-check2-circle' },
 ];
@@ -105,13 +105,11 @@ export default function FeedbackBoardView() {
                     {COLUMNS.map(col => {
                         const items = board?.items.filter(i => i.column === col.key) ?? [];
                         return (
-                            <ShellWindow key={col.key} fill={false} style={{ flex: '1 0 200px', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-                                <ShellTitleBar
-                                    tone={col.tone}
-                                    icon={col.icon}
-                                    title={t(`fb_col_${col.key}`)}
-                                    right={<span style={{ fontSize: 10, fontWeight: 'normal' }}>{loading ? '' : items.length}</span>}
-                                />
+                            <TintCard key={col.key} tone={col.tone}
+                                title={<><i className={`bi ${col.icon} me-1`} />{t(`fb_col_${col.key}`)}</>}
+                                right={<span style={{ color: `var(--terras-chip-${col.tone}-text)` }}>{loading ? '' : items.length}</span>}
+                                style={{ flex: '1 0 200px', minHeight: 0, overflow: 'hidden' }}
+                                bodyStyle={{ padding: 0, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                                 <div style={{ ...scrollAreaStyle, background: 'var(--terras-table-bg, #fff)' }}>
                                     {loading ? (
                                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -144,7 +142,7 @@ export default function FeedbackBoardView() {
                                         </table>
                                     )}
                                 </div>
-                            </ShellWindow>
+                            </TintCard>
                         );
                     })}
                 </div>
