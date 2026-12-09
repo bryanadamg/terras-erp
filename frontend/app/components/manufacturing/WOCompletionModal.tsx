@@ -154,7 +154,7 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
             onClose={onClose}
             title={workOrder ? `Log WO: ${workOrder.code || workOrder.name} — ${mo.code}` : `Log Completion — ${mo.code}`}
             modeless
-            size="md"
+            size="lg"
             footer={
                 <>
                     <button type="button" className={XP_BTN} onClick={onClose} style={xpBtn()}>Cancel</button>
