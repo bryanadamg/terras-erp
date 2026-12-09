@@ -7,7 +7,7 @@ from sqlalchemy import select, func
 from app.db.session import get_db, get_async_db
 from app.services import kpi_service, so_fulfilment_service
 from app.services.netting_service import OPEN_SO_STATUSES
-from app.api.auth import get_current_user, require_any_permission, user_has_permission, wo_scope_ok
+from app.api.auth import get_current_user, user_has_permission, wo_scope_ok
 from app.models.auth import User
 from app.models.stock_balance import StockBalance
 from app.models.stock_ledger import StockLedger
@@ -49,12 +49,6 @@ def visible_kpis(user: User, kpis: dict) -> dict:
 def get_dashboard_kpis(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     # You can choose to refresh if data is old, or just return cache
     return visible_kpis(current_user, kpi_service.get_all_cached_kpis(db))
-
-@router.get("/kpis/history")
-def get_kpi_history(days: int = 30, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    """Daily KPI time series for trend charts: {key: [{date, value}, ...]}."""
-    return visible_kpis(current_user, kpi_service.get_kpi_history(db, days=days))
-
 
 @router.get("/summary")
 async def get_dashboard_summary(
@@ -154,7 +148,7 @@ async def get_dashboard_summary(
     ]
 
     # --- Sales orders: readiness over every open SO ---
-    # Same basis as /delivery-outlook and so_fulfilment_service.derive_status: a
+    # Same basis as so_fulfilment_service.derive_status: a
     # line is covered by cartons dispatched + packed and still in stock, in the
     # item's stock UoM. Raw on-hand would count bulk nobody has packed yet.
     open_sos = (await db.execute(
@@ -227,152 +221,6 @@ async def get_dashboard_summary(
         })
     if see_mfg:
         out["production_yield"] = float(production_yield)
-    return out
-
-
-@router.get("/delivery-outlook")
-async def get_delivery_outlook(
-    limit: int = 8,
-    db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission(*SALES_PERMS)),
-):
-    """Open sales orders by the date they are owed, with how much of each is
-    actually shippable — the dashboard's top panel.
-
-    Progress is `dispatched + packed_available`, i.e. cartons that have left plus
-    cartons still sitting in stock, which is the same quantity
-    `so_fulfilment_service.derive_status` gates READY on. `made` (bulk produced but
-    not packed) is tracked separately so an order can read "in production" without
-    claiming to be shippable.
-
-    ponytail: walks every open order per request, like /summary's sales block
-    above it. Both are fine at a few hundred open orders; if that grows, fold the
-    per-line roll-up into a materialized column rather than paging this.
-    """
-    orders = (await db.execute(
-        select(SalesOrder)
-        .options(selectinload(SalesOrder.lines))
-        .where(SalesOrder.status.in_(OPEN_SO_STATUSES))
-    )).scalars().unique().all()
-
-    line_ids = [line.id for so in orders for line in so.lines]
-    ordered_base = await so_fulfilment_service.ordered_base_map(db, line_ids)
-    fulfilment = await so_fulfilment_service.fulfilment_map(db, [so.id for so in orders])
-    today = datetime.utcnow().date()
-
-    rows = []
-    for so in orders:
-        ordered = shippable = produced = 0.0
-        short_lines = 0
-        due = None
-        for line in so.lines:
-            need = ordered_base.get(str(line.id)) or 0.0
-            got = fulfilment.get(str(line.id), {})
-            ready_qty = float(got.get("dispatched") or 0) + float(got.get("packed_available") or 0)
-            made_qty = float(got.get("made") or 0)
-            ordered += need
-            shippable += min(ready_qty, need) if need else ready_qty
-            produced += min(made_qty, need) if need else made_qty
-            if need and made_qty < need:
-                short_lines += 1
-            if line.due_date and (due is None or line.due_date < due):
-                due = line.due_date
-
-        pct = (shippable / ordered * 100) if ordered else 0.0
-        late = bool(due and due.date() < today and pct < 100)
-        rows.append({
-            "id": str(so.id),
-            "code": so.po_number,
-            "customer": so.customer_name,
-            "status": so.status,
-            "due_date": due.isoformat() if due else None,
-            "late": late,
-            "ordered_qty": ordered,
-            "shippable_qty": shippable,
-            "produced_pct": (produced / ordered * 100) if ordered else 0.0,
-            "pct": pct,
-            "line_count": len(so.lines),
-            "short_lines": short_lines,
-        })
-
-    # Worst first: late, then soonest owed, then least covered. A null due date
-    # sorts last — it is not a deadline, so it can't be the most urgent row.
-    rows.sort(key=lambda r: (
-        not r["late"],
-        r["due_date"] or "9999-12-31",
-        r["pct"],
-    ))
-
-    return {
-        "rows": rows[:limit],
-        "open_count": len(rows),
-        "late_count": sum(1 for r in rows if r["late"]),
-        "ready_count": sum(1 for r in rows if r["pct"] >= 100),
-        "at_risk_count": sum(1 for r in rows if r["short_lines"] > 0),
-    }
-
-
-@router.get("/floor")
-async def get_floor(
-    db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Live shape of the mill for the dashboard's pixel floor plan.
-
-    `types`: every work-center TYPE that has machines, each machine flagged
-    `running`. A machine runs when something is actually being worked on it: an
-    IN_PROGRESS work order, a RUNNING loom run, an IN_PROGRESS dyeing/setting run
-    (their machine is the WO's) or an IN_PROGRESS packing order.
-    `stores`: top-level warehouses holding stock, rolled up from zones/bins,
-    with the TYPEs whose output lands there (the frontend picks a sprite from it).
-    Blocks are permission-gated like /summary; the route is open to all.
-    """
-    out: dict = {"types": [], "stores": []}
-    see_mfg = can(current_user, *MFG_PERMS)
-    see_stock = can(current_user, *STOCK_PERMS)
-
-    wcs, type_of = await _work_center_tree(db)
-
-    if see_mfg:
-        out["types"] = await _types_with_machines(db, wcs, type_of)
-
-    if see_stock:
-        locs = {l.id: l for l in (await db.execute(
-            select(Location.id, Location.name, Location.system_code, Location.parent_id, Location.is_quarantine)
-        )).all()}
-
-        def root_of(lid):
-            seen = set()
-            loc = locs.get(lid)
-            while loc is not None and loc.parent_id in locs and loc.id not in seen:
-                seen.add(loc.id)
-                loc = locs[loc.parent_id]
-            return loc
-
-        stores: dict = {}
-        rows = (await db.execute(
-            select(StockBalance.location_id, Item.uom, func.count(), func.sum(StockBalance.qty))
-            .join(Item, Item.id == StockBalance.item_id)
-            .where(StockBalance.qty > 0)
-            .group_by(StockBalance.location_id, Item.uom)
-        )).all()
-        for loc_id, uom, lines, qty in rows:
-            root = root_of(loc_id)
-            if root is None:
-                continue
-            s = stores.setdefault(root.id, {
-                "id": str(root.id), "name": root.name, "system_code": root.system_code,
-                "is_quarantine": root.is_quarantine, "lines": 0, "qty_by_uom": {}, "fed_by": [],
-            })
-            s["lines"] += lines
-            s["qty_by_uom"][uom or ""] = s["qty_by_uom"].get(uom or "", 0.0) + float(qty or 0)
-        for w in wcs:
-            if (w.node_type or "").upper() == "TYPE" and w.output_location_id:
-                root = root_of(w.output_location_id)
-                if root is not None and root.id in stores:
-                    stores[root.id]["fed_by"].append(w.center_type)
-        out["stores"] = sorted(stores.values(), key=lambda s: -s["lines"])
-
     return out
 
 

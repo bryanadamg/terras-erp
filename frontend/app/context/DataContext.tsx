@@ -23,8 +23,7 @@ const LOADING_KEY: Record<string, string> = {
     // has no sales" from "the fetch hasn't landed" — both are an absent object —
     // and it drops the panel on the first reading, so it needs to be told which
     // one it is looking at.
-    kpis: 'dashboard', 'dashboard-summary': 'dashboard', 'dashboard-outlook': 'dashboard',
-    'kpi-history': 'dashboard',
+    kpis: 'dashboard', 'dashboard-summary': 'dashboard',
     'production-runs': 'productionRuns', 'stock-ledger': 'stockEntries',
     'sales-orders': 'salesOrders', 'purchase-orders': 'purchaseOrders', samples: 'samples',
     'audit-logs': 'auditLogs', partners: 'partners',
@@ -212,10 +211,6 @@ interface DataContextType {
     partners: any[];
     dashboardKPIs: any;
     dashboardSummary: any;
-    /** Open sales orders by date owed, with how much of each can ship. Null for a
-     *  role with no sales permission — the endpoint 403s and the panel drops out. */
-     dashboardOutlook: any;
-    dashboardKpiHistory: any;
     dashboardWorkOrders: any[];
     itemIndex: Record<string, ItemIndexEntry>;
     companyProfile: any;
@@ -358,8 +353,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const [partners, setPartners] = useState([]);
     const [dashboardKPIs, setDashboardKPIs] = useState<any>({});
     const [dashboardSummary, setDashboardSummary] = useState<any>(null);
-    const [dashboardOutlook, setDashboardOutlook] = useState<any>(null);
-    const [dashboardKpiHistory, setDashboardKpiHistory] = useState<any>({});
     const [dashboardWorkOrders, setDashboardWorkOrders] = useState<any[]>([]);
     const [itemIndex, setItemIndex] = useState<Record<string, ItemIndexEntry>>({});
     const [companyProfile, setCompanyProfile] = useState<any>(null);
@@ -710,10 +703,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 requestTypes.push('kpis');
                 requests.push(authFetch(`${API_BASE}/dashboard/summary`, { headers }));
                 requestTypes.push('dashboard-summary');
-                requests.push(authFetch(`${API_BASE}/dashboard/kpis/history?days=30`, { headers }));
-                requestTypes.push('kpi-history');
-                requests.push(authFetch(`${API_BASE}/dashboard/delivery-outlook?limit=8`, { headers }));
-                requestTypes.push('dashboard-outlook');
             }
 
             // Engineering: no BOM feed here. The BOM page pages /boms/summary itself;
@@ -841,8 +830,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     case 'item-lookup': { const idx: Record<string, ItemIndexEntry> = {}; for (const it of (data || [])) idx[String(it.id)] = { name: it.name, code: it.code, uom: it.uom, lot_tracked: it.lot_tracked, ends: it.ends, variant_type: it.variant_type, attribute_ids: it.attribute_ids, category_id: it.category_id, category_path: it.category_path }; setItemIndex(idx); itemIndexRef.current = idx; newMasterData.itemIndex = idx; break; }
                     case 'kpis': setDashboardKPIs(data); break;
                     case 'dashboard-summary': setDashboardSummary(data); break;
-                    case 'dashboard-outlook': setDashboardOutlook(data); break;
-                    case 'kpi-history': setDashboardKpiHistory(data); break;
                     case 'manufacturing-orders':
                         if (myMoGen === moGenRef.current) { setManufacturingOrders(data.items); setWoTotal(data.total); }
                         break;
@@ -1206,7 +1193,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }, [currentUser, reportRefreshError]);
 
     // Targeted refresh for a KPI_UPDATE live event while on the dashboard — only
-    // the 3 KPI-ish calls, not the broad fetchData('dashboard') (which also
+    // the KPI and summary calls, not the broad fetchData('dashboard') (which also
     // re-pulls paginated items + item-lookup + a slim MO page, none of which a
     // KPI ping (fired by nearly every sales/sample/stock/item mutation) changes).
     const refreshDashboardKPIs = useCallback(async () => {
@@ -1214,16 +1201,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         try {
             const token = localStorage.getItem('access_token');
             const headers = { 'Authorization': `Bearer ${token}` };
-            const [kpiRes, summaryRes, historyRes, outlookRes] = await Promise.all([
+            const [kpiRes, summaryRes] = await Promise.all([
                 authFetch(`${API_BASE}/dashboard/kpis`, { headers, cache: 'no-store' }),
                 authFetch(`${API_BASE}/dashboard/summary`, { headers, cache: 'no-store' }),
-                authFetch(`${API_BASE}/dashboard/kpis/history?days=30`, { headers, cache: 'no-store' }),
-                authFetch(`${API_BASE}/dashboard/delivery-outlook?limit=8`, { headers, cache: 'no-store' }),
             ]);
             if (kpiRes.ok) setDashboardKPIs(await kpiRes.json());
             if (summaryRes.ok) setDashboardSummary(await summaryRes.json());
-            if (historyRes.ok) setDashboardKpiHistory(await historyRes.json());
-            if (outlookRes.ok) setDashboardOutlook(await outlookRes.json());
         } catch (e) { reportRefreshError('dashboard KPIs', e); }
     }, [currentUser, reportRefreshError]);
 
@@ -1659,7 +1642,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const value = React.useMemo(() => ({
         items, locations, attributes, categories, uoms, sizes, boms, bomsLookup, manufacturingOrders, productionRuns,
         stockEntries, stockBalance, workCenters, operations, salesOrders, soStatusCounts, purchaseOrders, poStatusCounts, samples, samplesMeta, auditLogs,
-        partners, dashboardKPIs, dashboardSummary, dashboardOutlook, dashboardKpiHistory, dashboardWorkOrders, itemIndex, companyProfile,
+        partners, dashboardKPIs, dashboardSummary, dashboardWorkOrders, itemIndex, companyProfile,
         printTemplates, refreshPrintTemplates,
         wsStatus,
         loading,
@@ -1671,7 +1654,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }), [
         items, locations, attributes, categories, uoms, sizes, boms, bomsLookup, manufacturingOrders, productionRuns,
         stockEntries, stockBalance, workCenters, operations, salesOrders, soStatusCounts, purchaseOrders, poStatusCounts, samples, samplesMeta, auditLogs,
-        partners, dashboardKPIs, dashboardSummary, dashboardOutlook, dashboardKpiHistory, dashboardWorkOrders, itemIndex, companyProfile,
+        partners, dashboardKPIs, dashboardSummary, dashboardWorkOrders, itemIndex, companyProfile,
         printTemplates, refreshPrintTemplates, wsStatus, loading, loadProgress,
         itemPage, itemTotal, woPage, woTotal, prPage, prTotal, auditPage, auditTotal, reportPage, reportTotal, soPage, soTotal, poPage, poTotal, pageSize,
         itemSearchInput, moSearch, moSoFilter, moStatusFilter, prSearch, prSoFilter, prProgressFilter, categoryL1, categoryL2, categoryL3, auditType,
