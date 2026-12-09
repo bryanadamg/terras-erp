@@ -29,6 +29,7 @@ from app.services import audit_service, kpi_service, stock_service, reject_servi
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
 from datetime import datetime, timezone
+import re
 import uuid
 
 router = APIRouter(prefix="/batches", tags=["batches"])
@@ -354,6 +355,10 @@ async def generate_batch_number(db: AsyncSession, prefix: str = "BAT") -> str:
 # suffix and clamp the parent portion instead of trusting the nesting depth.
 _LOT_NUMBER_MAX_LEN = 64
 _LOT_SUFFIX_RESERVE = 6
+
+
+# A split-off sub-lot's number (`_child_lot_number(..., "S")`).
+_SPLIT_CHILD = re.compile(r".+-S\d+")
 
 
 async def _child_lot_number(db: AsyncSession, parent: Batch, kind: str) -> str:
@@ -1221,22 +1226,36 @@ async def reject_batch(
             reference_id=(sub.batch_number if sub else batch.batch_number),
         )
 
-    # Producing completion (if any): return the rejected qty to MO progress.
-    comp = (await db.execute(
-        select(MOCompletion).filter(
-            MOCompletion.output_batch_id == batch.id,
-            MOCompletion.rejected == False,  # noqa: E712
-        )
-    )).scalars().first()
+    # Producing completion (if any): return the rejected qty to MO progress. A
+    # piece split off a produced lot (-S1, -S1-S1, ...) has no completion of its
+    # own, so the reject never reached Production Output — find the completion of
+    # the lot it was split from. Only same-item -S<n> splits: a beam leftover or
+    # a recycled lot also has a parent, but its reject isn't that log's scrap.
+    comp = None
+    src = batch
+    while src is not None:
+        comp = (await db.execute(
+            select(MOCompletion).filter(
+                MOCompletion.output_batch_id == src.id,
+                MOCompletion.rejected == False,  # noqa: E712
+            )
+        )).scalars().first()
+        if comp or not src.parent_batch_id or not _SPLIT_CHILD.fullmatch(src.batch_number or ""):
+            break
+        parent = (await db.execute(select(Batch).filter(Batch.id == src.parent_batch_id))).scalars().first()
+        src = parent if parent and parent.item_id == src.item_id else None
+    # Inherited: only this piece's kg leave the parent's completion, whether the
+    # piece is rejected whole or in part.
+    inherited = comp is not None and comp.output_batch_id != batch.id
     mo = None
     returned = 0.0
     reopened_from = None
     if comp:
-        if partial:
+        if partial or inherited:
             # Reduce the good qty this completion contributes; every MO/WO progress
             # sum is sum(qty_completed where not rejected), so trimming this value
             # rolls the rejected qty straight back into the shortfall.
-            returned = min(float(reject_qty), float(comp.qty_completed))
+            returned = min(float(reject_qty if partial else remaining), float(comp.qty_completed))
             comp.qty_completed = float(comp.qty_completed) - returned
             # qty_completed just lost the scrapped qty — qty_rejected is the only
             # durable record of it (the -R sub-lot's stock disappears on dispose).
