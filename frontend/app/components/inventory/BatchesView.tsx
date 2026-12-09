@@ -39,6 +39,7 @@ import { ExpanderCell, lvZebra, lvThead, lvTh, TableEmpty, EMPTY_DASH, Resizable
 import { SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { Tabs, TabDef } from '../shared/Tabs';
 import { rejectGradeLabel } from '../shared/rejectDisplay';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const REJECT_TITLE = 'QC reject — lot drops out of good stock; produced qty returns to its MO';
 const SPLIT_TITLE = 'Split — peel a portion off into a new lot (prints a label)';
@@ -1163,6 +1164,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
             />
             <span style={{ display: 'inline-flex', gap: 4, marginLeft: 'auto' }}>
               <RefreshButton onClick={fetchBatches} />
+              <ColumnsButton table="lots" />
               <ExportExcelButton<Batch> grant="lot.export" filename="lots" fetchRows={fetchAll} disabled={!total} columns={[
                 { label: 'Lot Number', value: b => b.batch_number },
                 { label: 'Item Code', value: b => batchItemCode(b) },
@@ -1190,7 +1192,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
 
           {/* ── Table ── */}
           <div style={{ flex: 1, overflowY: 'auto', overflowX: 'auto', minHeight: 0, background: '#ffffff', scrollbarGutter: 'stable' } as React.CSSProperties}>
-            <ResizableTable style={xpTable}>
+            <ResizableTable data-cols="lots" style={xpTable}>
               <thead style={lvThead()}>
                 <tr>
                   <th style={{ ...lvTh(), width: 20 }}></th>

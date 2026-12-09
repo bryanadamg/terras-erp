@@ -25,6 +25,7 @@ import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { useTimezone } from '../../context/TimezoneContext';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const AMBER = familyColor('amber');
 const COLS = 14;
@@ -251,6 +252,7 @@ export default function DyeingMonitorView() {
             )}
             <ToolbarCount right>{total}</ToolbarCount>
             <RefreshButton onClick={load} label={t('refresh')} />
+            <ColumnsButton table="dyeing-monitor" />
             {canExport && (
                 <ExcelButton busy={exporting} disabled={!total} onClick={exportExcel} />
             )}
@@ -262,7 +264,7 @@ export default function DyeingMonitorView() {
             <ShellWindow fill="page" className="fade-in">
                 {Toolbar}
                 <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#ffffff' }}>
-                    <ResizableTable defaults={COL_W}
+                    <ResizableTable data-cols="dyeing-monitor" defaults={COL_W}
                         style={{ width: '100%', minWidth: 1620, borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: xpFont, fontSize: 11, background: '#fff' }}>
                         <thead>
                             <tr>

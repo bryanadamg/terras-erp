@@ -34,6 +34,7 @@ import { SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import ColumnsButton from '../shared/ColumnsButton';
 
 // One width per column, in render order, and the ONLY place they are declared —
 // the <colgroup> below feeds them to both themes at once (the modern one used to
@@ -2140,6 +2141,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                    {soTotal} order{soTotal !== 1 ? 's' : ''}
                </ToolbarCount>
                <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }} className={undefined}>
+                   <ColumnsButton table="sales-orders" />
                    {canExport && (
                    <ExcelButton busy={exporting} disabled={!soTotal} onClick={handleExport} />
                    )}
@@ -2166,7 +2168,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                        browser treats them as hints and reflows every column to fit the
                        viewport, which is what crammed them. Fixed layout means the
                        overflow goes to the horizontal scroller instead. */}
-                   <ResizableTable defaults={SO_COL_WIDTHS}
+                   <ResizableTable data-cols="sales-orders" defaults={SO_COL_WIDTHS}
                        style={{ width: '100%', minWidth: SO_TABLE_MIN_WIDTH, tableLayout: 'fixed', borderCollapse: 'collapse', background: '#fff' }}
                    >
                        <thead style={xpTableHeader}>

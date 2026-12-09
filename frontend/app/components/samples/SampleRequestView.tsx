@@ -29,6 +29,7 @@ import { STATIC_BASE, API_BASE } from '../shared/apiBase';
 import { SAMPLE_PAGE_SIZE } from '../../context/DataContext';
 import { lvThead, LV_STICKY_THEAD, ExpanderCell, lvTh, lvTdRuled, lvZebra, ResizableTable } from '../shared/listViewTheme';
 import { EXPANDER_COL_W as LV_EXPANDER_COL_W } from '@bryanadamg/terras-ui/components/Table';
+import ColumnsButton from '../shared/ColumnsButton';
 
 // Request classification, chosen at create time. Values are the `Sample Category`
 // system attribute (system_role='sample_category') — New Sample / Re Sample / Yardage
@@ -1146,6 +1147,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                        )}
                    </ToolbarCount>
                    {/* Every request under the current filters, not just this page. */}
+                   <ColumnsButton table="sample-requests" />
                    <ExportExcelButton grant="sample_request.export" filename="sample-requests"
                        fetchRows={() => fetchAllRows(authFetch, `${API_BASE}/samples`, {
                            search: searchQuery,
@@ -1185,7 +1187,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                style={{ flex: 1, minHeight: 0, overflow: 'auto', scrollbarGutter: 'stable', paddingLeft: 5 }}
            >
                <div>
-                   <ResizableTable 
+                   <ResizableTable data-cols="sample-requests" 
                        style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}
                    >
                        <thead style={xpTableHeader}>

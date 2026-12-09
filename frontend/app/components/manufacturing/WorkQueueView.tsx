@@ -23,6 +23,7 @@ import { LotChip, LotChipRow } from '../shared/LotChips';
 import Pager from '../shared/Pager';
 import { fmtQtyCompact } from '../shared/format';
 import { API_BASE } from '../shared/apiBase';
+import ColumnsButton from '../shared/ColumnsButton';
 
 /**
  * Work-center dispatch queue — the PIC's screen.
@@ -329,6 +330,7 @@ export default function WorkQueueView() {
                 {startable} startable · {blocked} blocked · {unreleasedCount} need a work order · {total} shown
             </ToolbarCount>
             {/* The queue's own grid, so it rides on the work order export grant. */}
+            <ColumnsButton table="work-queue" />
             <ExportExcelButton<QueueRow> grant="work_order.export" filename="work-queue" fetchRows={fetchAll} disabled={!total} columns={[
                 { label: 'Work Order', value: r => r.work_order_code },
                 { label: 'MO', value: r => r.mo_code },
@@ -617,7 +619,7 @@ export default function WorkQueueView() {
             {MaterialPanel}
 
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#ffffff' }}>
-                <ResizableTable defaults={WQ_COL_W} style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: font, fontSize: 11}}>
+                <ResizableTable data-cols="work-queue" defaults={WQ_COL_W} style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: font, fontSize: 11}}>
                     {/* Fixed widths, independent of row content — otherwise switching center-type/verdict
                         filters (which change what each row's cells contain) reflows column widths. */}
                     <thead style={lvThead()}>

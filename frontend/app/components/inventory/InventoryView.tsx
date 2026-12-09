@@ -24,6 +24,7 @@ import { lvThead, ExpanderCell, lvThSticky, lvTdRuled, lvZebra, lvSubTable, lvSu
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHECK_COL_W, EXPANDER_COL_W as LV_EXPANDER_COL_W, SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import AuditChanges, { hasAuditChanges } from '../shared/AuditChanges';
 import { TintCard } from '../shared/RequestDetailPanel';
+import ColumnsButton from '../shared/ColumnsButton';
 
 // XP-style category badge colours derived from category name
 function getCategoryTabIcon(name: string): string {
@@ -1127,6 +1128,7 @@ export default function InventoryView({
                 {filteredItems.length} item{filteredItems.length !== 1 ? 's' : ''} on page
               </div>
               {/* Every item under the current search/category, not just this page. */}
+              <ColumnsButton table="items" />
               <ExportExcelButton grant="item.export" filename="items" columns={[
                   { label: 'Item Code', value: (i: any) => i.code },
                   { label: 'Item Name', value: (i: any) => i.name },
@@ -1211,7 +1213,7 @@ export default function InventoryView({
           {/* ── Table ── */}
           <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
             <div>
-              <ResizableTable 
+              <ResizableTable data-cols="items" 
                 style={{
                     width: '100%',
                     borderCollapse: 'separate',

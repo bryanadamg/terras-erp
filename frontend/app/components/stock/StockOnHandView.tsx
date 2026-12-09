@@ -22,6 +22,7 @@ import { lotColorLabel } from '../shared/LotChips';
 import { formatAlt, altPerUnit } from '../shared/altUnit';
 import { lvThSticky, lvZebra, Dash, ResizableTable } from '../shared/listViewTheme';
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, SortableTh } from '@bryanadamg/terras-ui/components/Table';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const STOCK_PAGE_SIZE = 50;
 
@@ -1308,6 +1309,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                     {toolbarControls}
                     <ToolbarCount right>{total} records</ToolbarCount>
                     <RefreshButton onClick={() => { refetch(); onRefresh(); }} />
+                    <ColumnsButton table="stock-on-hand" />
                     <ExcelButton busy={exporting} disabled={total === 0} onClick={exportExcel} title="Every row matching the current filters" />
                     {canEntry && (
                         <ToolbarButton tone="create" icon="bi-plus-lg" title="Add stock for an item (new manual entry)" onClick={openNew}>
@@ -1316,7 +1318,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                     )}
                 </div>
                 <div style={{ flex: 1, overflow: 'auto', background: '#ffffff', minHeight: 0 }} className={undefined}>
-                    <ResizableTable style={{ width: '100%', minWidth: TABLE_MIN_WIDTH, borderCollapse: 'collapse', tableLayout: 'fixed' }} className={undefined}>
+                    <ResizableTable data-cols="stock-on-hand" style={{ width: '100%', minWidth: TABLE_MIN_WIDTH, borderCollapse: 'collapse', tableLayout: 'fixed' }} className={undefined}>
                         <thead className={undefined}>
                             <tr>
                                 <th className={undefined} style={{ ...xpTableHeader, width: COL_W.check, textAlign: 'center' }}>

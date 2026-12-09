@@ -25,6 +25,7 @@ import { qtyFmt, toNum as num } from '../shared/format';
 import { API_BASE } from '../shared/apiBase';
 import { rowMatches } from '../shared/searchMatch';
 import { PrintChip } from '../manufacturing/WorkOrderPanel';
+import ColumnsButton from '../shared/ColumnsButton';
 const SuratJalanPrintModal = dynamic(() => import('./SuratJalanPrintModal'), { ssr: false });
 
 
@@ -292,6 +293,7 @@ export default function DispatchView() {
                 <ToolbarCount right>
                     {statusFilter === DECK_FILTER ? `${deckRows.length} on deck` : `${total} shipment(s)`}
                 </ToolbarCount>
+                <ColumnsButton table="shipments" />
                 <ExportExcelButton grant="shipment.export" filename="shipments" fetchRows={fetchAll}
                     disabled={!total || statusFilter === DECK_FILTER} columns={[
                     { label: 'Code', value: s => s.code },
@@ -337,7 +339,7 @@ export default function DispatchView() {
             )}
 
             <div style={{ flex: 1, overflow: 'auto' }}>
-                <ResizableTable style={{ width: '100%', borderCollapse: 'collapse', fontFamily: xpFont, fontSize: 11 }}>
+                <ResizableTable data-cols="shipments" style={{ width: '100%', borderCollapse: 'collapse', fontFamily: xpFont, fontSize: 11 }}>
                     <thead>
                         <tr>
                             <th style={{ ...xpTableHeader, width: LV_CHECK_COL_W, textAlign: 'center' }}>

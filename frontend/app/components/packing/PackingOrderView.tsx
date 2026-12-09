@@ -42,6 +42,7 @@ import { usePackagingTypes } from '../shared/usePackagingTypes';
 import { basePerAlt, altToBase, baseToAlt, orderBasePerAlt, formatAlt, lengthPerAlt } from '../shared/altUnit';
 import { API_BASE } from '../shared/apiBase';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import ColumnsButton from '../shared/ColumnsButton';
 const PackingCardPrintModal = dynamic(() => import('./PackingCardPrintModal'), { ssr: false });
 const PackedUnitLabelPrintModal = dynamic(() => import('./PackedUnitLabelPrintModal'), { ssr: false });
 
@@ -750,6 +751,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                     {total.toLocaleString()} order{total !== 1 ? 's' : ''}
                 </ToolbarCount>
                 <RefreshButton onClick={loadAll} />
+                <ColumnsButton table="packing-orders" />
                 <ExportExcelButton grant="packing_order.export" filename="packing-orders" fetchRows={fetchAll} disabled={!total} columns={[
                     { label: 'Code', value: po => po.code },
                     { label: 'Item Code', value: po => po.item_code },
@@ -776,7 +778,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                 )}
             </div>
             <div style={{ flex: 1, overflowY: 'auto', background: '#fff', minHeight: 0 }}>
-                <ResizableTable style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <ResizableTable data-cols="packing-orders" style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                         <tr>
                             <th style={{ ...xpTableHeader, width: 22 }} />

@@ -26,6 +26,7 @@ import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import DyeRecipePrintView from './DyeRecipePrintView';
 import type { KartuCelupBath } from '../shared/printTemplate/doctypes/dyeRecipe';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
@@ -950,11 +951,12 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                 <ToolbarCount right>
                     {woLoading ? 'Loading...' : `${woTotal} dyeing work order${woTotal === 1 ? '' : 's'}`}
                 </ToolbarCount>
+                <ColumnsButton table="dyeing-orders" />
             </div>
 
             {/* Table */}
             <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, background: '#fff' }}>
-                <ResizableTable defaults={DY_COL_W}
+                <ResizableTable data-cols="dyeing-orders" defaults={DY_COL_W}
                     style={{ width: '100%', minWidth: 1560, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
                 >
                     <thead>

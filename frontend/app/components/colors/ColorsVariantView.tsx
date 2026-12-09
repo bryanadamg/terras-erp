@@ -12,6 +12,7 @@ import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { FilterChipBar, type FilterChipOption } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { ColorFamilyKey, COLOR_FAMILY_META, colorFamilyOf, colorFamilyCounts, derivedColorHex } from '../shared/colorFamilies';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
+import ColumnsButton from '../shared/ColumnsButton';
 
 interface Props {
     values: any[];                 // AttributeValue rows of the Colors variant attribute
@@ -202,6 +203,7 @@ export default function ColorsVariantView({ values, canCreate, canEdit, canDelet
                         ? `${sorted.length} color${sorted.length !== 1 ? 's' : ''}`
                         : `${filtered.length} of ${sorted.length} colors`}
                 </ToolbarCount>
+                <ColumnsButton table="color-variants" />
                 <ExportExcelButton grant="color_variant.export" filename="color-variants" rows={filtered} disabled={!filtered.length} columns={[
                     { label: 'Color', value: (v: any) => v.value },
                     { label: 'Family', value: (v: any) => COLOR_FAMILY_META[colorFamilyOf(v.value)]?.label || colorFamilyOf(v.value) },
@@ -279,7 +281,7 @@ export default function ColorsVariantView({ values, canCreate, canEdit, canDelet
                         })}
                     </div>
                 ) : (
-                    <ResizableTable style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
+                    <ResizableTable data-cols="color-variants" style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
                         <thead style={lvThead()}>
                             <tr>
                                 <th style={{ ...lvTh(), width: 130 }}>Swatch</th>

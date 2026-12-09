@@ -24,6 +24,7 @@ import { lvThead, ExpanderCell, lvTh, lvTdRuled, lvZebra, TableEmpty, lvBtn, lvI
 import { EXPANDER_COL_W as LV_EXPANDER_COL_W, SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { API_BASE, STATIC_BASE } from '../shared/apiBase';
 import { useDyeRecipeSearch, recipeToOption } from '../shared/useEntitySearch';
+import ColumnsButton from '../shared/ColumnsButton';
 
 // ── XP style constants (consistent with DyeingSettingView) ──────────────────
 const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -502,6 +503,7 @@ export default function LabDipRequestView({
                 )}
                 <ToolbarCount right>{total} item{total !== 1 ? 's' : ''}</ToolbarCount>
                 {/* One row per variant — a request's variants each carry their own status. */}
+                <ColumnsButton table="lab-dips" />
                 <ExportExcelButton<{ r: any; it: any }>
                     grant={kind === 'YARN' ? 'yarn_lab_dip.export' : 'lab_dip_request.export'}
                     filename={kind === 'YARN' ? 'yarn-lab-dips' : 'lab-dip-requests'}
@@ -534,7 +536,7 @@ export default function LabDipRequestView({
 
             {/* Table */}
             <div style={{ flex: 1, background: '#fff', overflowY: 'auto' }}>
-                <ResizableTable style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
+                <ResizableTable data-cols="lab-dips" style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
                     <thead style={lvThead()}>
                         <tr>
                             <th style={{ ...lvTh(), width: LV_EXPANDER_COL_W }} />

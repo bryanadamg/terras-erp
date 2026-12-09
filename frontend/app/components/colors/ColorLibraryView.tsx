@@ -19,6 +19,7 @@ import {
     LV_XP_FONT, lvInput, lvBtn, lvPrimaryBtn, lvLabel, lvTh, lvTd, lvSep, lvRow, lvThead, TableEmpty, ResizableTable } from '../shared/listViewTheme';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const STATUS_FILTERS = ['ALL', 'active', 'archived'];
 
@@ -266,6 +267,7 @@ export default function ColorLibraryView({
                 <ToolbarCount right>
                     {total.toLocaleString()} color{total !== 1 ? 's' : ''}
                 </ToolbarCount>
+                <ColumnsButton table="color-codes" />
                 {fetchAll && (
                     <ExportExcelButton grant="color_code.export" filename="color-codes" fetchRows={fetchAll} disabled={!total} columns={[
                         { label: 'Code', value: c => c.code },
@@ -296,7 +298,7 @@ export default function ColorLibraryView({
 
             {/* Table */}
             <div style={{ flex: 1, minHeight: 0, background: '#fff', overflow: 'auto' }}>
-                <ResizableTable style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
+                <ResizableTable data-cols="color-codes" style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
                     <thead style={lvThead()}>
                         <tr>
                             <th style={{ ...lvTh(), width: 34 }}></th>

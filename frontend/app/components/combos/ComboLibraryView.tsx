@@ -14,6 +14,7 @@ import {
     LV_XP_FONT, lvInput, lvBtn, lvPrimaryBtn, lvLabel, lvTh, lvTd, lvSep, lvRow, lvThead, TableEmpty, ResizableTable } from '../shared/listViewTheme';
 import { ColorFamilyKey, COLOR_FAMILY_META, colorBandsFor, colorFamiliesIn, colorFamilyMembershipCounts } from '../shared/colorFamilies';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const STATUS_FILTERS = ['ALL', 'active', 'archived'];
 
@@ -201,6 +202,7 @@ export default function ComboLibraryView({
                         ? `${total.toLocaleString()} combo${total !== 1 ? 's' : ''}`
                         : `${filtered.length.toLocaleString()} of ${total.toLocaleString()} combos`}
                 </ToolbarCount>
+                <ColumnsButton table="combos" />
                 <ExportExcelButton grant="combo_library.export" filename="combos" rows={filtered} disabled={!filtered.length} columns={[
                     { label: 'Code', value: (c: any) => c.code },
                     { label: 'Usage', value: (c: any) => c.usage_count },
@@ -270,7 +272,7 @@ export default function ComboLibraryView({
                         </div>
                     )
                 ) : (
-                <ResizableTable style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
+                <ResizableTable data-cols="combos" style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
                     <thead style={lvThead()}>
                         <tr>
                             <th style={{ ...lvTh(), width: 70 }}>Colors</th>

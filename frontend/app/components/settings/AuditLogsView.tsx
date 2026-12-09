@@ -13,6 +13,7 @@ import Pager from '../shared/Pager';
 import { API_BASE } from '../shared/apiBase';
 import AuditChanges, { hasAuditChanges } from '../shared/AuditChanges';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import ColumnsButton from '../shared/ColumnsButton';
 
 // entity_type is a raw model name (WorkOrder, attribute_value, work_center_holiday, ...) — humanize for display.
 function formatEntityType(entityType: string): string {
@@ -142,6 +143,7 @@ export default function AuditLogsView({ auditLogs, currentPage, totalItems, page
                   <RefreshButton onClick={handleRefresh} busy={refreshing} />
                   {/* ponytail: the whole trail under the entity filter in one request; add a
                       date range here if the log grows past what one browser POST should carry. */}
+                  <ColumnsButton table="audit-log" />
                   <ExportExcelButton grant="audit_log.export" filename="audit-log" disabled={!totalItems}
                       fetchRows={() => fetchAllRows(authFetch, `${API_BASE}/audit-logs`, { entity_type: filterType })}
                       columns={[
@@ -156,7 +158,7 @@ export default function AuditLogsView({ auditLogs, currentPage, totalItems, page
           )}
 
           <div style={{ flex: 1, minHeight: 0, background: '#ffffff', overflowY: 'auto', overflowX: 'hidden' }}>
-              <ResizableTable 
+              <ResizableTable data-cols="audit-log" 
                   className={undefined}
                   style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}
               >

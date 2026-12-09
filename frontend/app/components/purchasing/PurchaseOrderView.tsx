@@ -29,6 +29,7 @@ import { fmtMoney } from '../shared/format';
 import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import ColumnsButton from '../shared/ColumnsButton';
 
 export default function PurchaseOrderView({ items, itemResults, onSearchItems, attributes, purchaseOrders, partners, locations, onCreatePO, onEditPO, onDeletePO, onCreateReceipt, onPOAction, onVoidReceipt, companyProfile }: any) {
   const { showToast } = useToast();
@@ -882,6 +883,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                    {poRowTotal} order{poRowTotal !== 1 ? 's' : ''}
                </ToolbarCount>
                <div style={{ marginLeft: 'auto' }} />
+               <ColumnsButton table="purchase-orders" />
                {hasPermission('purchase_order.export') && (
                    <ExcelButton busy={listBusy} disabled={!poRowTotal} onClick={handleListExport} title="Every line of the orders matching the filter" />
                )}
@@ -902,7 +904,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                {/* vertical scroll must live on the same element as overflow-x,
                    otherwise sticky headers bind to the inner wrapper and never stick */}
                <div className="table-responsive" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                   <ResizableTable 
+                   <ResizableTable data-cols="purchase-orders" 
                        style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}
                    >
                        <thead style={xpTableHeader}>
