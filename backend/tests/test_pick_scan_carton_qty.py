@@ -29,9 +29,10 @@ def coloured_carton():
     sess = Session(conn)
     tag = uuid.uuid4().hex[:6]
     loc = Location(code=f"SCN-{tag}", name="FG", location_type="warehouse")
+    deck = Location(code=f"DCK-{tag}", name="Deck", location_type="warehouse")
     item = Item(code=f"SCN-{tag}", name="Scan FG", uom="kg")
     color = Color(code=f"SCN-{tag}", name=f"SCN-{tag}")
-    sess.add_all([loc, item, color])
+    sess.add_all([loc, deck, item, color])
     sess.flush()
     so = SalesOrder(po_number=f"SO-SCN-{tag}", customer_name="Scan Customer")
     po = PackingOrder(code=f"PCK-SCN-{tag}", item_id=item.id)
@@ -45,7 +46,8 @@ def coloured_carton():
     sess.add(StockBalance(item_id=item.id, location_id=loc.id, variant_key=f"c:{color.id}",
                           batch_key=str(carton.id), qty=3))
     sess.commit()
-    yield {"pl": str(pl.id), "code": carton.batch_number, "loc": loc.code}
+    yield {"pl": str(pl.id), "code": carton.batch_number, "loc": loc.code,
+           "deck": str(deck.id), "deck_code": deck.code}
 
     sess.query(StockBalance).filter(StockBalance.item_id == item.id).delete(synchronize_session=False)
     sess.query(PickList).filter(PickList.id == pl.id).delete(synchronize_session=False)
@@ -55,7 +57,7 @@ def coloured_carton():
     sess.query(SalesOrder).filter(SalesOrder.id == so.id).delete(synchronize_session=False)
     sess.query(Color).filter(Color.id == color.id).delete(synchronize_session=False)
     sess.query(Item).filter(Item.id == item.id).delete(synchronize_session=False)
-    sess.query(Location).filter(Location.id == loc.id).delete(synchronize_session=False)
+    sess.query(Location).filter(Location.id.in_([loc.id, deck.id])).delete(synchronize_session=False)
     sess.commit()
     sess.close()
     conn.close()
@@ -77,3 +79,22 @@ def test_picked_carton_carries_its_location(coloured_carton, client, auth_header
     (line,) = r.json()["lines"]
     assert line["location_code"] == coloured_carton["loc"]
     assert line["location_path"] == "FG"
+
+
+def test_scan_with_target_moves_the_carton(coloured_carton, client, auth_headers):
+    """A target location on the scan moves the carton there, and the line ships from it."""
+    r = client.post(f"/api/pick-lists/{coloured_carton['pl']}/scan",
+                    json={"code": coloured_carton["code"], "target_location_id": coloured_carton["deck"]},
+                    headers=auth_headers)
+    assert r.status_code == 200, r.text
+    (line,) = r.json()["lines"]
+    assert line["qty_picked"] == 3
+    assert line["source_location_id"] == coloured_carton["deck"]
+    assert line["location_code"] == coloured_carton["deck_code"]
+
+
+def test_scan_with_unknown_target_is_refused(coloured_carton, client, auth_headers):
+    r = client.post(f"/api/pick-lists/{coloured_carton['pl']}/scan",
+                    json={"code": coloured_carton["code"], "target_location_id": str(uuid.uuid4())},
+                    headers=auth_headers)
+    assert r.status_code == 404, r.text

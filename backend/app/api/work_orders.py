@@ -1253,7 +1253,8 @@ def _staging_status(rows: list[WORequiredMaterial]) -> str:
 async def get_wo_required_materials(
     wo_id: str,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("work_order.view", "manufacturing_order.view", "beam.view")),
+    # dye_order.view: the Kartu Celup print lists each WO's staged lots from here.
+    current_user: User = Depends(require_any_permission("work_order.view", "manufacturing_order.view", "beam.view", "dye_order.view")),
 ):
     wo, mo = await _load_wo_and_mo(db, wo_id)
     return await _wo_required_rows(db, wo, mo)

@@ -15,6 +15,22 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-09
+
+### Added
+- Scanning a pick list can move each carton to a chosen location, such as the loading deck
+- Void the newest production log straight from a work order's expanded completion log, not only from the Log dialog
+
+### Changed
+- The Surat Jalan no. is typed fresh on every print and never stored, and the Dispatch list drops its Reference column
+- The Log dialog opens wider, and its previous entries list one item used per line, show more rows and hide the Void button on a log already voided
+
+### Fixed
+- A work order cut larger than its manufacturing order on purpose keeps running to the work order qty, instead of the manufacturing order delivering at its own qty or a measurement tolerance stopping the loom early
+- Quarantine Packing shows a lot's new status at once, without a refresh
+- A role with only Dye Order or Setting Order view sees its Dyeing or Setting Orders list instead of an empty one
+- The Booking Stock table fills the page so its pager sits at the bottom
+
 ## [1.22.0] - 2026-12-07
 
 ### Added

@@ -219,20 +219,6 @@ async def _next_code(db: AsyncSession) -> str:
     return code
 
 
-async def _next_delivery_note(db: AsyncSession, when: datetime) -> str:
-    """Surat Jalan number in the client's paper format: `<seq> BIE<yymmdd>`.
-
-    Their existing books run a plain running number, so the series is seeded from
-    whatever the highest issued number is and the field stays editable — a house
-    that resumes its old counter just types the first one and edits the series
-    forward from there.
-    """
-    _, code = await numbering_service.allocate_code(
-        db, "SURAT_JALAN", lambda n: f"{n:06d} BIE{when:%y%m%d}",
-    )
-    return code
-
-
 async def _pick_list_rollup(db: AsyncSession, pl_ids: list[uuid.UUID]) -> dict:
     """(carton_count, total_qty, last_picked_at) per pick list, in one query."""
     if not pl_ids:
@@ -335,7 +321,6 @@ async def list_shipments(
         like = f"%{search.strip()}%"
         cond = or_(
             Shipment.code.ilike(like),
-            Shipment.delivery_note_number.ilike(like),
             Shipment.customer_name.ilike(like),
             Shipment.vehicle_plate.ilike(like),
             # Its member pick lists, as the deck shows them.
@@ -413,14 +398,13 @@ async def create_shipment(
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_permission('shipment.create')),
 ):
-    """Stage picked goods on the loading deck and mint the Surat Jalan number."""
+    """Stage picked goods on the loading deck."""
     members = await _resolve_members(db, payload.pick_list_ids)
     now = datetime.utcnow()
     delivery_date = _naive(payload.delivery_date) or now
 
     shp = Shipment(
         code=await _next_code(db),
-        delivery_note_number=await _next_delivery_note(db, delivery_date),
         delivery_date=delivery_date,
         customer_name=(members[0].sales_order.customer_name if members[0].sales_order else None),
         carrier=payload.carrier,
@@ -441,7 +425,7 @@ async def create_shipment(
     await audit_service.log_activity(
         db, user_id=current_user.id, action="CREATE", entity_type="Shipment",
         entity_id=str(shp.id),
-        details=f"Staged shipment {shp.code} ({shp.delivery_note_number}) with {len(members)} pick list(s)",
+        details=f"Staged shipment {shp.code} with {len(members)} pick list(s)",
     )
     try:
         await manager.broadcast({"type": "SHIPMENT_UPDATE", "id": str(shp.id)})
@@ -472,8 +456,6 @@ async def update_shipment(
             else f"Cannot edit a {shp.status} shipment",
         )
 
-    # delivery_note_number is deliberately not in this list: the number is minted
-    # once, at stage time, and nothing may overwrite it afterwards.
     # A Surat Jalan printed before this edit no longer matches what goes on the truck
     # once its load or a printed header field changes — drop the "printed" mark so
     # the loading deck flags it for a reprint.

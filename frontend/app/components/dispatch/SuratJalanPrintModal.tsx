@@ -22,7 +22,9 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
     const { formatCustom } = useTimezone();
     const { showToast } = useToast();
     const [preparedBy, setPreparedBy] = useState('');
-    const [sjNo, setSjNo] = useState(shipment.delivery_note_number || shipment.code || '');
+    // Starts empty on every open and is never saved: the client runs the Surat
+    // Jalan series on paper, so the number only exists on the printed note.
+    const [sjNo, setSjNo] = useState('');
     // Staging no longer asks for these up front — they start blank (or whatever
     // was already saved, if this shipment is being reopened) and are saved to the
     // shipment record as the user leaves each field.
@@ -60,11 +62,7 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
         const res = await authFetch(`${API_BASE}/shipments/${shipment.id}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                // sjNo is NOT sent. The Surat Jalan number is minted once from the
-                // SURAT_JALAN series when the shipment is staged; typing over it
-                // here changes the paper coming off this printer and nothing else.
-                // The server rejects it either way — the field is not on
-                // ShipmentUpdate — so sending it would only look like it saved.
+                // sjNo is NOT sent — it prints and is never stored.
                 delivery_date: deliveryDate ? new Date(deliveryDate).toISOString() : null,
                 carrier: carrier || null,
                 vehicle_plate: vehicle || null,
@@ -97,7 +95,7 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
     return (
         <>
             <PrintModalShell
-                title={`Surat Jalan — ${(sjNo || '').trim() || shipment.delivery_note_number || shipment.code}`}
+                title={`Surat Jalan — ${shipment.code}`}
                 onClose={onClose}
                 width="calc(var(--app-vw) * 92 / 100)"
                 maxWidth={1100}
@@ -112,9 +110,7 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
                         <input style={xpInput} value={sjNo} onChange={e => setSjNo(e.target.value)} placeholder="No" />
                         {/* No onBlur: this one prints, it does not save. */}
                         <div style={{ fontSize: 10, color: '#555555', marginTop: 4 }}>
-                            {sjNo.trim() && sjNo.trim() !== (shipment.delivery_note_number || '')
-                                ? `Prints on this note only — the shipment keeps ${shipment.delivery_note_number || shipment.code}.`
-                                : 'Issued from the Surat Jalan series. An edit prints on this note only.'}
+                            Prints on this note only — never saved.
                         </div>
                         {!editable && (
                             <div style={{ fontSize: 10, color: '#555555', marginTop: 14 }}>

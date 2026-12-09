@@ -104,7 +104,7 @@ export const DOC_MODULES: DocTypeModule[] = [
             noun: 'shipments',
             list: '/shipments?page=1&size=20',
             find: id => `/shipments/${id}`,
-            label: x => `${x.delivery_note_number || x.code} — ${x.customer_name || 'no customer'}`,
+            label: x => `${x.code} — ${x.customer_name || 'no customer'}`,
             build: (x, env) => buildSuratJalanContext({
                 shipment: x, itemIndex: env.itemIndex, attributes: env.attributes, customerAddr: env.customerAddr,
                 companyName: env.companyName, companyLogoUrl: env.companyLogoUrl, companyProfile: env.companyProfile,

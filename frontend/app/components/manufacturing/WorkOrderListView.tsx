@@ -8,6 +8,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 
 import { useToast } from '../shared/Toast';
 const WOCompletionModal = dynamic(() => import('./WOCompletionModal'), { ssr: false });
+const VoidLogDialog = dynamic(() => import('./VoidLogDialog'), { ssr: false });
 // Single-WO Kartu Kerja printing is handled by WOBulkPrintModal (n=1 -> A6); no separate single modal.
 const WOBulkPrintModal = dynamic(() => import('./WOBulkPrintModal'), { ssr: false });
 const WOStagingModal = dynamic(() => import('./WOStagingModal'), { ssr: false });
@@ -25,6 +26,7 @@ import { lvSubTh, lvSubTd, lvSubTable, lvSubRow, ExpanderCell, lvThSticky, lvTd,
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHECK_COL_W, EXPANDER_COL_W as LV_EXPANDER_COL_W, SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { childrenOfWC, isMachineWC, isTypeWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
 import { rejectTitle, voidTitle } from '../shared/rejectDisplay';
+import { newestLiveLogId, VOID_TITLE } from './VoidLogDialog';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import VariantChips from '../shared/VariantChips';
 import { Tabs, TabDef } from '../shared/Tabs';
@@ -180,6 +182,8 @@ export default function WorkOrderListView({
     const canEdit = hasPermission('work_order.edit');
     const canDelete = hasPermission('work_order.delete');
     const canLog = hasPermission('work_order.log');
+    const canVoid = hasPermission('work_order.void_log');
+    const [voiding, setVoiding] = useState<{ moId: string; log: any } | null>(null);
     const canPrintCard = hasPermission('work_order.print_card');
     const canPrintLabel = hasPermission('work_order.print_label');
     const canExport = hasPermission('work_order.export');
@@ -469,6 +473,7 @@ export default function WorkOrderListView({
     const renderDetailPanel = (wo: FlatWO) => {
         const bomItemIds = new Set<string>(wo.bom_line_item_ids || []);
         const completions: any[] = wo.completions || [];
+        const voidableId = canVoid ? newestLiveLogId(completions) : null;
         // Bag labels apply to any log entry that produced a lot (each weighed bag =
         // one lot) — keyed on the lot itself, not a work-center-type whitelist, so
         // "Others" steps like covering get labels too.
@@ -654,6 +659,7 @@ export default function WorkOrderListView({
                                                             <td style={{ ...subTd, color: '#555' }}>
                                                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
                                                                     <span>{c.work_center_name || '—'}</span>
+                                                                    <span style={{ display: 'flex', gap: 3, flexShrink: 0 }}>
                                                                     {canPrintLabel && hasLabelableLot(c) && (
                                                                         <button
                                                                             type="button"
@@ -665,6 +671,17 @@ export default function WorkOrderListView({
                                                                             Label
                                                                         </button>
                                                                     )}
+                                                                    {String(c.id) === voidableId && !c.rejected && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setVoiding({ moId: wo.mo_id, log: c })}
+                                                                            style={{ fontFamily: xpFont, fontSize: 8, padding: '0 4px', cursor: 'pointer', background: 'linear-gradient(to bottom,#fff,#f3d6d6)', border: '1px solid #b06060', color: '#900' }}
+                                                                            title={VOID_TITLE}
+                                                                        >
+                                                                            <i className="bi bi-arrow-counterclockwise"></i> Void
+                                                                        </button>
+                                                                    )}
+                                                                    </span>
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -1157,6 +1174,14 @@ export default function WorkOrderListView({
                 workOrder={completionWO ?? undefined}
                 onClose={() => { setCompletionMO(null); setCompletionWO(null); }}
                 onSaved={() => { setCompletionMO(null); setCompletionWO(null); onRefresh(); }}
+            />
+        )}
+        {voiding && (
+            <VoidLogDialog
+                moId={voiding.moId}
+                log={voiding.log}
+                onClose={() => setVoiding(null)}
+                onVoided={() => { setVoiding(null); onRefresh(); }}
             />
         )}
         {stageWO && (

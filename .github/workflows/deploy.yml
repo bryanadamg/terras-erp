@@ -1,4 +1,4 @@
-name: Deploy to bie-temp
+name: Deploy to bie-prod
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
 
 # Two quick pushes must not build and `up` over each other on the one host.
 concurrency:
-  group: deploy-bie-temp
+  group: deploy-bie-prod
   cancel-in-progress: false
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to bie-temp
+      - name: Deploy to bie-prod
         uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.DEPLOY_HOST }}

@@ -133,6 +133,38 @@ type Group = {
 
 type StatusOption = { id: string; value: string; is_pass: boolean };
 
+/**
+ * The layout freeze keeps showing a group the server stopped returning (it left
+ * the status filter, or re-sorted onto another page) from a retained copy, and
+ * that copy predates the write — so the lot just set read its old status until
+ * a page refresh. Patch it with the lots `POST /quarantine/status` returned,
+ * re-deriving the header figures the way `GET /quarantine` does.
+ */
+function withSavedLots(g: Group, saved: Map<string | null, Lot>): Group {
+    if (!g.lots.some(l => saved.has(l.batch_id))) return g;
+    const lots = g.lots.map(l => {
+        const s = saved.get(l.batch_id);
+        return s ? {
+            ...l,
+            quarantine_status: s.quarantine_status, quarantine_status_id: s.quarantine_status_id,
+            quarantine_status_at: s.quarantine_status_at, quarantine_status_by: s.quarantine_status_by,
+            quarantine_notes: s.quarantine_notes, released: s.released,
+        } : l;
+    });
+    const open = lots.filter(l => !l.packed || l.qty > 0);
+    const status_counts: Record<string, number> = {};
+    for (const l of open) {
+        const k = (l.quarantine_status || '').trim().toUpperCase() || 'NONE';
+        status_counts[k] = (status_counts[k] || 0) + 1;
+    }
+    const keys = Object.keys(status_counts);
+    return {
+        ...g, lots, status_counts,
+        rollup_status: !keys.length ? 'PACKED' : keys.length === 1 ? keys[0] : 'MIXED',
+        qty_released: open.reduce((sum, l) => sum + (l.released ? l.qty : 0), 0),
+    };
+}
+
 // What is left of a lot after open packing orders have taken their allocation —
 // the figure a new packing order can be planned against. Claims are quantities,
 // not flags, so a lot can be half spoken for and half free.
@@ -362,6 +394,9 @@ export default function QuarantinePackingView() {
                 const body = await res.json().catch(() => ({}));
                 throw new Error(body.detail || `HTTP ${res.status}`);
             }
+            const saved: Lot[] = await res.json().catch(() => []);
+            const byId = new Map(saved.map(l => [l.batch_id, l]));
+            for (const [k, g] of stickyRef.current) stickyRef.current.set(k, withSavedLots(g, byId));
             showToast(`${label} set on ${ids.length} lot${ids.length > 1 ? 's' : ''}`, 'success');
             // The write is about to change this group's rollup, which is the
             // server's primary sort key — it may re-sort onto another page and stop

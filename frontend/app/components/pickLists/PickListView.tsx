@@ -344,7 +344,6 @@ export default function PickListView() {
                                 <div style={colHeader}>Loading Deck</div>
                                 {infoRow('Shipment', pl.shipment_code || 'not staged')}
                                 {infoRow('Deck status', pl.shipment_status || '—')}
-                                {infoRow('Surat Jalan', pl.delivery_note_number || '—')}
                                 <div style={{ borderTop: '1px solid #e0ddd8', margin: '3px 0' }} />
                                 {infoRow('Created', pl.created_at ? tzDateTime(pl.created_at) : '—')}
                                 {infoRow('Dispatched', pl.dispatched_at ? tzDateTime(pl.dispatched_at) : '—')}
@@ -519,7 +518,7 @@ export default function PickListView() {
                     { label: 'Customer', value: pl => pl.customer_name },
                     { label: 'Status', value: pl => pl.status },
                     { label: 'Cartons Picked', value: pl => cartonProgress(pl) },
-                    { label: 'Surat Jalan', value: pl => pl.delivery_note_number },
+                    { label: 'Shipment', value: pl => pl.shipment_code },
                     { label: 'Created', value: pl => xlsDateTime(pl.created_at) },
                     { label: 'Dispatched', value: pl => xlsDateTime(pl.dispatched_at) },
                 ]} />
@@ -534,7 +533,7 @@ export default function PickListView() {
                             <th style={xpTableHeader}>Customer</th>
                             <th style={xpTableHeader}>Status</th>
                             <th style={{ ...xpTableHeader, textAlign: 'right' }}>Cartons scanned</th>
-                            <th style={xpTableHeader}>Delivery Note</th>
+                            <th style={xpTableHeader}>Shipment</th>
                             <th style={xpTableHeader}>Dispatched</th>
                             <th style={{ ...xpTableHeader, textAlign: 'right' }}>Actions</th>
                         </tr>
@@ -562,7 +561,7 @@ export default function PickListView() {
                                 <td style={td}>{pl.customer_name || '—'}</td>
                                 <td style={td}><StatusChip status={pl.status} /></td>
                                 <td style={{ ...td, textAlign: 'right' }}>{cartonProgress(pl)}</td>
-                                <td style={td}>{pl.delivery_note_number || '—'}</td>
+                                <td style={td}>{pl.shipment_code || '—'}</td>
                                 <td style={td}>{pl.dispatched_at ? tzDate(pl.dispatched_at) : '—'}</td>
                                 <td style={{ ...td, textAlign: 'right' }} onClick={e => e.stopPropagation()}>
                                     <span style={{ marginRight: 2 }}>
@@ -1299,6 +1298,8 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
     const [notes, setNotes] = useState<string>(initialPl.notes || '');
     const [saving, setSaving] = useState(false);
     const [scanCode, setScanCode] = useState('');
+    // Where scanned cartons are taken (e.g. the loading deck); empty = they stay put.
+    const [scanTarget, setScanTarget] = useState('');
     const [scanning, setScanning] = useState(false);
     const [showOtherLines, setShowOtherLines] = useState(false);
     const scanRef = useRef<HTMLInputElement | null>(null);
@@ -1383,12 +1384,12 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
         try {
             const res = await authFetch(`${API_BASE}/pick-lists/${pl.id}/scan`, {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code: trimmed }),
+                body: JSON.stringify({ code: trimmed, target_location_id: scanTarget || null }),
             });
             if (res.ok) {
                 applyServer(await res.json());
                 setScanCode('');
-                showToast(`${trimmed} confirmed`, 'success');
+                showToast(`${trimmed} confirmed${scanTarget ? ' and moved' : ''}`, 'success');
             } else {
                 const e = await res.json().catch(() => ({}));
                 showToast(`${e.detail || 'Scan failed'}`, 'danger');
@@ -1480,6 +1481,10 @@ function PickListEditor({ pl: initialPl, itemById, locPickerTreeOptions, authFet
                             <span style={{ fontSize: 10, color: scannedCount === cartonLines.length && cartonLines.length > 0 ? '#0a3e0a' : '#c77800' }}>
                                 {scannedCount}/{cartonLines.length} cartons scanned
                             </span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                            <label style={{ ...xpLabel, margin: 0 }}>Move scanned cartons to</label>
+                            <TreeSelect options={locPickerTreeOptions} value={scanTarget} onChange={setScanTarget} allowEmpty emptyLabel="— leave where they are —" size="sm" style={{ width: 260 }} />
                         </div>
                         <div style={{ fontSize: 10, color: '#666', marginTop: 4 }}>
                             Scanning a carton that was not suggested adds it, as long as the order includes that item.

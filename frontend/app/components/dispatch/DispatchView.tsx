@@ -35,7 +35,7 @@ const xpInput: React.CSSProperties = lvInput();
 const xpTableHeader: React.CSSProperties = { ...lvTh(), ...lvThead(), position: 'sticky', top: 0 };
 // One grid now carries both grains. Nine columns:
 // checkbox · Document · Reference · Customer · Vehicle · Cartons · Status · Checked by · menu
-const COLS = 9;
+const COLS = 8;
 const xpBtn = (extra: React.CSSProperties = {}): React.CSSProperties => lvBtn('default', extra);
 const xpBtnGreen = (extra: React.CSSProperties = {}) => lvBtn('success', extra);
 const rowStyle = (idx: number): React.CSSProperties => lvRow(idx);
@@ -218,7 +218,7 @@ export default function DispatchView() {
         // Clear any filter that would hide the row that was just minted, and open it.
         setStatusFilter('');
         setExpandedId(`shp:${shp.id}`);
-        showToast(`Staged ${shp.code} — Surat Jalan ${shp.delivery_note_number}`, 'success');
+        showToast(`Staged ${shp.code}`, 'success');
     }, [authFetch, refreshAll, sel, showToast]);
 
     const doVerify = async (shp: any, payload: any) => {
@@ -282,7 +282,7 @@ export default function DispatchView() {
                 <SearchField
                     value={searchInput}
                     onChange={setSearchInput}
-                    placeholder="Search SJ no, code, vehicle..."
+                    placeholder="Search code, customer, vehicle..."
                 />
                 <FilterChipBar
                     options={STATUS_FILTERS}
@@ -294,7 +294,6 @@ export default function DispatchView() {
                 </ToolbarCount>
                 <ExportExcelButton grant="shipment.export" filename="shipments" fetchRows={fetchAll}
                     disabled={!total || statusFilter === DECK_FILTER} columns={[
-                    { label: 'Surat Jalan', value: s => s.delivery_note_number },
                     { label: 'Code', value: s => s.code },
                     { label: 'Customer', value: s => s.customer_name },
                     { label: 'Customer PO Ref', value: s => s.customer_po_ref },
@@ -346,7 +345,6 @@ export default function DispatchView() {
                                     disabled={!sel.pageEligibleCount} onChange={sel.togglePage} />
                             </th>
                             <th style={xpTableHeader}>Document</th>
-                            <th style={xpTableHeader}>Reference</th>
                             <th style={xpTableHeader}>Customer</th>
                             <th style={xpTableHeader}>Vehicle</th>
                             <th style={{ ...xpTableHeader, textAlign: 'right' }}>Cartons</th>
@@ -387,10 +385,11 @@ export default function DispatchView() {
                                         <td style={{ ...td, ...deckMark, textAlign: 'center' }} onClick={e => e.stopPropagation()}>
                                             <RowCheckbox checked={picked} onChange={() => sel.toggle(d)} label={`pick list ${d.code}`} />
                                         </td>
-                                        <td style={td}><CodeChip code={d.code} tone="accent" /></td>
                                         <td style={td}>
-                                            {d.sales_order_code || EMPTY_DASH}
-                                            {d.customer_po_ref && <div style={subRef}>{d.customer_po_ref}</div>}
+                                            <CodeChip code={d.code} tone="accent" />
+                                            {(d.sales_order_code || d.customer_po_ref) && (
+                                                <div style={subRef}>{[d.sales_order_code, d.customer_po_ref].filter(Boolean).join(' · ')}</div>
+                                            )}
                                         </td>
                                         <td style={td}>{d.customer_name || EMPTY_DASH}</td>
                                         <td style={td}>{EMPTY_DASH}</td>
@@ -436,10 +435,9 @@ export default function DispatchView() {
                                         onClick={() => toggleExpand(key)}
                                     >
                                         <td style={td} />
-                                        <td style={td}><CodeChip code={shp.code} tone="accent" /></td>
                                         <td style={td}>
                                             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                                {shp.delivery_note_number ? <CodeChip code={shp.delivery_note_number} /> : EMPTY_DASH}
+                                                <CodeChip code={shp.code} tone="accent" />
                                                 <PrintChip variant={shp.delivery_note_printed_at ? 'green' : 'gray'} label="SJ"
                                                     title={shp.delivery_note_printed_at ? `Surat Jalan printed ${tzDateTime(shp.delivery_note_printed_at)}` : 'Surat Jalan not printed yet'} />
                                             </span>
@@ -567,7 +565,6 @@ function ShipmentDetail({ shp, tzDateTime, itemIndex }: any) {
     return (
         <div style={{ display: 'flex', gap: 20, padding: '8px 12px', fontFamily: xpFont }}>
             <div style={{ minWidth: 260 }}>
-                {info('Surat Jalan', shp.delivery_note_number)}
                 {info('Delivery date', shp.delivery_date ? tzDateTime(shp.delivery_date) : null)}
                 {info('Carrier', shp.carrier)}
                 {info('Vehicle', shp.vehicle_plate)}
@@ -722,12 +719,6 @@ function EditShipmentModal({ shp, deck, authFetch, showToast, onClose, onSaved }
         >
             <div style={{ fontFamily: xpFont, fontSize: 11, display: 'flex', gap: 16 }}>
                 <div style={{ flex: 1 }}>
-                    <div style={xpLabel}>Surat Jalan no.</div>
-                    {/* Read-only: the number is the series' to issue, not a field.
-                        It is what the customer's books and the SJ search refer to. */}
-                    <div style={{ fontFamily: CODE_FONT, padding: '3px 0 0', marginBottom: 8 }}>
-                        {shp.delivery_note_number || EMPTY_DASH}
-                    </div>
                     <div style={xpLabel}>Delivery date</div>
                     <input type="date" style={{ ...xpInput, width: '100%', marginBottom: 8 }} value={date} onChange={e => setDate(e.target.value)} />
                     <div style={xpLabel}>Carrier</div>
@@ -841,8 +832,8 @@ function VerifyModal({ shp, onClose, onSubmit, showToast }: any) {
         >
             <div style={{ fontFamily: xpFont, fontSize: 11 }}>
                 <div style={{ marginBottom: 8 }}>
-                    Count the cartons on the deck against Surat Jalan{' '}
-                    <strong style={{ fontFamily: CODE_FONT }}>{shp.delivery_note_number}</strong>. Scan each carton you
+                    Count the cartons on the deck against shipment{' '}
+                    <strong style={{ fontFamily: CODE_FONT }}>{shp.code}</strong>. Scan each carton you
                     have physically seen — you cannot verify a shipment you staged yourself.
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
