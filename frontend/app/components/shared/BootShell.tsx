@@ -40,8 +40,10 @@ import { NAV_SECTIONS } from './navConfig';
  * round of fetches.
  */
 
-// Same palette constants the real sidebar uses for its sub rows / footer.
-const SUB_BG = '#bcc9e8';
+// terras-ui's sidebar tokens (fallbacks = its defaults), so a palette bump
+// reaches the boot frame too instead of leaving it on the old XP blues.
+const tv = (name: string, fallback: string) => `var(--terras-sidebar-${name}, ${fallback})`;
+const SUB_BG = tv('sub-bg', '#eef2f9');
 
 // Deterministic label widths — a fixed cycle, not Math.random(), so nothing
 // reshuffles between the SSR pass and hydration.
@@ -57,7 +59,7 @@ function NavRow({ i, sub }: { i: number; sub?: boolean }) {
                 padding: sub ? '4px 8px 4px 22px' : '5px 8px 5px 14px',
                 background: sub ? SUB_BG : 'transparent',
                 borderLeft: '3px solid transparent',
-                borderBottom: '1px solid #c0ccee',
+                borderBottom: `1px solid ${tv('item-border', '#e3e8f1')}`,
                 height: sub ? 22 : 24,
             }}
         >
@@ -119,10 +121,10 @@ export function BootSidebar({ appName = 'Terras ERP' }: { appName?: string }) {
                         <div
                             className="boot-row"
                             style={{
-                                background: 'linear-gradient(to right, #0058e6, #003080)',
+                                background: tv('section-bg', '#1f4fd1'),
                                 padding: '4px 8px',
-                                borderTop: '1px solid #7090cc',
-                                borderBottom: '1px solid #003080',
+                                borderTop: `1px solid ${tv('section-border-top', '#5f80d6')}`,
+                                borderBottom: `1px solid ${tv('section-border-bottom', '#10276b')}`,
                                 display: 'flex', alignItems: 'center', gap: 5,
                                 height: 20,
                             }}
@@ -140,8 +142,8 @@ export function BootSidebar({ appName = 'Terras ERP' }: { appName?: string }) {
                 doesn't jump when the real user card arrives. */}
             <div
                 style={{
-                    background: '#c0cade',
-                    borderTop: '1px solid #9098b8',
+                    background: tv('footer-bg', '#eceff6'),
+                    borderTop: `1px solid ${tv('footer-border', '#d3dae8')}`,
                     padding: '6px 8px',
                     flexShrink: 0,
                     display: 'flex', alignItems: 'center', gap: 7,
