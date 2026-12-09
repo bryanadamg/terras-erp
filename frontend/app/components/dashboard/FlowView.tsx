@@ -137,8 +137,10 @@ export default function FlowView() {
         draw();
         const el = boxRef.current;
         if (!el) return;
+        // Cards reflow (pills wrap) as the columns narrow, so watch them too, not just the canvas.
         const ro = new ResizeObserver(() => draw());
         ro.observe(el);
+        cardRefs.current.forEach(c => ro.observe(c));
         return () => ro.disconnect();
     }, [draw]);
 
@@ -152,7 +154,7 @@ export default function FlowView() {
         const you = mine.includes(s.center_type);
         return (
             <Link key={s.id} href={hrefOf(s)} ref={ref(s.id)} title={t('flow_open_station')}
-                style={{ display: 'block', width: 200, position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit', borderRadius: 6,
+                style={{ display: 'block', position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit', borderRadius: 6,
                     outline: you ? '2px solid var(--terras-status-blue)' : undefined, outlineOffset: 2 }}>
                 <TintCard tone={toneOf(s)} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
                     right={<span style={{ fontSize: 11, color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
@@ -165,18 +167,25 @@ export default function FlowView() {
         );
     };
     const bookend = (id: string, href: string, title: string, tone: 'red' | 'blue', lines: React.ReactNode) => (
-        <Link href={href} ref={ref(id)} style={{ display: 'block', width: 160, position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit' }}>
+        <Link href={href} ref={ref(id)} style={{ display: 'block', position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit' }}>
             <TintCard tone={tone} title={title}><div style={{ fontSize: 11, lineHeight: 1.6 }}>{lines}</div></TintCard>
         </Link>
     );
     const column = (children: React.ReactNode, key: string | number) => (
-        <div key={key} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14 }}>{children}</div>
+        <div key={key} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', gap: 14, minWidth: 0 }}>{children}</div>
     );
 
     return (
-        <div style={{ padding: 12 }}>
+        // Fills the pane: columns share the width (never a sideways scroll), and the
+        // canvas takes whatever height is left, spreading each column's cards down it.
+        <div style={{ padding: 12, boxSizing: 'border-box', minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
             <div ref={boxRef} style={{
-                position: 'relative', display: 'flex', gap: 44, padding: 16, overflowX: 'auto',
+                position: 'relative', flex: 1, minHeight: 320, padding: 16, display: 'grid', columnGap: 28,
+                gridTemplateColumns: [
+                    flow.orders && 'minmax(0, 0.75fr)',
+                    ...shape!.cols.map(() => 'minmax(0, 1fr)'),
+                    flow.dispatch && 'minmax(0, 0.75fr)',
+                ].filter(Boolean).join(' '),
                 backgroundImage: 'radial-gradient(color-mix(in srgb, currentColor 18%, transparent) 1px, transparent 1px)',
                 backgroundSize: '14px 14px',
             }}>
@@ -205,7 +214,7 @@ export default function FlowView() {
             {shape!.tray.length > 0 && (
                 <div style={{ marginTop: 12 }}>
                     <div style={{ fontSize: 11, opacity: 0.75, margin: '0 0 6px 4px' }}>{t('flow_unlinked')}</div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, padding: '0 4px' }}>{shape!.tray.map(card)}</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 14, padding: '0 4px' }}>{shape!.tray.map(card)}</div>
                 </div>
             )}
         </div>
