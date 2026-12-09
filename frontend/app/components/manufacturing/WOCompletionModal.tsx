@@ -9,6 +9,7 @@ import { itemToOption } from '../shared/useEntitySearch';
 import { useWOLogForm } from './useWOLogForm';
 import ModalWrapper from '../shared/ModalWrapper';
 import BagLabelPrintModal from './BagLabelPrintModal';
+import VoidLogDialog, { VOID_TITLE } from './VoidLogDialog';
 import { ProgressBar, LegendPanel, CodeChip, xpFont, CHIP_RADIUS, xpBtn as xpBtnBase, XP_BTN } from '../shared/xpTheme';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { LV_STICKY_THEAD, lvPickerRow } from '../shared/listViewTheme';
@@ -71,8 +72,7 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
     // Void: undo a wrongly entered log (stock movements reversed, the log kept
     // marked voided). The server only takes the newest log of a work order.
     const canVoid = hasPermission('work_order.void_log');
-    const [voiding, setVoiding] = useState<{ c: any; reason: string } | null>(null);
-    const [voidBusy, setVoidBusy] = useState(false);
+    const [voiding, setVoiding] = useState<any>(null);
     const [labelBags, setLabelBags] = useState<any[] | null>(null);
     const [labelSeqStart, setLabelSeqStart] = useState(1);
     // Set once a log saves a new bag: the form swaps for that bag's label preview,
@@ -131,31 +131,6 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
     const isNewest = (c: any) => !completions.some((o: any) => o.id !== c.id && !o.voided_at
         && String(o.work_order_id || '') === String(c.work_order_id || '')
         && new Date(o.created_at) > new Date(c.created_at));
-
-    const submitVoid = async () => {
-        if (!voiding || !voiding.reason.trim()) return;
-        setVoidBusy(true);
-        try {
-            const res = await authFetch(`${API_BASE}/manufacturing-orders/${mo.id}/completions/${voiding.c.id}/void`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ reason: voiding.reason.trim() }),
-            });
-            if (!res.ok) {
-                const err = await res.json().catch(() => ({}));
-                throw new Error(err.detail || 'Failed to void the log');
-            }
-            const updated = await res.json();
-            showToast(`Log of ${parseFloat(voiding.c.qty_completed).toFixed(2)} voided — its stock is back. Log the correct figure now.`, 'success');
-            setVoiding(null);
-            onSaved(updated);
-            onClose();
-        } catch (err: any) {
-            showToast(err.message, 'danger');
-        } finally {
-            setVoidBusy(false);
-        }
-    };
 
     const itemOptions = itemResults.map(itemToOption);
 
@@ -698,9 +673,9 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                                             <button
                                                                 type="button"
                                                                 className={XP_BTN}
-                                                                onClick={() => setVoiding({ c, reason: '' })}
+                                                                onClick={() => setVoiding(c)}
                                                                 style={{ ...xpBtnBase({ ...BTN_TONES.danger, padding: '0 6px' }), fontSize: 9, marginLeft: 4 }}
-                                                                title="Void this log — entered wrongly. Its output comes back out of stock and the material goes back, then log the right figure."
+                                                                title={VOID_TITLE}
                                                             >
                                                                 <i className="bi bi-arrow-counterclockwise me-1"></i>Void
                                                             </button>
@@ -725,29 +700,12 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                     />
                 )}
                 {voiding && (
-                    <ModalWrapper
-                        isOpen
+                    <VoidLogDialog
+                        moId={mo.id}
+                        log={voiding}
                         onClose={() => setVoiding(null)}
-                        title={<><i className="bi bi-arrow-counterclockwise me-2"></i>Void Log — {parseFloat(voiding.c.qty_completed).toFixed(2)}{voiding.c.output_batch_number ? ` (${voiding.c.output_batch_number})` : ''}</>}
-                        size="sm"
-                        modeless
-                        footer={<>
-                            <button type="button" className={XP_BTN} style={xpBtn()} onClick={() => setVoiding(null)}>Cancel</button>
-                            <button type="button" className={XP_BTN} disabled={!voiding.reason.trim() || voidBusy}
-                                style={voiding.reason.trim() && !voidBusy ? xpBtnBase({ ...BTN_TONES.danger, padding: '2px 14px' }) : { ...xpBtn(), opacity: 0.5 }}
-                                onClick={submitVoid}>
-                                {voidBusy ? 'Voiding...' : 'Void Log'}
-                            </button>
-                        </>}
-                    >
-                        <p style={{ fontFamily: xpFont, fontSize: 12, marginBottom: 8 }}>
-                            The log stays on record, marked voided. Its output is taken back out of stock and the
-                            material it used goes back to the lots and bins it came from. Then log the right figure.
-                        </p>
-                        <label style={xpLabel}>Reason</label>
-                        <textarea autoFocus rows={3} style={{ ...xpInput, resize: 'vertical' }}
-                            value={voiding.reason} onChange={e => setVoiding({ ...voiding, reason: e.target.value })} />
-                    </ModalWrapper>
+                        onVoided={(updated) => { setVoiding(null); onSaved(updated); onClose(); }}
+                    />
                 )}
         </ModalWrapper>
     );
