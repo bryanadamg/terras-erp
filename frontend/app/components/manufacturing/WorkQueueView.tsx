@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useTimezone } from '../../context/TimezoneContext';
@@ -231,7 +231,9 @@ export default function WorkQueueView() {
     const { authFetch, workCenters, attributes, subscribeLiveEvents } = useData();
 
     const [showMaterials, setShowMaterials] = useState(false);
-    const [centerType, setCenterType] = useState('');
+    // The dashboard's flow canvas deep-links a station here as ?center_type=.
+    const searchParams = useSearchParams();
+    const [centerType, setCenterType] = useState(() => (searchParams.get('center_type') || '').toUpperCase());
     const [verdict, setVerdict] = useState('');
     // Two sort affordances, one wire param. The chips own the two orderings that
     // have a single honest direction (date, readiness); the Have column header owns

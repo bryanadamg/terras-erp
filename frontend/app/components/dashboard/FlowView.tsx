@@ -1,0 +1,213 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useData } from '../../context/DataContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { useUser } from '../../context/UserContext';
+import { API_BASE } from '../shared/apiBase';
+import { StatusCountPill, XPEmptyState } from '../shared/xpTheme';
+import { TintCard } from '../shared/RequestDetailPanel';
+import { centerTypeRank } from '../shared/workCenterTree';
+
+/**
+ * The mill as stations joined by the routes its BOMs follow — the landing view
+ * every role shares. Each card says just enough to decide whether to go in;
+ * clicking it opens that station's own page (monitor or work queue), which stays
+ * the place for detail. Columns come from the links themselves (a station sits
+ * one column right of its furthest feeder), so a new station or route lays
+ * itself out without code changes. Shape: GET /dashboard/flow.
+ */
+
+type Station = {
+    id: string; code: string; name: string; center_type: string;
+    machines: { id: string; running: boolean }[];
+    counts?: Record<string, number>;
+};
+type Flow = {
+    stations: Station[];
+    links: { from: string; to: string; weight: number }[];
+    orders: { open: number; late: number; ready: number } | null;
+    dispatch: { packing_open: number; shipments_staged: number } | null;
+};
+
+// Same order as the Work Queue's verdict chips.
+const VERDICTS = ['RUNNING', 'STAGED', 'READY', 'PARTIAL', 'WAITING_UPSTREAM', 'SHORT', 'NO_MATERIALS', 'NOT_RELEASED'];
+const ORDERS = '__orders', DISPATCH = '__dispatch';
+
+/** Station → the page its people already live on. */
+function hrefOf(s: Station): string {
+    const ct = (s.center_type || '').toUpperCase();
+    if (ct === 'WEAVING' || ct === 'TENUN') return '/weaving-monitor';
+    if (ct === 'DYEING' || ct === 'CELUP') return '/dyeing-monitor';
+    // ponytail: packing is a GENERAL type with no center_type of its own; matched by name.
+    if (/pack/i.test(s.name)) return '/packing';
+    return `/work-queue?center_type=${encodeURIComponent(ct)}`;
+}
+
+function toneOf(s: Station): 'red' | 'amber' | 'green' | 'gray' {
+    const c = s.counts || {};
+    const running = s.machines.filter(m => m.running).length;
+    if (c.SHORT) return 'red';
+    // Work could start and a machine stands idle: the one thing worth a click.
+    if (((c.READY || 0) + (c.STAGED || 0)) > 0 && running < s.machines.length) return 'amber';
+    return running ? 'green' : 'gray';
+}
+
+/** Columns by longest feeder chain; stations on no route go to a tray. */
+function layout(flow: Flow) {
+    const linked = new Set(flow.links.flatMap(l => [l.from, l.to]));
+    const byId = new Map(flow.stations.map(s => [s.id, s]));
+    const rank = new Map([...linked].map(id => [id, 0]));
+    // Relax n times: a longest path is at most n-1 hops, and the cap stops a BOM cycle looping forever.
+    for (let i = 0; i < linked.size; i++) {
+        for (const l of flow.links) {
+            if ((rank.get(l.to) ?? 0) < (rank.get(l.from) ?? 0) + 1) rank.set(l.to, Math.min((rank.get(l.from) ?? 0) + 1, linked.size));
+        }
+    }
+    const cols: Station[][] = [];
+    for (const [id, r] of rank) (cols[r] ||= []).push(byId.get(id)!);
+    const order = new Map<string, number>();
+    const preds = (id: string) => flow.links.filter(l => l.to === id).map(l => order.get(l.from)).filter((v): v is number => v != null);
+    cols.forEach((col, ci) => {
+        // One barycenter pass: sit under your feeders so lines cross less; first column by mill order.
+        const key = (s: Station) => {
+            const p = preds(s.id);
+            return ci && p.length ? p.reduce((a, b) => a + b, 0) / p.length : centerTypeRank(s.center_type);
+        };
+        col.sort((a, b) => key(a) - key(b) || a.name.localeCompare(b.name));
+        col.forEach((s, i) => order.set(s.id, i));
+    });
+    const sources = cols[0]?.map(s => s.id) || [];
+    const sinks = [...linked].filter(id => !flow.links.some(l => l.from === id));
+    const tray = flow.stations.filter(s => !linked.has(s.id))
+        .sort((a, b) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || a.name.localeCompare(b.name));
+    return { cols: cols.filter(Boolean), sources, sinks, tray };
+}
+
+type Path = { d: string; w: number; dashed: boolean };
+
+export default function FlowView() {
+    const { authFetch, subscribeLiveEvents } = useData();
+    const { currentUser } = useUser();
+    const { t } = useLanguage();
+    const [flow, setFlow] = useState<Flow | null>(null);
+    const [paths, setPaths] = useState<Path[]>([]);
+    const boxRef = useRef<HTMLDivElement>(null);
+    const cardRefs = useRef(new Map<string, HTMLElement>());
+
+    const load = useCallback(async () => {
+        const res = await authFetch(`${API_BASE}/dashboard/flow`);
+        if (res.ok) setFlow(await res.json());
+    }, [authFetch]);
+    useEffect(() => { load(); }, [load]);
+    // The queue rebuild behind this is not free, so a burst of events costs one reload.
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => subscribeLiveEvents(['production', 'weaving', 'dyeing', 'stock'], () => {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(load, 1000);
+    }), [subscribeLiveEvents, load]);
+    useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+    const shape = useMemo(() => flow && layout(flow), [flow]);
+    const mine = currentUser?.role?.allowed_work_center_types || [];
+
+    // Lines are drawn from the cards' laid-out boxes. offset* is in layout px, so
+    // the UI zoom needs no correction (the box is every card's offsetParent).
+    const draw = useCallback(() => {
+        if (!flow || !shape) return;
+        const box = (id: string) => {
+            const el = cardRefs.current.get(id);
+            return el && { l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth, y: el.offsetTop + Math.min(el.offsetHeight / 2, 40) };
+        };
+        const edge = (from: string, to: string, w: number, dashed: boolean): Path | null => {
+            const a = box(from), b = box(to);
+            if (!a || !b) return null;
+            const mid = (a.r + b.l) / 2;
+            return { d: `M${a.r},${a.y} C${mid},${a.y} ${mid},${b.y} ${b.l - 6},${b.y}`, w, dashed };
+        };
+        const maxW = Math.max(1, ...flow.links.map(l => l.weight));
+        setPaths([
+            ...flow.links.map(l => edge(l.from, l.to, 1.5 + 3.5 * Math.log(l.weight) / Math.log(maxW + 1), false)),
+            ...shape.sources.map(id => edge(ORDERS, id, 1.25, true)),
+            ...shape.sinks.map(id => edge(id, DISPATCH, 1.25, true)),
+        ].filter((p): p is Path => !!p));
+    }, [flow, shape]);
+    useLayoutEffect(() => {
+        draw();
+        const el = boxRef.current;
+        if (!el) return;
+        const ro = new ResizeObserver(() => draw());
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [draw]);
+
+    if (!flow) return <div style={{ padding: 16 }}><XPEmptyState icon="bi-diagram-3" message={t('loading')} /></div>;
+    if (!flow.stations.length) return <div style={{ padding: 16 }}><XPEmptyState icon="bi-diagram-3" message={t('flow_empty')} /></div>;
+
+    const ref = (id: string) => (el: HTMLElement | null) => { if (el) cardRefs.current.set(id, el); else cardRefs.current.delete(id); };
+    const card = (s: Station) => {
+        const running = s.machines.filter(m => m.running).length;
+        const c = s.counts || {};
+        const you = mine.includes(s.center_type);
+        return (
+            <Link key={s.id} href={hrefOf(s)} ref={ref(s.id)} title={t('flow_open_station')}
+                style={{ display: 'block', width: 200, position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit', borderRadius: 6,
+                    outline: you ? '2px solid var(--terras-status-blue)' : undefined, outlineOffset: 2 }}>
+                <TintCard tone={toneOf(s)} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
+                    right={<span style={{ fontSize: 11, color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
+                        {VERDICTS.filter(v => c[v]).map(v => <StatusCountPill key={v} status={v} count={c[v]} />)}
+                        {!VERDICTS.some(v => c[v]) && <span style={{ fontSize: 11, opacity: 0.7 }}>{t('flow_no_open_work')}</span>}
+                    </div>
+                </TintCard>
+            </Link>
+        );
+    };
+    const bookend = (id: string, href: string, title: string, tone: 'red' | 'blue', lines: React.ReactNode) => (
+        <Link href={href} ref={ref(id)} style={{ display: 'block', width: 160, position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit' }}>
+            <TintCard tone={tone} title={title}><div style={{ fontSize: 11, lineHeight: 1.6 }}>{lines}</div></TintCard>
+        </Link>
+    );
+    const column = (children: React.ReactNode, key: string | number) => (
+        <div key={key} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 14 }}>{children}</div>
+    );
+
+    return (
+        <div style={{ padding: 12 }}>
+            <div ref={boxRef} style={{
+                position: 'relative', display: 'flex', gap: 44, padding: 16, overflowX: 'auto',
+                backgroundImage: 'radial-gradient(color-mix(in srgb, currentColor 18%, transparent) 1px, transparent 1px)',
+                backgroundSize: '14px 14px',
+            }}>
+                <svg aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
+                    <defs>
+                        <marker id="flow-arrow" viewBox="0 0 8 8" refX="2" refY="4" markerWidth="4" markerHeight="4" orient="auto">
+                            <path d="M0,0 L8,4 L0,8 z" fill="var(--terras-status-gray)" />
+                        </marker>
+                    </defs>
+                    {paths.map((p, i) => (
+                        <path key={i} d={p.d} fill="none" stroke="var(--terras-status-gray)" strokeOpacity={0.7}
+                            strokeWidth={p.w} strokeDasharray={p.dashed ? '4 4' : undefined} markerEnd="url(#flow-arrow)" />
+                    ))}
+                </svg>
+                {flow.orders && column(bookend(ORDERS, '/sales-orders', t('sales_orders'), flow.orders.late ? 'red' : 'blue', <>
+                    <b>{flow.orders.open}</b> {t('open_orders').toLowerCase()}<br />
+                    {flow.orders.late > 0 && <><b>{flow.orders.late}</b> {t('late_orders').toLowerCase()} · </>}
+                    <b>{flow.orders.ready}</b> {t('ready_to_ship').toLowerCase()}
+                </>), 'orders')}
+                {shape!.cols.map((col, i) => column(col.map(card), i))}
+                {flow.dispatch && column(bookend(DISPATCH, '/dispatch', t('flow_dispatch'), 'blue', <>
+                    <b>{flow.dispatch.packing_open}</b> {t('flow_packing_open')}<br />
+                    <b>{flow.dispatch.shipments_staged}</b> {t('flow_shipments_staged')}
+                </>), 'dispatch')}
+            </div>
+            {shape!.tray.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                    <div style={{ fontSize: 11, opacity: 0.75, margin: '0 0 6px 4px' }}>{t('flow_unlinked')}</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, padding: '0 4px' }}>{shape!.tray.map(card)}</div>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -2,6 +2,7 @@
 
 import DashboardView from '../components/dashboard/DashboardView';
 import FloorView from '../components/dashboard/FloorView';
+import FlowView from '../components/dashboard/FlowView';
 import { Tabs } from '../components/shared/Tabs';
 import MobileDashboardView from '../components/mobile/DashboardView';
 import { useEffect, useState } from 'react';
@@ -19,8 +20,8 @@ export default function DashboardPage() {
     const { currentUser } = useUser();
     const isMobile = useIsMobile();
     const { t } = useLanguage();
-    // Floor plan rides alongside the old dashboard until it replaces it.
-    const [view, setView] = useState<'overview' | 'floor'>('overview');
+    // Flow is the landing view; Overview and Floor stay until Flow has earned replacing them.
+    const [view, setView] = useState<'flow' | 'overview' | 'floor'>('flow');
 
     // Login sets currentUser while the URL is still /login, so DataContext's
     // first fetch targets 'login' and skips every dashboard payload; the
@@ -49,14 +50,15 @@ export default function DashboardPage() {
         <ShellWindow fill="page">
             <Tabs
                 tabs={[
+                    { key: 'flow', label: t('dashboard_flow'), icon: 'bi-diagram-3' },
                     { key: 'overview', label: t('dashboard_overview'), icon: 'bi-speedometer2' },
                     { key: 'floor', label: t('dashboard_floor'), icon: 'bi-building' },
                 ]}
                 activeKey={view}
-                onChange={k => setView(k as 'overview' | 'floor')}
+                onChange={k => setView(k as 'flow' | 'overview' | 'floor')}
             />
             <div style={scrollAreaStyle}>
-            {view === 'floor' ? <FloorView /> : (
+            {view === 'flow' ? <FlowView /> : view === 'floor' ? <FloorView /> : (
                 <DashboardView
                     items={items}
                     workOrders={dashboardWorkOrders}
