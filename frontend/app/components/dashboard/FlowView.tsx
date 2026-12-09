@@ -9,6 +9,7 @@ import { useUser } from '../../context/UserContext';
 import { API_BASE } from '../shared/apiBase';
 import { StatusCountPill, XPEmptyState } from '../shared/xpTheme';
 import { TintCard } from '../shared/RequestDetailPanel';
+import { SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
 import { centerTypeRank } from '../shared/workCenterTree';
 
 /**
@@ -112,6 +113,42 @@ function orthogonalPaths(routes: Pt[][]): string[] {
     }, `M${pts[0].x},${pts[0].y}`));
 }
 
+// Cards per layer for the loading canvas — a typical mill's left-to-right
+// shape (yarn → warping → beaming → weaving → dyeing → finishing), fixed so
+// nothing reshuffles between the server render and hydration.
+const SKEL_LAYERS = [1, 2, 2, 3, 2, 1];
+
+/** The flow's own shape while it loads: the orders/dispatch strip, then layers of station cards on the dotted canvas. */
+function FlowSkeleton({ rootRef, height }: { rootRef: React.RefObject<HTMLDivElement | null>; height: number }) {
+    const skelCard = (w: number) => (
+        <TintCard tone="gray" bodyStyle={BODY} title={<SkeletonBar width={w} height={9} />} right={<SkeletonBar width={28} height={9} />}>
+            <div style={{ display: 'flex', gap: 4 }}><SkeletonBar width={44} height={14} /><SkeletonBar width={36} height={14} /></div>
+        </TintCard>
+    );
+    const bookend = <div style={{ width: 260 }}><TintCard tone="gray" title={<SkeletonBar width={90} height={9} />} bodyStyle={{ padding: '6px 10px' }}><SkeletonBar width="80%" height={9} /></TintCard></div>;
+    return (
+        <div ref={rootRef} style={{ padding: 12 }} aria-busy="true">
+            <div style={{ display: 'flex', alignItems: 'stretch', gap: GAP, marginBottom: GAP }}>
+                {bookend}
+                <div style={{ flex: 1, alignSelf: 'center', borderTop: '2px dashed var(--terras-status-gray)', opacity: 0.4 }} />
+                {bookend}
+            </div>
+            <div style={{
+                padding: PAD, boxSizing: 'content-box', height,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: LAYER_GAP,
+                backgroundImage: 'radial-gradient(color-mix(in srgb, currentColor 18%, transparent) 1px, transparent 1px)',
+                backgroundSize: '14px 14px',
+            }}>
+                {SKEL_LAYERS.map((n, l) => (
+                    <div key={l} style={{ flex: `0 1 ${MAX_CARD}px`, minWidth: 0, display: 'flex', flexDirection: 'column', gap: NODE_GAP * 2 }}>
+                        {Array.from({ length: n }, (_, i) => <div key={i}>{skelCard(60 + ((l * 3 + i * 5) % 4) * 14)}</div>)}
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 export default function FlowView() {
     const { authFetch, subscribeLiveEvents } = useData();
     const { currentUser } = useUser();
@@ -207,7 +244,8 @@ export default function FlowView() {
         return () => ro.disconnect();
     }, [graph, cardW]);
 
-    if (!flow) return <div style={{ padding: 16 }}><XPEmptyState icon="bi-diagram-3" message={t('loading')} /></div>;
+    // Strip (~56px) + its gap, as the real canvas reserves before fitting the pane.
+    if (!flow) return <FlowSkeleton rootRef={rootRef} height={Math.max(320, pane.h - 24 - 2 * PAD - 56 - GAP)} />;
     if (!flow.stations.length) return <div style={{ padding: 16 }}><XPEmptyState icon="bi-diagram-3" message={t('flow_empty')} /></div>;
 
     const mine = currentUser?.role?.allowed_work_center_types || [];
