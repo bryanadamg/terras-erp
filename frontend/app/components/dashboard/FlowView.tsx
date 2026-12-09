@@ -39,13 +39,14 @@ type Flow = {
     dispatch: { packing_open: number; shipments_staged: number } | null;
 };
 type Edge = { from: string; to: string; weight: number };
-type Placed = { boxes: Map<string, { x: number; y: number }>; paths: { d: string; w: number; head: string }[]; height: number; width: number; room: number };
+type Placed = { boxes: Map<string, { x: number; y: number }>; paths: { d: string; w: number; head: string; from: string; to: string }[]; height: number; width: number; room: number };
 
 // Same order as the Work Queue's verdict chips.
 const VERDICTS = ['RUNNING', 'STAGED', 'READY', 'PARTIAL', 'WAITING_UPSTREAM', 'SHORT', 'NO_MATERIALS', 'NOT_RELEASED'];
 // TintCard's body has no side padding of its own; the chips need room off the edge.
 const BODY: React.CSSProperties = { padding: '8px 10px 10px' };
 const LINK = 'color-mix(in srgb, var(--terras-status-gray) 70%, var(--terras-table-bg, #fff))';
+const LINK_HOT = 'var(--terras-status-blue)';
 const LAYER_GAP = 48, NODE_GAP = 22, MAX_NODE_GAP = 120, PAD = 16, GAP = 12;
 const MIN_CARD = 140, MAX_CARD = 300;
 
@@ -158,6 +159,8 @@ export default function FlowView() {
     const [pane, setPane] = useState({ w: 0, h: 0 });
     const [placed, setPlaced] = useState<Placed | null>(null);
     const [measured, setMeasured] = useState(0);
+    // The card under the pointer (or keyboard focus): its links light up, the rest fade.
+    const [hot, setHot] = useState<string | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     const trayRef = useRef<HTMLDivElement>(null);
     const stripRef = useRef<HTMLDivElement>(null);
@@ -245,7 +248,7 @@ export default function FlowView() {
         });
         const paths = orthogonalPaths(routes).map((d, i) => {
             const end = routes[i][routes[i].length - 1], { len, half } = headOf(widths[i]);
-            return { d, w: widths[i], head: `${end.x - 1},${end.y - half} ${end.x + len},${end.y} ${end.x - 1},${end.y + half}` };
+            return { d, w: widths[i], head: `${end.x - 1},${end.y - half} ${end.x + len},${end.y} ${end.x - 1},${end.y + half}`, from: graph.edges[i].from, to: graph.edges[i].to };
         });
         setPlaced({ boxes, paths, height: g.graph().height ?? 0, width: g.graph().width ?? 0, room });
     }, [graph, cardW, pane, measured]);
@@ -275,6 +278,7 @@ export default function FlowView() {
         const you = mine.includes(s.center_type);
         return (
             <Link key={s.id} href={hrefOf(s)} ref={ref(s.id)} title={t('flow_open_station')} className="tile-hover"
+                onMouseEnter={() => setHot(s.id)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(s.id)} onBlur={() => setHot(null)}
                 style={{ ...linkStyle, ...style, outline: you ? '2px solid var(--terras-status-blue)' : undefined, outlineOffset: 2 }}>
                 <TintCard tone={toneOf(s)} bodyStyle={BODY} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
                     right={<span style={{ fontSize: 11, whiteSpace: 'nowrap', color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
@@ -317,8 +321,13 @@ export default function FlowView() {
                 <div style={{ position: 'relative', height: placed?.height ?? '100%', width: placed?.width || '100%', margin: '0 auto' }}>
                     <svg aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
                         {/* Opaque, not faded: a translucent line darkens wherever it overlaps its own head or another line. */}
-                        {placed?.paths.map((p, i) => (
-                            <g key={i} fill={LINK} stroke={LINK}>
+                        {placed && [...placed.paths]
+                            // Lit links last, so they draw over the ones they cross.
+                            .map((p, i) => ({ ...p, i, lit: hot != null && (p.from === hot || p.to === hot) }))
+                            .sort((a, b) => Number(a.lit) - Number(b.lit))
+                            .map(p => (
+                            <g key={p.i} fill={p.lit ? LINK_HOT : LINK} stroke={p.lit ? LINK_HOT : LINK}
+                                opacity={hot != null && !p.lit ? 0.3 : 1} style={{ transition: 'opacity 120ms ease-out' }}>
                                 <path d={p.d} fill="none" strokeWidth={p.w} strokeLinejoin="round" />
                                 <polygon points={p.head} strokeWidth={1} strokeLinejoin="round" />
                             </g>
