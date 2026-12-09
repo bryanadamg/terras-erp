@@ -2,6 +2,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useUser } from '../../context/UserContext';
 import { API_BASE } from './apiBase';
 import { ToolbarButton } from './shellTheme';
 import { xpPanel, xpFont } from './xpTheme';
@@ -12,7 +13,8 @@ import { OVERLAY_Z } from './zLayers';
 // Columns are read from the table's last header row (unlabelled ones — chevron,
 // checkbox, actions — can't be hidden) and hidden by CSS, so the view's own
 // cells stay untouched. Remembered per user (the `table_cols_<id>` preference),
-// by header label.
+// by header label, and cached in localStorage so a reload hides them before
+// the first paint instead of flashing them until the preference arrives.
 // ponytail: a row holding a colspan cell (detail panel, empty state, group band,
 // totals) keeps all its cells; key by a column id if a table needs those exact.
 
@@ -36,13 +38,39 @@ export default function ColumnsButton({ table }: { table: string }) {
     const [open, setOpen] = useState(false);
     const wrap = useRef<HTMLSpanElement>(null);
     const prefUrl = `${API_BASE}/preferences/table_cols_${table}`;
+    // Per user: a shared shop-floor PC must not show one user's choice to the next.
+    const userId = useUser().currentUser?.id;
+    const cacheKey = userId ? `table_cols:${userId}:${table}` : null;
+    const fromServer = useRef(false);
 
+    const apply = (next: string[]) => {
+        setHidden(next);
+        if (cacheKey) try { localStorage.setItem(cacheKey, JSON.stringify(next)); } catch { /* storage full/blocked */ }
+    };
+
+    // Before paint, so a reload never shows the hidden columns.
+    useLayoutEffect(() => {
+        if (!cacheKey || fromServer.current) return;
+        try {
+            const v = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            if (Array.isArray(v)) setHidden(v);
+        } catch { /* bad cache entry: the server answer replaces it */ }
+    }, [cacheKey]);
+
+    // The server stays the truth (a change made on another PC wins over the cache).
     useEffect(() => {
+        if (!cacheKey) return;
         authFetch(prefUrl)
-            .then((r: Response) => (r.ok ? r.json() : null))
-            .then((d: any) => { if (Array.isArray(d?.value)) setHidden(d.value); })
+            // 404 = never saved = nothing hidden; any other failure keeps the cache.
+            .then((r: Response) => (r.ok ? r.json() : r.status === 404 ? { value: [] } : Promise.reject(r.status)))
+            .then((d: any) => {
+                fromServer.current = true;
+                apply(Array.isArray(d?.value) ? d.value : []);
+            })
             .catch(() => {});
-    }, [authFetch, prefUrl]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [authFetch, prefUrl, cacheKey]);
 
     // Re-read the header on every render — this re-renders with its view, so a
     // permission-gated or late-mounted column is picked up. One row of reads.
@@ -63,7 +91,7 @@ export default function ColumnsButton({ table }: { table: string }) {
     }, [open]);
 
     const save = (next: string[]) => {
-        setHidden(next);
+        apply(next);
         authFetch(prefUrl, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
