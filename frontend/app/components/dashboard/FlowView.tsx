@@ -274,7 +274,7 @@ export default function FlowView() {
         const c = s.counts || {};
         const you = mine.includes(s.center_type);
         return (
-            <Link key={s.id} href={hrefOf(s)} ref={ref(s.id)} title={t('flow_open_station')}
+            <Link key={s.id} href={hrefOf(s)} ref={ref(s.id)} title={t('flow_open_station')} className="tile-hover"
                 style={{ ...linkStyle, ...style, outline: you ? '2px solid var(--terras-status-blue)' : undefined, outlineOffset: 2 }}>
                 <TintCard tone={toneOf(s)} bodyStyle={BODY} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
                     right={<span style={{ fontSize: 11, whiteSpace: 'nowrap', color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
@@ -287,7 +287,7 @@ export default function FlowView() {
         );
     };
     const bookend = (href: string, icon: string, title: string, tone: 'red' | 'blue', lines: React.ReactNode) => (
-        <Link href={href} style={{ ...linkStyle, minWidth: 0 }}>
+        <Link href={href} className="tile-hover" style={{ ...linkStyle, minWidth: 0 }}>
             <TintCard tone={tone} title={<><i className={`bi ${icon}`} aria-hidden="true" /> {title}</>} bodyStyle={{ padding: '6px 10px' }}>
                 <div style={{ fontSize: 11 }}>{lines}</div>
             </TintCard>

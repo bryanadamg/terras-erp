@@ -1174,7 +1174,8 @@ table {
 .tile-hover {
   transition: transform 110ms ease-out, box-shadow 110ms ease-out, filter 110ms ease-out;
 }
-.tile-hover:hover {
+.tile-hover:hover,
+.tile-hover:focus-visible {
   transform: translateY(-2px);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.20);
   z-index: 1;
@@ -1185,7 +1186,7 @@ table {
 }
 @media (prefers-reduced-motion: reduce) {
   .tile-hover { transition: none; }
-  .tile-hover:hover, .tile-hover:active { transform: none; }
+  .tile-hover:hover, .tile-hover:focus-visible, .tile-hover:active { transform: none; }
 }
 
 /* ── TABS: shared hover motion ────────────────────────────────────────────────
