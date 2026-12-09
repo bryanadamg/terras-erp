@@ -15,6 +15,27 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-09
+
+### Added
+- The dashboard opens on a flow canvas of every station, linked by the routes the BOMs follow, with sales orders and dispatch along the top. Each card shows its machines and work queue counts and opens that station's monitor or work queue; hovering a card lights up its links
+- Hide list-table columns from a Columns button or by right-clicking a column header, like Excel. The choice is remembered per user, and a bar on the header marks hidden columns with a Show option beside it
+- The Lots list shows each lot's item name next to its item code
+- The Dyeing Monitor's Set Rate has its own permission, so a role given monitor rights sees it without Set Up Baths
+
+### Changed
+- Feedback Board columns use tinted red, amber, gray, blue and green cards instead of solid title bars
+
+### Removed
+- The desktop dashboard's Overview and Floor tabs, replaced by the flow canvas
+
+### Fixed
+- A QC reject on a piece split off a produced lot counts in Production Output and comes off the order's progress
+- Hidden columns stay hidden when switching between English and Indonesian, and showing or hiding a column no longer squeezes a re-shown column to zero width
+- The Weaving Monitor's target, lines and rate edits need their own Set Rate permission, and Override shows only to users who can save it
+- Recording a dye shade needs the Record Shade permission, not just the monitor's Stop
+- The sidebar and boot screen use the current theme colours instead of the old XP blue
+
 ## [1.23.0] - 2026-12-09
 
 ### Added

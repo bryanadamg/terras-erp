@@ -24,6 +24,7 @@ import { lvThead, ExpanderCell, lvThSticky, lvTdRuled, lvZebra, lvSubTable, lvSu
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHECK_COL_W, EXPANDER_COL_W as LV_EXPANDER_COL_W, SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import AuditChanges, { hasAuditChanges } from '../shared/AuditChanges';
 import { TintCard } from '../shared/RequestDetailPanel';
+import ColumnsButton from '../shared/ColumnsButton';
 
 // XP-style category badge colours derived from category name
 function getCategoryTabIcon(name: string): string {
@@ -1127,6 +1128,7 @@ export default function InventoryView({
                 {filteredItems.length} item{filteredItems.length !== 1 ? 's' : ''} on page
               </div>
               {/* Every item under the current search/category, not just this page. */}
+              <ColumnsButton table="items" />
               <ExportExcelButton grant="item.export" filename="items" columns={[
                   { label: 'Item Code', value: (i: any) => i.code },
                   { label: 'Item Name', value: (i: any) => i.name },
@@ -1211,7 +1213,7 @@ export default function InventoryView({
           {/* ── Table ── */}
           <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
             <div>
-              <ResizableTable 
+              <ResizableTable data-cols="items" 
                 style={{
                     width: '100%',
                     borderCollapse: 'separate',
@@ -1229,14 +1231,14 @@ export default function InventoryView({
                         <SelectAllCheckbox allSelected={sel.allPageSelected} someSelected={sel.someSelected} onChange={sel.togglePage} />
                     </th>
                     <th style={{ ...xpThCell, width: LV_EXPANDER_COL_W }}></th>
-                    <SortableTh sort={sort} colKey="code" onSort={toggleSort} style={{ ...xpThCell, width: '110px' }}>{t('item_code')}</SortableTh>
-                    <SortableTh sort={sort} colKey="name" onSort={toggleSort} style={{ ...xpThCell }}>{t('item_name')}</SortableTh>
-                    <SortableTh sort={sort} colKey="category" onSort={toggleSort} style={{ ...xpThCell, width: '110px' }}>{t('categories')}</SortableTh>
-                    <th style={{ ...xpThCell, width: '55px' }}>{t('uom')}</th>
-                    <th style={{ ...xpThCell, width: '90px' }}>{t('source_sample')}</th>
-                    <th style={{ ...xpThCell, width: '70px' }}>{t('item_type')}</th>
-                    <SortableTh sort={sort} colKey="weight" onSort={toggleSort} style={{ ...xpThCell, width: '90px' }}>{t('weight_per_unit')}</SortableTh>
-                    <th style={{ ...xpThCell, width: '80px', borderRight: 'none' }}>{t('actions')}</th>
+                    <SortableTh data-col="item_code" sort={sort} colKey="code" onSort={toggleSort} style={{ ...xpThCell, width: '110px' }}>{t('item_code')}</SortableTh>
+                    <SortableTh data-col="item_name" sort={sort} colKey="name" onSort={toggleSort} style={{ ...xpThCell }}>{t('item_name')}</SortableTh>
+                    <SortableTh data-col="categories" sort={sort} colKey="category" onSort={toggleSort} style={{ ...xpThCell, width: '110px' }}>{t('categories')}</SortableTh>
+                    <th data-col="uom" style={{ ...xpThCell, width: '55px' }}>{t('uom')}</th>
+                    <th data-col="source_sample" style={{ ...xpThCell, width: '90px' }}>{t('source_sample')}</th>
+                    <th data-col="item_type" style={{ ...xpThCell, width: '70px' }}>{t('item_type')}</th>
+                    <SortableTh data-col="weight_per_unit" sort={sort} colKey="weight" onSort={toggleSort} style={{ ...xpThCell, width: '90px' }}>{t('weight_per_unit')}</SortableTh>
+                    <th data-col="actions" style={{ ...xpThCell, width: '80px', borderRight: 'none' }}>{t('actions')}</th>
                   </tr>
                 </thead>
                 <tbody ref={listBodyRef}>

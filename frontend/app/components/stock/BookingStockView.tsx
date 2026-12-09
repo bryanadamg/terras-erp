@@ -22,6 +22,7 @@ import { useUser } from '../../context/UserContext';
 import { useToast } from '../shared/Toast';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import ColumnsButton from '../shared/ColumnsButton';
 
 // Booking Stock: per-item material availability across all ongoing MOs.
 //   net_free = on_hand + incoming - required
@@ -261,12 +262,13 @@ export default function BookingStockView() {
                     </span>
                     <ToolbarCount>{total} items</ToolbarCount>
                     <RefreshButton onClick={fetchAvailability} />
+                    <ColumnsButton table="booking-stock" />
                     {canExport && <ExcelButton busy={exporting} disabled={!total} onClick={handleExport} title="Every row matching the filter" />}
                 </div>
 
 
                 <div style={{ ...scrollAreaStyle, background: '#ffffff' }} className={undefined}>
-                    <ResizableTable style={{ width: '100%', borderCollapse: 'collapse' }} className={undefined}>
+                    <ResizableTable data-cols="booking-stock" style={{ width: '100%', borderCollapse: 'collapse' }} className={undefined}>
                         <thead className={undefined}>
                             <tr>
                                 <th style={{ ...xpTableHeader, width: LV_EXPANDER_COL_W }} />

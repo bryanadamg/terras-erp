@@ -20,6 +20,7 @@ import ExportExcelButton from '../shared/ExportExcelButton';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const PARTNERS_PAGE_SIZE = 25;
 
@@ -200,6 +201,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
                         {total} {typeLabel}{total !== 1 ? 's' : ''}
                     </ToolbarCount>
                     <span style={{ marginLeft: 'auto' }} />
+                    <ColumnsButton table={`${permPrefix}s`} />
                     <ExportExcelButton<Partner> grant={`${permPrefix}.export`} filename={`${permPrefix}s`} fetchRows={fetchAll} disabled={!total} columns={[
                         { label: 'Name', value: p => p.name },
                         { label: 'Contact Person', value: p => p.contact_person },
@@ -242,7 +244,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
                     style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
                 >
                     <div className="table-responsive" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                        <ResizableTable 
+                        <ResizableTable data-cols={`${permPrefix}s`} 
                             style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}
                         >
                             <thead style={xpTableHeader}>

@@ -21,6 +21,7 @@ import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { STATIC_BASE } from '../shared/apiBase';
 import { matchSubBOM } from '../shared/bomMatch';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const BOM_SCOPE_FILTERS = [
     { value: 'root', label: 'Root BOMs' },
@@ -693,6 +694,7 @@ export default function BOMView({
                             </div>
                         )}
                         <span style={{ marginLeft: 'auto' }} />
+                        <ColumnsButton table="boms" />
                         {fetchAllBoms && (
                             <ExportExcelButton grant="bom.export" filename="boms" fetchRows={fetchAllBoms} disabled={!bomTotal} columns={[
                                 { label: 'BOM Code', value: (b: any) => b.code },
@@ -721,7 +723,7 @@ export default function BOMView({
                         that never scrolls vertically. */}
                     <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
                         <div>
-                            <ResizableTable 
+                            <ResizableTable data-cols="boms" 
                                 style={{ width: '100%', borderCollapse: 'collapse', fontFamily: xpFont, fontSize: '11px', background: '#fff' }}
                             >
                                 <thead style={LV_STICKY_THEAD}>
@@ -731,7 +733,7 @@ export default function BOMView({
                                         </th>
                                         <th style={{ width: LV_EXPANDER_COL_W, padding: '4px 6px', borderRight: '1px solid #b0aaa0' }} />
                                         <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>BOM Code</th>
-                                        <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>{t('finished_good')}</th>
+                                        <th data-col="finished_good" style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>{t('finished_good')}</th>
                                         <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>Code</th>
                                         <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>Variant</th>
                                         <th style={{ padding: '4px 6px', borderRight: '1px solid #b0aaa0' }}>Machine</th>

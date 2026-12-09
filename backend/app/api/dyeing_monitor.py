@@ -343,7 +343,7 @@ async def update_dyeing_run_rate(
     run_id: str,
     payload: DyeingRunMonitorUpdate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission("dye_order.edit")),
+    current_user: User = Depends(require_permission("dyeing_monitor.set_rate")),
 ):
     """Set the rate inputs the monitor needs for one batch (speed / rope count).
 

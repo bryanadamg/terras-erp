@@ -16,6 +16,7 @@ import { EXPANDER_COL_W as LV_EXPANDER_COL_W } from '@bryanadamg/terras-ui/compo
 import { API_BASE } from '../shared/apiBase';
 import { useUser } from '../../context/UserContext';
 import { useConfirm } from '../../context/ConfirmContext';
+import ColumnsButton from '../shared/ColumnsButton';
 const PRMaterialPullSheetModal = dynamic(() => import('./PRMaterialPullSheetModal'), { ssr: false });
 
 // Column defs for the expanded row's material table. Module-level so the loading
@@ -279,6 +280,7 @@ export default function ProductionRunsTab({
                     actions={
                         <>
                             {/* Every run under the committed search and filters, not just this page. */}
+                            <ColumnsButton table="production-runs" />
                             <ExportExcelButton grant="production_run.export" filename="production-runs"
                                 fetchRows={() => fetchAllRows(authFetch, `${API_BASE}/production-runs`, {
                                     search: pagination?.prSearch,
@@ -335,7 +337,7 @@ export default function ProductionRunsTab({
                 the whole table. */}
             {(productionRuns && productionRuns.length > 0) || dataLoading.productionRuns ? (
                 <div className="table-responsive" style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
-                    <ResizableTable style={{
+                    <ResizableTable data-cols="production-runs" style={{
                         width: '100%', borderCollapse: 'collapse',
                         // Fixed layout: column widths come from the header row only, so an
                         // expanded colSpan detail row (MO chips + nested material table) can

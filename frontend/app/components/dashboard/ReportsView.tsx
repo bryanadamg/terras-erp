@@ -26,6 +26,7 @@ import { useConfirm } from '../../context/ConfirmContext';
 
 import { refMeta, shortRef } from './ledgerRef';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import ColumnsButton from '../shared/ColumnsButton';
 const StockLedgerPrintModal = dynamic(() => import('./StockLedgerPrintModal'), { ssr: false });
 
 const PAGE_SIZE = 50;
@@ -278,6 +279,7 @@ export default function ReportsView(_props: any) {
             <div style={{ flex: 1 }} />
             {hasFilters && <button className={XP_BTN} style={xpBtn({ fontSize: '10px', padding: '1px 6px' })} onClick={clearFilters} title="Clear filters"><i className="bi bi-x-lg" /></button>}
             <RefreshButton onClick={refetch} />
+            <ColumnsButton table="reports" />
             {canExport && <ExcelButton busy={exporting} disabled={!total} onClick={handleExport} />}
             {canPrint && <button className={XP_BTN} style={xpBtn({ padding: '1px 6px' })} onClick={handlePrint} disabled={printLoading} title={printLoading ? 'Loading...' : t('print')}><i className={printLoading ? 'bi bi-hourglass-split' : 'bi bi-printer'} /></button>}
         </div>;
@@ -389,14 +391,14 @@ export default function ReportsView(_props: any) {
                 {hasFilters && <button className={XP_BTN} style={{ ...xpBtn(), marginTop: 10 }} onClick={clearFilters}>Clear filters</button>}
             </XPEmptyState>) : (
         <div className={undefined} style={undefined}>
-            <ResizableTable className={undefined} style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <ResizableTable data-cols="reports" className={undefined} style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead className={undefined} style={undefined}>
                     <tr>
-                        <SortableTh sort={sort} colKey="date" onSort={toggleSort} style={th}>{t('date')}</SortableTh>
+                        <SortableTh data-col="date" sort={sort} colKey="date" onSort={toggleSort} style={th}>{t('date')}</SortableTh>
                         <SortableTh sort={sort} colKey="item" onSort={toggleSort} style={th}>Item</SortableTh>
                         <th style={th}>Variant</th>
                         <SortableTh sort={sort} colKey="category" onSort={toggleSort} style={th}>Category</SortableTh>
-                        <SortableTh sort={sort} colKey="location" onSort={toggleSort} style={th}>{t('locations')}</SortableTh>
+                        <SortableTh data-col="locations" sort={sort} colKey="location" onSort={toggleSort} style={th}>{t('locations')}</SortableTh>
                         <th style={th}>Lot</th>
                         <SortableTh sort={sort} colKey="qty" onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>Movement</SortableTh>
                         <th className={undefined} style={{ ...th, borderRight: 'none' }}>Source</th>

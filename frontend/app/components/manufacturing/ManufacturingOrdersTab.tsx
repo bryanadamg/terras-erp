@@ -25,6 +25,7 @@ import { matchSubBOM } from '../shared/bomMatch';
 import { useUser } from '../../context/UserContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
+import ColumnsButton from '../shared/ColumnsButton';
 const WOCompletionModal = dynamic(() => import('./WOCompletionModal'), { ssr: false });
 
 // On the selected (blue) tree row a normal chip fill would fight the highlight, so
@@ -1094,6 +1095,7 @@ export default function ManufacturingOrdersTab({
                 const moActions = (
                     <>
                         {/* Every root MO under the committed search, not just this page. */}
+                        <ColumnsButton table="manufacturing-orders" />
                         <ExportExcelButton grant="manufacturing_order.export" filename="manufacturing-orders"
                             fetchRows={() => fetchAllRows(authFetch, `${API_BASE}/manufacturing-orders`, {
                                 search: pagination?.moSearch,
@@ -1189,7 +1191,7 @@ export default function ManufacturingOrdersTab({
                         actions={moActions}
                     />
                     <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-                    <ResizableTable defaults={MO_COL_W} style={{
+                    <ResizableTable data-cols="manufacturing-orders" defaults={MO_COL_W} style={{
                         width: '100%',
                         tableLayout: 'fixed',
                         borderCollapse: 'collapse',

@@ -23,6 +23,7 @@ import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import { SearchField, ShellWindow, flexFillStyle } from '../shared/shellTheme';
 import { lvThSticky, lvTdRuled, lvZebra, ResizableTable, Dash } from '../shared/listViewTheme';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const PurchaseReportPrintModal = dynamic(() => import('./PurchaseReportPrintModal'), { ssr: false });
 
@@ -171,6 +172,7 @@ export default function PurchaseReportView() {
                 <input type="date" style={xpInput({ width: 122 })} value={dateTo} onChange={e => setDateTo(e.target.value)} />
                 <ToolbarCount>{rows.length.toLocaleString()} row{rows.length === 1 ? '' : 's'} · Rp {fmtMoney(amount)}</ToolbarCount>
                 <div style={{ flex: 1 }} />
+                <ColumnsButton table="purchase-report" />
                 {canExport && <ExcelButton busy={exporting} disabled={!rows.length} onClick={handleExport} />}
                 {canPrint && <button className={XP_BTN} style={xpBtn({ padding: '1px 6px' })} onClick={() => setPrintOpen(true)} disabled={!rows.length} title="Print"><i className="bi bi-printer" /></button>}
             </div>
@@ -179,7 +181,7 @@ export default function PurchaseReportView() {
                 {!loading && rows.length === 0 ? (
                     <XPEmptyState icon="bi-bag-x" message="Nothing matches these filters" />
                 ) : (
-                    <ResizableTable style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', fontFamily: xpFont, fontSize: 11 }}>
+                    <ResizableTable data-cols="purchase-report" style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', fontFamily: xpFont, fontSize: 11 }}>
                         <thead>
                             <tr>{cols.map(c => <th key={c} style={th}>{c}</th>)}</tr>
                         </thead>

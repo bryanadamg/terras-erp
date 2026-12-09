@@ -7,7 +7,7 @@ import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
 import { MOBILE_BG, MobilePanel, MobileScreenBar, MobileButton, MobileNotice } from './mobileTheme';
 import { LotChips } from '../shared/LotChips';
 import { API_BASE } from '../shared/apiBase';
-import { useScannerFocus } from '../shared/useScannerFocus';
+import { useScannerFocus } from '@bryanadamg/terras-ui/scanner';
 
 const xpInput: React.CSSProperties = xpInputBase({ fontSize: 13, height: 'auto', padding: '6px 8px', width: '100%', boxSizing: 'border-box' });
 

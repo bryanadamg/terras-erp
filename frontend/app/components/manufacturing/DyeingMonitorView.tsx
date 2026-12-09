@@ -25,6 +25,7 @@ import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { useTimezone } from '../../context/TimezoneContext';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const AMBER = familyColor('amber');
 const COLS = 14;
@@ -71,7 +72,7 @@ export default function DyeingMonitorView() {
     const { hasPermission } = useUser();
     const { showToast } = useToast();
     // Speed/rate is part of the bath setup (Roles → Dyeing Orders → Set Up Baths).
-    const canSetRate = hasPermission('dye_order.edit');
+    const canSetRate = hasPermission('dyeing_monitor.set_rate');
     // The vessel clock has its own codes (Roles → Dyeing Monitor), as the loom's does.
     const canStart = hasPermission('dyeing_monitor.start');
     const canStop = hasPermission('dyeing_monitor.stop');
@@ -251,6 +252,7 @@ export default function DyeingMonitorView() {
             )}
             <ToolbarCount right>{total}</ToolbarCount>
             <RefreshButton onClick={load} label={t('refresh')} />
+            <ColumnsButton table="dyeing-monitor" />
             {canExport && (
                 <ExcelButton busy={exporting} disabled={!total} onClick={exportExcel} />
             )}
@@ -262,23 +264,23 @@ export default function DyeingMonitorView() {
             <ShellWindow fill="page" className="fade-in">
                 {Toolbar}
                 <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#ffffff' }}>
-                    <ResizableTable defaults={COL_W}
+                    <ResizableTable data-cols="dyeing-monitor" defaults={COL_W}
                         style={{ width: '100%', minWidth: 1620, borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: xpFont, fontSize: 11, background: '#fff' }}>
                         <thead>
                             <tr>
                                 <th style={thStyle} />
                                 <th style={thStyle}>MO</th>
-                                <th style={thStyle}>{t('work_order')}</th>
-                                <th style={thStyle}>{t('item')}</th>
-                                <th style={thStyle}>{t('variant')}</th>
-                                <th style={thStyle}>{t('vessel')}</th>
-                                <th style={thStyle}>{t('status')}</th>
-                                <th style={{ ...thStyle, textAlign: 'right' }}>{t('speed')} ({t('yd_per_min')})</th>
-                                <th style={{ ...thStyle, textAlign: 'right' }}>{t('run_time')}</th>
-                                <th style={thStyle} title={t('time_output_hint')}>{t('time_output_vs_wo')}</th>
-                                <th style={thStyle}>{t('start_color_matching')}</th>
-                                <th style={thStyle}>{t('start_batch')}</th>
-                                <th style={thStyle}>{t('complete_batch')}</th>
+                                <th data-col="work_order" style={thStyle}>{t('work_order')}</th>
+                                <th data-col="item" style={thStyle}>{t('item')}</th>
+                                <th data-col="variant" style={thStyle}>{t('variant')}</th>
+                                <th data-col="vessel" style={thStyle}>{t('vessel')}</th>
+                                <th data-col="status" style={thStyle}>{t('status')}</th>
+                                <th data-col="speed" style={{ ...thStyle, textAlign: 'right' }}>{t('speed')} ({t('yd_per_min')})</th>
+                                <th data-col="run_time" style={{ ...thStyle, textAlign: 'right' }}>{t('run_time')}</th>
+                                <th data-col="time_output_vs_wo" style={thStyle} title={t('time_output_hint')}>{t('time_output_vs_wo')}</th>
+                                <th data-col="start_color_matching" style={thStyle}>{t('start_color_matching')}</th>
+                                <th data-col="start_batch" style={thStyle}>{t('start_batch')}</th>
+                                <th data-col="complete_batch" style={thStyle}>{t('complete_batch')}</th>
                                 <th style={thStyle} />
                             </tr>
                         </thead>

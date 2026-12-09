@@ -18,7 +18,7 @@ import { usePackagingTypes } from '../shared/usePackagingTypes';
 import { orderBasePerAlt, altToBase, baseToAlt } from '../shared/altUnit';
 import { API_BASE } from '../shared/apiBase';
 import { fetchPackingLots, packingSizeMismatch } from '../packing/packingLots';
-import { useScannerFocus } from '../shared/useScannerFocus';
+import { useScannerFocus } from '@bryanadamg/terras-ui/scanner';
 
 
 const xpInput: React.CSSProperties = xpInputBase({ fontSize: 13, height: 'auto', padding: '6px 8px', width: '100%', boxSizing: 'border-box' });

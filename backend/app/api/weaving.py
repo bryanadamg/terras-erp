@@ -17,7 +17,7 @@ from app.models.stock_balance import StockBalance
 from app.models.item import Item
 from app.models.attribute import AttributeValue
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission
+from app.api.auth import get_current_user, require_permission, require_any_permission, user_has_permission
 from app.schemas import (
     WeavingRunCreate, WeavingRunUpdate, WeavingRunResponse,
     WorkCenterHolidayCreate, WorkCenterHolidayResponse, WorkCenterCalendarUpdate,
@@ -321,20 +321,28 @@ async def create_weaving_run(
     return run
 
 
+WEAVING_RATE_FIELDS = {"lines", "rate_per_line_g_min", "target_efficiency_pct"}
+
+
 @router.patch("/weaving-runs/{run_id}", response_model=WeavingRunResponse)
 async def update_weaving_run(
     run_id: str,
     payload: WeavingRunUpdate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('work_order.edit')),
+    current_user: User = Depends(get_current_user),
 ):
+    data = payload.model_dump(exclude_unset=True)
+    # Target / lines / rate are the monitor's Set Rate; the actual-qty override and
+    # notes correct the record, which stays a work order edit.
+    for code in {"weaving_monitor.set_rate" if f in WEAVING_RATE_FIELDS else "work_order.edit" for f in data}:
+        if not user_has_permission(current_user, code):
+            raise HTTPException(status_code=403, detail=f"Missing permission: {code}")
     res = await db.execute(select(WeavingRun).where(WeavingRun.id == run_id))
     run = res.scalars().first()
     if not run:
         raise HTTPException(status_code=404, detail="Weaving run not found")
     await work_center_service.require_scope(db, current_user, work_center_id=run.work_center_id)
 
-    data = payload.model_dump(exclude_unset=True)
     before = audit_service.fields_of(run, data)
     for field, value in data.items():
         setattr(run, field, value)

@@ -1174,7 +1174,8 @@ table {
 .tile-hover {
   transition: transform 110ms ease-out, box-shadow 110ms ease-out, filter 110ms ease-out;
 }
-.tile-hover:hover {
+.tile-hover:hover,
+.tile-hover:focus-visible {
   transform: translateY(-2px);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.20);
   z-index: 1;
@@ -1185,7 +1186,7 @@ table {
 }
 @media (prefers-reduced-motion: reduce) {
   .tile-hover { transition: none; }
-  .tile-hover:hover, .tile-hover:active { transform: none; }
+  .tile-hover:hover, .tile-hover:focus-visible, .tile-hover:active { transform: none; }
 }
 
 /* ── TABS: shared hover motion ────────────────────────────────────────────────
@@ -1330,42 +1331,6 @@ textarea {
   .av-stage-live { box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.34); }
 }
 
-/* Kept after the sign-in screen moved to terras-ui (which ships its own
-   .terras-login-* chrome): the sidebar footer's badge below is the same object
-   and still animates with this keyframe. The `login-` name stays so the shared
-   origin is visible rather than looking like a sidebar-only effect. */
-@keyframes login-badge-glimmer {
-  0%   { transform: translateX(-120%); opacity: 0; }
-  12%  { opacity: 1; }
-  88%  { opacity: 1; }
-  100% { transform: translateX(120%); opacity: 0; }
-}
-
-/* Sidebar footer's own copy of the badge - always "open" (no closed/idle
-   state to gate on, unlike the login card), so the pseudo-element sits
-   directly on the class instead of an -open variant. Shares the keyframe above
-   with terras-ui's sign-in badge: it's the same object, see Sidebar.tsx. */
-.sidebar-id-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(105deg,
-    transparent 38%,
-    rgba(255, 255, 255, 0.28) 46%,
-    rgba(255, 255, 255, 0.72) 50%,
-    rgba(255, 255, 255, 0.28) 54%,
-    transparent 62%);
-  transform: translateX(-120%);
-  opacity: 0;
-}
-.sidebar-id-card:hover::after {
-  animation: login-badge-glimmer 850ms cubic-bezier(0.3, 0.1, 0.3, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-  .sidebar-id-card:hover::after { animation: none; }
-}
-
 /* ── READ / UNREAD DOT (components/samples/SampleRequestView.tsx) ─────────────
    A 10px circle sharing a cell with two real buttons, so hover has to announce
    "this is a control" without nudging the row. Same rule as the BUTTONS and
@@ -1435,7 +1400,7 @@ textarea {
        straight line read as a ruler. */
     width: calc(var(--sidebar-width) + var(--rail-approach, 0) * var(--rail-approach, 0) * (3 - 2 * var(--rail-approach, 0)) * 20px);
     height: calc(var(--app-vh) - 2 * var(--shell-gap));
-    border: 1px solid #718bb7;
+    border: 1px solid var(--terras-sidebar-border, #c2ccdf);
     border-radius: var(--terras-radius, 8px);
     overflow: hidden;
     transition: width var(--terras-sidebar-motion);
@@ -1481,6 +1446,13 @@ textarea {
    ranges read --terras-font-data; erp's own code cells read CODE_FONT. */
 .ui-style-classic {
   --terras-font-data: var(--font-data), "Cascadia Mono", Consolas, monospace;
+}
+/* terras-ui's CodeChip reads --terras-font-code (default Courier New); erp's codes
+   are the data face, = CODE_FONT. On the root, where layout.tsx sets --font-data,
+   so a code's popout (portalled to body) gets it too. html:root outranks the
+   package's own :root default whatever the stylesheet order. */
+html:root {
+  --terras-font-code: var(--font-data), 'Courier New', Consolas, monospace;
 }
 /* Quantity columns: there is no shared quantity style to switch — erp writes
    ~450 right-aligned cells inline across 58 views — so this targets the

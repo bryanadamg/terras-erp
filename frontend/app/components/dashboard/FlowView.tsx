@@ -1,0 +1,349 @@
+'use client';
+
+import Link from 'next/link';
+import dagre from '@dagrejs/dagre';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useData } from '../../context/DataContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { useUser } from '../../context/UserContext';
+import { API_BASE } from '../shared/apiBase';
+import { StatusCountPill, XPEmptyState } from '../shared/xpTheme';
+import { TintCard } from '../shared/RequestDetailPanel';
+import { SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
+import { centerTypeRank } from '../shared/workCenterTree';
+
+/**
+ * The mill as stations joined by the routes its BOMs follow — the landing view
+ * every role shares. Each card says just enough to decide whether to go in;
+ * clicking it opens that station's own page (monitor or work queue), which stays
+ * the place for detail. Shape: GET /dashboard/flow.
+ *
+ * Layout is dagre's layered (Sugiyama) layout, left to right: it orders each
+ * layer to cut crossings and routes a link that skips a layer around the cards
+ * in between. The page is fitted rather than scrolled: card width is chosen so
+ * the layers share the pane's width, and the gap between cards in a layer is
+ * widened until the layout fills the pane's height. Sales orders and dispatch
+ * are the flow's two ends, shown as a strip above it rather than as two more
+ * layers the width can't afford.
+ */
+
+type Station = {
+    id: string; code: string; name: string; center_type: string;
+    machines: { id: string; running: boolean }[];
+    counts?: Record<string, number>;
+};
+type Flow = {
+    stations: Station[];
+    links: { from: string; to: string; weight: number }[];
+    orders: { open: number; late: number; ready: number } | null;
+    dispatch: { packing_open: number; shipments_staged: number } | null;
+};
+type Edge = { from: string; to: string; weight: number };
+type Placed = { boxes: Map<string, { x: number; y: number }>; paths: { d: string; w: number; head: string; from: string; to: string }[]; height: number; width: number; room: number };
+
+// Same order as the Work Queue's verdict chips.
+const VERDICTS = ['RUNNING', 'STAGED', 'READY', 'PARTIAL', 'WAITING_UPSTREAM', 'SHORT', 'NO_MATERIALS', 'NOT_RELEASED'];
+// TintCard's body has no side padding of its own; the chips need room off the edge.
+const BODY: React.CSSProperties = { padding: '8px 10px 10px' };
+const LINK = 'color-mix(in srgb, var(--terras-status-gray) 70%, var(--terras-table-bg, #fff))';
+const LINK_HOT = 'var(--terras-status-blue)';
+const LAYER_GAP = 48, NODE_GAP = 22, MAX_NODE_GAP = 120, PAD = 16, GAP = 12;
+const MIN_CARD = 140, MAX_CARD = 300;
+
+/** Station → the page its people already live on. */
+function hrefOf(s: Station): string {
+    const ct = (s.center_type || '').toUpperCase();
+    if (ct === 'WEAVING' || ct === 'TENUN') return '/weaving-monitor';
+    if (ct === 'DYEING' || ct === 'CELUP') return '/dyeing-monitor';
+    // ponytail: packing is a GENERAL type with no center_type of its own; matched by name.
+    if (/pack/i.test(s.name)) return '/packing';
+    return `/work-queue?center_type=${encodeURIComponent(ct)}`;
+}
+
+function toneOf(s: Station): 'red' | 'amber' | 'green' | 'gray' {
+    const c = s.counts || {};
+    const running = s.machines.filter(m => m.running).length;
+    if (c.SHORT) return 'red';
+    // Work could start and a machine stands idle: the one thing worth a click.
+    if (((c.READY || 0) + (c.STAGED || 0)) > 0 && running < s.machines.length) return 'amber';
+    return running ? 'green' : 'gray';
+}
+
+/** The graph dagre lays out: stations on a route and their links; the rest go to a tray. */
+function graphOf(flow: Flow) {
+    const linked = new Set(flow.links.flatMap(l => [l.from, l.to]));
+    const nodes = flow.stations.filter(s => linked.has(s.id))
+        .sort((a, b) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || a.name.localeCompare(b.name))
+        .map(s => s.id);
+    const edges: Edge[] = flow.links;
+    const tray = flow.stations.filter(s => !linked.has(s.id))
+        .sort((a, b) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || a.name.localeCompare(b.name));
+    return { nodes, edges, tray };
+}
+
+function runDagre(nodes: string[], edges: Edge[], size: (id: string) => { width: number; height: number }, nodesep = NODE_GAP) {
+    const g = new dagre.graphlib.Graph();
+    g.setGraph({ rankdir: 'LR', ranksep: LAYER_GAP, nodesep, edgesep: 12, marginx: 0, marginy: 0 });
+    g.setDefaultEdgeLabel(() => ({}));
+    nodes.forEach(id => g.setNode(id, size(id)));
+    // A heavier route pulls harder to stay short and straight — the main line reads as a line.
+    edges.forEach(e => g.setEdge(e.from, e.to, { weight: e.weight }));
+    dagre.layout(g);
+    return g;
+}
+
+type Pt = { x: number; y: number };
+
+/**
+ * Right-angled links: each hop runs out horizontally, turns down/up in its own
+ * vertical lane inside the gap, and runs in horizontally, with rounded corners.
+ * Lanes are spread across each gap so two links never share a vertical run —
+ * a shared run is what makes right angles unreadable.
+ */
+function orthogonalPaths(routes: Pt[][]): string[] {
+    const segs = routes.flatMap((pts, r) => pts.slice(1).map((q, i) => ({ r, p: pts[i], q, lane: 0 })));
+    const gaps = new Map<number, typeof segs>();
+    for (const sg of segs) if (Math.abs(sg.q.y - sg.p.y) >= 1) (gaps.get(Math.round(sg.p.x)) ?? gaps.set(Math.round(sg.p.x), []).get(Math.round(sg.p.x))!).push(sg);
+    for (const list of gaps.values()) {
+        list.sort((a, b) => (a.p.y + a.q.y) - (b.p.y + b.q.y));
+        list.forEach((sg, i) => { sg.lane = sg.p.x + (sg.q.x - sg.p.x) * (i + 1) / (list.length + 1); });
+    }
+    return routes.map((pts, r) => segs.filter(sg => sg.r === r).reduce((d, { p, q, lane }) => {
+        if (Math.abs(q.y - p.y) < 1) return `${d} L${q.x},${q.y}`;
+        const dy = Math.sign(q.y - p.y), c = Math.min(6, Math.abs(q.y - p.y) / 2, lane - p.x, q.x - lane);
+        return `${d} L${lane - c},${p.y} Q${lane},${p.y} ${lane},${p.y + dy * c} L${lane},${q.y - dy * c} Q${lane},${q.y} ${lane + c},${q.y} L${q.x},${q.y}`;
+    }, `M${pts[0].x},${pts[0].y}`));
+}
+
+// Cards per layer for the loading canvas — a typical mill's left-to-right
+// shape (yarn → warping → beaming → weaving → dyeing → finishing), fixed so
+// nothing reshuffles between the server render and hydration.
+const SKEL_LAYERS = [1, 2, 2, 3, 2, 1];
+
+/** The flow's own shape while it loads: the orders/dispatch strip, then layers of station cards on the dotted canvas. */
+function FlowSkeleton({ rootRef, height }: { rootRef: React.RefObject<HTMLDivElement | null>; height: number }) {
+    const skelCard = (w: number) => (
+        <TintCard tone="gray" bodyStyle={BODY} title={<SkeletonBar width={w} height={9} />} right={<SkeletonBar width={28} height={9} />}>
+            <div style={{ display: 'flex', gap: 4 }}><SkeletonBar width={44} height={14} /><SkeletonBar width={36} height={14} /></div>
+        </TintCard>
+    );
+    const bookend = <div style={{ width: 260 }}><TintCard tone="gray" title={<SkeletonBar width={90} height={9} />} bodyStyle={{ padding: '6px 10px' }}><SkeletonBar width="80%" height={9} /></TintCard></div>;
+    return (
+        <div ref={rootRef} style={{ padding: 12 }} aria-busy="true">
+            <div style={{ display: 'flex', alignItems: 'stretch', gap: GAP, marginBottom: GAP }}>
+                {bookend}
+                <div style={{ flex: 1, alignSelf: 'center', borderTop: '2px dashed var(--terras-status-gray)', opacity: 0.4 }} />
+                {bookend}
+            </div>
+            <div style={{
+                padding: PAD, boxSizing: 'content-box', height,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: LAYER_GAP,
+                backgroundImage: 'radial-gradient(color-mix(in srgb, currentColor 18%, transparent) 1px, transparent 1px)',
+                backgroundSize: '14px 14px',
+            }}>
+                {SKEL_LAYERS.map((n, l) => (
+                    <div key={l} style={{ flex: `0 1 ${MAX_CARD}px`, minWidth: 0, display: 'flex', flexDirection: 'column', gap: NODE_GAP * 2 }}>
+                        {Array.from({ length: n }, (_, i) => <div key={i}>{skelCard(60 + ((l * 3 + i * 5) % 4) * 14)}</div>)}
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+export default function FlowView() {
+    const { authFetch, subscribeLiveEvents } = useData();
+    const { currentUser } = useUser();
+    const { t } = useLanguage();
+    const [flow, setFlow] = useState<Flow | null>(null);
+    const [pane, setPane] = useState({ w: 0, h: 0 });
+    const [placed, setPlaced] = useState<Placed | null>(null);
+    const [measured, setMeasured] = useState(0);
+    // The card under the pointer (or keyboard focus): its links light up, the rest fade.
+    const [hot, setHot] = useState<string | null>(null);
+    const rootRef = useRef<HTMLDivElement>(null);
+    const trayRef = useRef<HTMLDivElement>(null);
+    const stripRef = useRef<HTMLDivElement>(null);
+    const cardRefs = useRef(new Map<string, HTMLElement>());
+
+    const load = useCallback(async () => {
+        const res = await authFetch(`${API_BASE}/dashboard/flow`);
+        if (res.ok) setFlow(await res.json());
+    }, [authFetch]);
+    useEffect(() => { load(); }, [load]);
+    // The queue rebuild behind this is not free, so a burst of events costs one reload.
+    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => subscribeLiveEvents(['production', 'weaving', 'dyeing', 'stock'], () => {
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(load, 1000);
+    }), [subscribeLiveEvents, load]);
+    useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+    // The pane is the scroll area the view sits in: its size is what we fit to.
+    useEffect(() => {
+        const el = rootRef.current?.parentElement;
+        if (!el) return;
+        const ro = new ResizeObserver(() => setPane({ w: el.clientWidth, h: el.clientHeight }));
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [flow]);
+
+    const graph = useMemo(() => flow && graphOf(flow), [flow]);
+    // How many layers dagre makes, from a sizeless pass — decides the card width.
+    const layers = useMemo(() => {
+        if (!graph || !graph.nodes.length) return 1;
+        const g = runDagre(graph.nodes, graph.edges, () => ({ width: 1, height: 1 }));
+        return new Set(graph.nodes.map(id => Math.round(g.node(id).x))).size;
+    }, [graph]);
+    const cardW = Math.max(MIN_CARD, Math.min(MAX_CARD, Math.floor((pane.w - 2 * PAD - 24 - (layers - 1) * LAYER_GAP) / layers)));
+
+    // Measure the cards at that width, then find the widest in-layer gap whose
+    // layout still fits the pane's height (dagre is a few ms at this size).
+    useLayoutEffect(() => {
+        if (!graph || !pane.w) return;
+        const size = (id: string) => ({ width: cardW, height: cardRefs.current.get(id)?.offsetHeight || 60 });
+        const outside = (stripRef.current?.offsetHeight ?? 0) + (trayRef.current?.offsetHeight ?? 0) + 2 * GAP;
+        const room = pane.h - 24 - 2 * PAD - outside;
+        let g = runDagre(graph.nodes, graph.edges, size);
+        for (let lo = NODE_GAP, hi = MAX_NODE_GAP, i = 0; i < 6; i++) {
+            const mid = (lo + hi) / 2, h = runDagre(graph.nodes, graph.edges, size, mid);
+            if ((h.graph().height ?? 0) <= room) { g = h; lo = mid; } else hi = mid;
+        }
+        const maxW = Math.max(1, ...graph.edges.map(e => e.weight));
+        const boxes = new Map(graph.nodes.map(id => {
+            const n = g.node(id);
+            return [id, { x: n.x - n.width! / 2, y: n.y - n.height! / 2 }] as const;
+        }));
+        // Each link gets its own port on the source's right side and the target's
+        // left side, ordered by where its other end sits, so links fan out instead
+        // of piling onto one point and crossing at the card.
+        const port = (id: string, side: 'out' | 'in', e: Edge) => {
+            const n = g.node(id);
+            const mine = graph.edges.filter(x => (side === 'out' ? x.from : x.to) === id)
+                .sort((a, b) => g.node(side === 'out' ? a.to : a.from).y - g.node(side === 'out' ? b.to : b.from).y);
+            const span = Math.min(n.height! * 0.6, 14 * (mine.length - 1));
+            const i = mine.indexOf(e);
+            return n.y - span / 2 + (mine.length > 1 ? span * i / (mine.length - 1) : 0);
+        };
+        const layerXs = [...new Set(graph.nodes.map(id => g.node(id).x))];
+        const widths = graph.edges.map(e => 1.5 + 3.5 * Math.log(e.weight) / Math.log(maxW + 1));
+        // The head grows with its line, and the line stops where the head starts,
+        // so a thick line never pokes through its own tip.
+        const headOf = (w: number) => ({ len: 6 + 1.6 * w, half: 3 + 1.2 * w });
+        const routes = graph.edges.map((e, i) => {
+            const a = g.node(e.from), b = g.node(e.to);
+            const left = a.x + a.width! / 2, right = b.x - b.width! / 2;
+            // A link that skips a layer keeps dagre's bend points in that layer: dagre
+            // reserved a free slot there, so the link runs straight across the layer
+            // through it and only turns in the gaps, never behind a card.
+            const bends = (g.edge(e.from, e.to).points || []).slice(1, -1)
+                .filter(p => layerXs.some(x => Math.abs(x - p.x) < 2) && p.x > left && p.x < right)
+                .flatMap(p => [{ x: p.x - cardW / 2, y: p.y }, { x: p.x + cardW / 2, y: p.y }]);
+            const y1 = port(e.from, 'out', e);
+            let y2 = port(e.to, 'in', e);
+            // Nearly level: arrive at the height it left, if that still lands on the
+            // card — a few-pixel step would draw as a wiggle, not a turn.
+            if (!bends.length && Math.abs(y2 - y1) < 12 && y1 > b.y - b.height! / 2 + 8 && y1 < b.y + b.height! / 2 - 8) y2 = y1;
+            return [{ x: left, y: y1 }, ...bends, { x: right - headOf(widths[i]).len, y: y2 }];
+        });
+        const paths = orthogonalPaths(routes).map((d, i) => {
+            const end = routes[i][routes[i].length - 1], { len, half } = headOf(widths[i]);
+            return { d, w: widths[i], head: `${end.x - 1},${end.y - half} ${end.x + len},${end.y} ${end.x - 1},${end.y + half}`, from: graph.edges[i].from, to: graph.edges[i].to };
+        });
+        setPlaced({ boxes, paths, height: g.graph().height ?? 0, width: g.graph().width ?? 0, room });
+    }, [graph, cardW, pane, measured]);
+
+    // Card heights change when counts do; re-measure on that too.
+    useEffect(() => {
+        const ro = new ResizeObserver(() => setMeasured(n => n + 1));
+        cardRefs.current.forEach(c => ro.observe(c));
+        return () => ro.disconnect();
+    }, [graph, cardW]);
+
+    // Strip (~56px) + its gap, as the real canvas reserves before fitting the pane.
+    if (!flow) return <FlowSkeleton rootRef={rootRef} height={Math.max(320, pane.h - 24 - 2 * PAD - 56 - GAP)} />;
+    if (!flow.stations.length) return <div style={{ padding: 16 }}><XPEmptyState icon="bi-diagram-3" message={t('flow_empty')} /></div>;
+
+    const mine = currentUser?.role?.allowed_work_center_types || [];
+    const ref = (id: string) => (el: HTMLElement | null) => { if (el) cardRefs.current.set(id, el); else cardRefs.current.delete(id); };
+    // Unplaced cards render hidden at the origin so they can be measured first.
+    const spot = (id: string): React.CSSProperties => {
+        const b = placed?.boxes.get(id);
+        return { position: 'absolute', left: b?.x ?? 0, top: b?.y ?? 0, width: cardW, visibility: b ? 'visible' : 'hidden' };
+    };
+    const linkStyle: React.CSSProperties = { display: 'block', zIndex: 1, textDecoration: 'none', color: 'inherit', borderRadius: 6 };
+    const card = (s: Station, style: React.CSSProperties) => {
+        const running = s.machines.filter(m => m.running).length;
+        const c = s.counts || {};
+        const you = mine.includes(s.center_type);
+        return (
+            <Link key={s.id} href={hrefOf(s)} ref={ref(s.id)} title={t('flow_open_station')} className="tile-hover"
+                onMouseEnter={() => setHot(s.id)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(s.id)} onBlur={() => setHot(null)}
+                style={{ ...linkStyle, ...style, outline: you ? '2px solid var(--terras-status-blue)' : undefined, outlineOffset: 2 }}>
+                <TintCard tone={toneOf(s)} bodyStyle={BODY} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
+                    right={<span style={{ fontSize: 11, whiteSpace: 'nowrap', color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        {VERDICTS.filter(v => c[v]).map(v => <StatusCountPill key={v} status={v} count={c[v]} />)}
+                        {!VERDICTS.some(v => c[v]) && <span style={{ fontSize: 11, opacity: 0.7 }}>{t('flow_no_open_work')}</span>}
+                    </div>
+                </TintCard>
+            </Link>
+        );
+    };
+    const bookend = (href: string, icon: string, title: string, tone: 'red' | 'blue', lines: React.ReactNode) => (
+        <Link href={href} className="tile-hover" style={{ ...linkStyle, minWidth: 0 }}>
+            <TintCard tone={tone} title={<><i className={`bi ${icon}`} aria-hidden="true" /> {title}</>} bodyStyle={{ padding: '6px 10px' }}>
+                <div style={{ fontSize: 11 }}>{lines}</div>
+            </TintCard>
+        </Link>
+    );
+    const byId = new Map(flow.stations.map(s => [s.id, s]));
+
+    return (
+        <div ref={rootRef} style={{ padding: 12 }}>
+            <div ref={stripRef} style={{ display: 'flex', alignItems: 'stretch', gap: GAP, marginBottom: GAP }}>
+                {flow.orders && bookend('/sales-orders', 'bi-box-arrow-in-right', t('sales_orders'), flow.orders.late ? 'red' : 'blue', <>
+                    <b>{flow.orders.open}</b> {t('open_orders').toLowerCase()}
+                    {flow.orders.late > 0 && <> · <b>{flow.orders.late}</b> {t('late_orders').toLowerCase()}</>}
+                    {' · '}<b>{flow.orders.ready}</b> {t('ready_to_ship').toLowerCase()}
+                </>)}
+                <div style={{ flex: 1, alignSelf: 'center', borderTop: '2px dashed var(--terras-status-gray)', opacity: 0.4 }} />
+                {flow.dispatch && bookend('/dispatch', 'bi-truck', t('flow_dispatch'), 'blue', <>
+                    <b>{flow.dispatch.packing_open}</b> {t('flow_packing_open')} · <b>{flow.dispatch.shipments_staged}</b> {t('flow_shipments_staged')}
+                </>)}
+            </div>
+            <div style={{
+                position: 'relative', padding: PAD, boxSizing: 'content-box', height: Math.max(placed?.height ?? 320, placed?.room ?? 0),
+                display: 'flex', alignItems: 'center',
+                backgroundImage: 'radial-gradient(color-mix(in srgb, currentColor 18%, transparent) 1px, transparent 1px)',
+                backgroundSize: '14px 14px',
+            }}>
+                <div style={{ position: 'relative', height: placed?.height ?? '100%', width: placed?.width || '100%', margin: '0 auto' }}>
+                    <svg aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
+                        {/* Opaque, not faded: a translucent line darkens wherever it overlaps its own head or another line. */}
+                        {placed && [...placed.paths]
+                            // Lit links last, so they draw over the ones they cross.
+                            .map((p, i) => ({ ...p, i, lit: hot != null && (p.from === hot || p.to === hot) }))
+                            .sort((a, b) => Number(a.lit) - Number(b.lit))
+                            .map(p => (
+                            <g key={p.i} fill={p.lit ? LINK_HOT : LINK} stroke={p.lit ? LINK_HOT : LINK}
+                                opacity={hot != null && !p.lit ? 0.3 : 1} style={{ transition: 'opacity 120ms ease-out' }}>
+                                <path d={p.d} fill="none" strokeWidth={p.w} strokeLinejoin="round" />
+                                <polygon points={p.head} strokeWidth={1} strokeLinejoin="round" />
+                            </g>
+                        ))}
+                    </svg>
+                    {graph!.nodes.map(id => card(byId.get(id)!, spot(id)))}
+                </div>
+            </div>
+            {graph!.tray.length > 0 && (
+                <div ref={trayRef} style={{ marginTop: GAP }}>
+                    <div style={{ fontSize: 11, opacity: 0.75, margin: '0 0 6px 4px' }}>{t('flow_unlinked')}</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 14, padding: '0 4px' }}>
+                        {graph!.tray.map(s => card(s, { position: 'relative' }))}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -74,20 +74,6 @@ def _snapshot_kpi_history(db: Session):
     db.commit()
 
 
-def get_kpi_history(db: Session, days: int = 30):
-    """{key: [{"date": "YYYY-MM-DD", "value": float}, ...]} for the last N days, ascending."""
-    cutoff = datetime.now(timezone.utc).date() - timedelta(days=days)
-    rows = (
-        db.query(KPIHistory)
-        .filter(KPIHistory.snapshot_date >= cutoff)
-        .order_by(KPIHistory.snapshot_date.asc())
-        .all()
-    )
-    out: dict = {}
-    for r in rows:
-        out.setdefault(r.key, []).append({"date": r.snapshot_date.isoformat(), "value": r.value})
-    return out
-
 def get_all_cached_kpis(db: Session):
     """Returns all cached KPIs, refreshing if cache is empty or older than 5 minutes."""
     kpis = db.query(KPICache).all()

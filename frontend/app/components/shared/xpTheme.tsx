@@ -63,105 +63,11 @@ const saysSomethingNew = (title: string | undefined, children: React.ReactNode):
 };
 
 // ── Identifier typography ─────────────────────────────────────────────────────
-// Codes are UNBOXED — plain monospace text. The box the items/BOM tables used to
-// draw around a code read as a control, not as data, and made a dense table look
-// like a row of buttons. Weight, size and color carry the tier instead:
-//   tier 1 — the code that identifies THIS row (item code on the items table, BOM
-//            code on the BOM table, mo.code on the MO table). Bold, full size.
-//   tier 2 — a code pointing at ANOTHER entity from inside the row (item code under
-//            an item name, BOM code under a PR, a parent/contributing MO). Regular
-//            weight, muted, one step smaller.
-// Status is never a code — use StatusChip. And a code never gets a fill or a border:
-// those are reserved for status families and interactive controls, so a boxed code
-// reads as a state or a button.
-// `link` is the one exception to the no-chrome rule: a code that JUMPS somewhere
-// else (root MO on the WO table, contributing MOs on a PR) renders as a blue tinted
-// badge. The tint is the affordance — it says "this cell is a door", which a plain
-// underline in a dense table does not. It never collides with status color because
-// blue-on-pale-blue is not in STATUS_FAMILY's chip set at this size, and a nav code
-// always sits in its own column.
-export function CodeChip({ code, tier = 1, tone = 'default', link = false, title, style, className, onClick }: {
-    code: React.ReactNode; tier?: 1 | 2;
-    tone?: 'default' | 'accent'; link?: boolean; title?: string;
-    style?: React.CSSProperties; className?: string;
-    /** Takes the event so a code inside a clickable row can stop the row from
-     *  also reacting. Widening only — existing `() => void` handlers still fit. */
-    onClick?: (e: React.MouseEvent) => void;
-}) {
-    const base: React.CSSProperties = { fontFamily: CODE_FONT, whiteSpace: 'nowrap' };
-    const selfRef = useRef<HTMLSpanElement>(null);
-    const tip = title ?? (typeof code === 'string' ? code : undefined);
-    const mode = useRef<'pop' | 'tip' | null>(null);
-    // A code is the one label a reader must have in full — "PR-2026-08-000…" is
-    // not a shorter code, it is no code. So a clipped one pops out whole; an
-    // unclipped one only floats a tooltip if the caller wrote something the code
-    // itself doesn't already say.
-    const { rect, anchorEl, handlers } = useHoverAnchor({
-        // Read after shouldOpen, so the popout keeps its quick dwell while the
-        // title bubble waits as long as every other bubble in the app.
-        delay: () => (mode.current === 'pop' ? POPOUT_DELAY : TIP_DELAY),
-        shouldOpen: () => {
-            if (isClipped(selfRef.current)) { mode.current = 'pop'; return true; }
-            // Same rule as Chip: a title that only restates the code is not a tooltip.
-            if (saysSomethingNew(title, code)) { mode.current = 'tip'; return true; }
-            return false;
-        },
-    });
-
-    const boxStyle: React.CSSProperties = link
-        ? {
-            ...base,
-            fontSize: 10,
-            fontWeight: 'bold',
-            color: '#0058e6',
-            background: '#e8f0fe',
-            border: '1px solid #b0c8f8',
-            borderRadius: CODE_CHIP_RADIUS,
-            padding: '0 5px',
-            cursor: 'pointer',
-            display: 'inline-block',
-            ...style,
-        }
-        : tier === 2
-            ? { ...base, fontSize: 9, color: '#666', ...style }
-            : {
-                ...base,
-                fontSize: 11,
-                fontWeight: 'bold',
-                color: tone === 'accent' ? '#000055' : '#000',
-                ...style,
-            };
-
-    return (
-        <>
-            <span ref={selfRef} className={className} {...handlers} data-no-tip="" onClick={onClick} style={boxStyle}>{code}</span>
-            {rect && (mode.current === 'pop'
-                ? (
-                    <FloatingLayer rect={rect} anchorEl={anchorEl} placement="over" className="chip-pop-anim">
-                        <span style={{
-                            ...boxStyle,
-                            margin: 0,
-                            // Uncapped width assumed the full code always fits on one
-                            // screen-wide line; an exceptionally long code (a BOM code
-                            // with a full variant suffix, say) instead ran the popout
-                            // straight off the viewport edge. Cap and let it wrap.
-                            maxWidth: 'min(480px, calc(var(--app-vw) * 90 / 100))', whiteSpace: 'normal', wordBreak: 'break-word', overflow: 'visible', textOverflow: 'clip',
-                            // A tier-2/plain code has no fill of its own, so the
-                            // popout has to supply one or it reads as text printed
-                            // over the row underneath it.
-                            ...(link ? null : { background: '#ffffe1', border: '1px solid', borderColor: '#000', borderRadius: CODE_CHIP_RADIUS, padding: '0 5px' }),
-                            boxShadow: '0 2px 8px rgba(0,0,0,0.22)',
-                        }}>{code}</span>
-                    </FloatingLayer>
-                )
-                : (
-                    <FloatingLayer rect={rect} anchorEl={anchorEl} className="terras-tip-anim">
-                        <TooltipSurface>{tip}</TooltipSurface>
-                    </FloatingLayer>
-                ))}
-        </>
-    );
-}
+// Codes are UNBOXED monospace, tiered by weight (1 = this row's own code, 2 = a
+// code pointing elsewhere); `link` is the one boxed form, a code that jumps
+// somewhere. A clipped code pops out whole. Never a status — that's StatusChip.
+// terras-ui's CodeChip, moved there from this file.
+export { CodeChip } from '@bryanadamg/terras-ui/components/CodeChip';
 
 // Every domain status collapses into one of five semantic families, so a status
 // means the same color everywhere regardless of which module (SO/PO/MO/sample)

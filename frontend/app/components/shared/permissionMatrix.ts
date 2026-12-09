@@ -157,15 +157,15 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     // it was missing from this row, so work_order.create existed in the backend
     // taxonomy with no checkbox anywhere that could grant it.
     work_order: [CREATE, A('log', 'Log'), EDIT, DELETE, A('print_card', 'Print Kartu Kerja'), VIEW, A('print_label', 'Print Label'), A('stage', 'Stage'), A('void_log', 'Void Log'), A('export', 'Export Excel')],
-    weaving_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('export', 'Export Excel'), VIEW],
+    weaving_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('set_rate', 'Set Rate'), A('export', 'Export Excel'), VIEW],
     // start/stop run the vessel clock; stop also closes a bath that is still open
     // when its shade is recorded. export takes the grid off as Excel.
-    dyeing_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('export', 'Export Excel'), VIEW],
+    dyeing_monitor: [A('start', 'Start'), A('stop', 'Stop'), A('set_rate', 'Set Rate'), A('export', 'Export Excel'), VIEW],
     calendar: [EDIT, VIEW],
     beam: [A('unmount', 'Unmount'), VIEW],
 
     dye_recipe: [CREATE, EDIT, DELETE, A('print', 'Print'), VIEW],
-    // edit = bath setup, chemicals used and the monitor's speed/rate.
+    // edit = bath setup and chemicals used (the monitor's rate is dyeing_monitor.set_rate).
     dye_order: [A('edit', 'Set Up Baths'), A('record_shade', 'Record Shade'), VIEW],
     setting_order: [A('edit', 'Set Up Runs'), A('start', 'Start'), A('stop', 'Complete'), VIEW],
     color_code: [CREATE, EDIT, A('archive', 'Archive'), A('create_recipe', 'Create Dyeing Recipe'), A('export', 'Export Excel'), VIEW],

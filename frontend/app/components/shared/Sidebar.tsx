@@ -1,9 +1,9 @@
 import { useState, useRef, useLayoutEffect, useEffect } from 'react';
-import TerrasSidebar from '@bryanadamg/terras-ui/components/Sidebar';
+import TerrasSidebar, { IdentityCard, SidebarAction } from '@bryanadamg/terras-ui/components/Sidebar';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
 import { NAV_SECTIONS, navLabel, leafPermissions } from './navConfig';
-import { xpFont, BUTTON_RADIUS, XP_BTN, CHIP_RADIUS } from './xpTheme';
+import { xpFont } from './xpTheme';
 import PixelAvatar from './PixelAvatar';
 import { SIDEBAR_PIN_KEY } from './sidebarPin';
 
@@ -19,24 +19,10 @@ interface SidebarProps {
 // paint the identical colors instead of drifting out of sync with a second
 // hand-rolled palette. Read from terras-ui's tokens so a palette bump follows.
 export const SIDEBAR_BG = 'var(--terras-sidebar-bg, #f6f8fc)';
-const NAV_COLOR = 'var(--terras-sidebar-active-color, #10276b)';
 
-// Rail ↔ open, for erp's own slot content: the package keeps one layout and
-// slides it (its "glide"), so these do the same — text widens and fades rather
-// than mounting into a 44px box and wrapping for a frame.
-// The shell's motion curve (globals.css --terras-sidebar-motion: a soft
-// overshoot opening, a slow-then-quick release closing), shared with the
-// package's own glide so Quick Scan and the ID card move with the rail.
+// The shell's motion curve (globals.css --terras-sidebar-motion), shared with
+// the package's own glide so the credit line fades with the rail.
 const GLIDE = 'var(--terras-sidebar-motion, 0.12s)';
-const glideText = (shown: boolean, maxWidth: number): React.CSSProperties => ({
-  display: 'inline-block',
-  maxWidth: shown ? maxWidth : 0,
-  opacity: shown ? 1 : 0,
-  overflow: 'hidden',
-  whiteSpace: 'nowrap',
-  verticalAlign: 'bottom',
-  transition: `max-width ${GLIDE}, opacity ${GLIDE}, margin-left ${GLIDE}`,
-});
 
 function readPinned(): boolean {
   if (typeof window === 'undefined') return false;
@@ -89,9 +75,6 @@ export default function Sidebar({ activeTab, setActiveTab, onTabHover, appName, 
     }
   };
 
-  // Hover paint for the nav rows is the package's; this state only lights the
-  // two controls erp draws itself (Quick Scan, the ID card).
-  const [hovered, setHovered] = useState<string | null>(null);
   const prefetchTimer = useRef<any>(null);
   // Debounced prefetch of the hovered tab's data, so the fetch overlaps the
   // hover→click gap. Debounce avoids firing on fast mouse traversal — only a
@@ -108,13 +91,6 @@ export default function Sidebar({ activeTab, setActiveTab, onTabHover, appName, 
       if (prefetchTimer.current) clearTimeout(prefetchTimer.current);
     },
   });
-  const H = (key: string) => {
-    const p = prefetch(key);
-    return {
-      onMouseEnter: () => { setHovered(key); p.onMouseEnter(); },
-      onMouseLeave: () => { setHovered(null); p.onMouseLeave(); },
-    };
-  };
 
   const go = (tab: string) => {
     setActiveTab(tab);
@@ -209,33 +185,15 @@ export default function Sidebar({ activeTab, setActiveTab, onTabHover, appName, 
         navRef={navRef}
         onNavScroll={handleScroll}
         top={({ collapsed }) => (
-          <button
-            className={XP_BTN}
+          <SidebarAction
+            collapsed={collapsed}
+            active={activeTab === 'scanner'}
+            icon={<i className="bi bi-qr-code-scan" />}
             onClick={() => setActiveTab('scanner')}
-            {...H('scanner')}
-            title={collapsed ? 'Quick Scan' : undefined}
-            style={{
-              width: '100%',
-              padding: '6px 0',
-              borderRadius: BUTTON_RADIUS,
-              background: hovered === 'scanner' ? '#2a6ce4' : '#1a5cd4',
-              border: '1px solid #003088',
-              color: '#fff',
-              fontFamily: xpFont,
-              fontSize: 11,
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              letterSpacing: '0.5px',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-            }}
+            {...prefetch('scanner')}
           >
-            <i className="bi bi-qr-code-scan" />
-            <span style={{ ...glideText(!collapsed, 120), marginLeft: collapsed ? 0 : 6 }}>QUICK SCAN</span>
-          </button>
+            Quick Scan
+          </SidebarAction>
         )}
         // Feedback board: open to every user, so it sits beside Dashboard rather than
         // in a permission-gated section.
@@ -253,126 +211,29 @@ export default function Sidebar({ activeTab, setActiveTab, onTabHover, appName, 
             </small>
           </div>
         )}
-        // On the rail the card keeps only its face (no spine, name, role or
-        // gear), and takes a tooltip there since nothing else names it.
+        // Sole entry point to Settings — open to every user; the page itself
+        // gates its admin-only tabs (Database & Backups, Access Control) via
+        // hasPermission('admin.access'). On the rail only the face is left.
         footer={({ collapsed }) => (
-          // Sole entry point to Settings — open to every user; the page itself
-          // gates its admin-only tabs (Database & Backups, Access Control) via
-          // hasPermission('admin.access').
-          <button
+          <IdentityCard
             data-testid="user-dropdown"
-            className={`${XP_BTN} sidebar-id-card`}
-            onClick={() => setActiveTab('settings')}
-            {...H('settings')}
-            /* The card already shows name + role + a gear; a "Settings" title on
-               top would double up, and stack with GlobalTooltip's clip-echo for
-               the name/role spans. Same opt-out as the login ID card. */
-            data-no-tip={collapsed ? undefined : true}
-            title={collapsed ? `${currentUser?.full_name || currentUser?.username || ''} — Settings` : undefined}
-            style={{
-              width: '100%',
-              padding: 0,
-              borderRadius: 6,
-              position: 'relative',
-              background: hovered === 'settings'
-                ? 'linear-gradient(to bottom, #ffffff, #e6ecfa)'
-                : 'linear-gradient(to bottom, #f7f9ff, #dde4f4)',
-              borderTop: '1px solid #fff',
-              borderLeft: '1px solid #fff',
-              borderRight: '1px solid #7b86a8',
-              borderBottom: '1px solid #7b86a8',
-              color: NAV_COLOR,
-              fontFamily: xpFont,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'stretch',
-              textAlign: 'left',
-              overflow: 'hidden',
-            }}
-          >
-            {/* Accent spine — the coloured edge of the ID card. */}
-            {/* One layout in both states: the spine and padding slide to zero
-                on the rail, where the face alone fills the 32px inside. */}
-            <div style={{
-              width: collapsed ? 0 : 3,
-              flexShrink: 0,
-              background: 'linear-gradient(to bottom, #4a7ddb, #003080)',
-              transition: `width ${GLIDE}`,
-            }} />
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: 1,
-              padding: collapsed ? 1 : '5px 7px',
-              transition: `padding ${GLIDE}`,
-            }}>
-              {/* Photo frame */}
-              <div style={{
-                width: 30,
-                height: 30,
-                flexShrink: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: '#fff',
-                border: '1px solid #7b86a8',
-                borderRadius: 4,
-                boxShadow: 'inset 1px 1px 0 #e8edf8',
-              }}>
-                <PixelAvatar
-                  avatarId={currentUser?.avatar_id}
-                  seed={currentUser?.username}
-                  template={currentUser?.role?.default_avatar_id}
-                  size={24}
-                />
-              </div>
-              <div style={{
-                minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 1,
-                opacity: collapsed ? 0 : 1, transition: `opacity ${GLIDE}`,
-              }}>
-                <span
-                  data-testid="username-display"
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 'bold',
-                    color: NAV_COLOR,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {currentUser?.full_name || currentUser?.username}
-                </span>
-                <span style={{
-                  marginTop: 1,
-                  alignSelf: 'flex-start',
-                  maxWidth: '100%',
-                  fontSize: 8.5,
-                  fontWeight: 'bold',
-                  letterSpacing: 0.3,
-                  textTransform: 'uppercase',
-                  padding: '0 4px',
-                  borderRadius: CHIP_RADIUS,
-                  background: '#c9d6f2',
-                  border: '1px solid #8f9dc4',
-                  color: '#26365f',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}>
-                  {currentUser?.role?.name || '—'}
-                </span>
-              </div>
-              <i
-                className="bi bi-gear-fill"
-                style={{
-                  fontSize: 11,
-                  flexShrink: 0,
-                  color: hovered === 'settings' ? '#003080' : '#7b86a8',
-                  opacity: collapsed ? 0 : 1,
-                  transition: `opacity ${GLIDE}`,
-                }}
+            collapsed={collapsed}
+            active={activeTab === 'settings'}
+            name={<span data-testid="username-display">{currentUser?.full_name || currentUser?.username}</span>}
+            role={currentUser?.role?.name || '—'}
+            avatar={
+              <PixelAvatar
+                avatarId={currentUser?.avatar_id}
+                seed={currentUser?.username}
+                template={currentUser?.role?.default_avatar_id}
+                size={24}
               />
-            </div>
-          </button>
+            }
+            icon={<i className="bi bi-gear-fill" />}
+            title={collapsed ? `${currentUser?.full_name || currentUser?.username || ''} — Settings` : undefined}
+            onClick={() => setActiveTab('settings')}
+            {...prefetch('settings')}
+          />
         )}
       />
     </div>

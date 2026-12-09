@@ -24,6 +24,7 @@ import { qtyFmt } from '../shared/format';
 import ModalWrapper from '../shared/ModalWrapper';
 import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
 import { field as xpField, BTN_TONES } from '@bryanadamg/terras-ui/styles';
+import ColumnsButton from '../shared/ColumnsButton';
 
 /**
  * Quarantine Packing — the QC hold desk between production output and packing.
@@ -933,6 +934,7 @@ export default function QuarantinePackingView() {
                 {total.toLocaleString()} MO group{total === 1 ? '' : 's'}
             </ToolbarCount>
             <RefreshButton onClick={() => refetch()} />
+            <ColumnsButton table="quarantine" />
             <ExportExcelButton<Group> grant="quarantine.export" filename="quarantine" fetchRows={fetchAll} disabled={!total} columns={[
                 { label: 'Item Code', value: g => g.item_code },
                 { label: 'Item Name', value: g => g.item_name },
@@ -957,7 +959,7 @@ export default function QuarantinePackingView() {
     // ── Main table ────────────────────────────────────────────────────────────
     const body = (
         <div style={{ flex: 1, minHeight: 0, width: '100%', background: '#fff', overflow: 'auto' }}>
-            <ResizableTable style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
+            <ResizableTable data-cols="quarantine" style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}>
                 <thead style={lvThead()}>
                     <tr>
                         <th style={{ ...lvTh(), width: LV_EXPANDER_COL_W }} />

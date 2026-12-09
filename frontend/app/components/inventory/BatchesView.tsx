@@ -39,6 +39,7 @@ import { ExpanderCell, lvZebra, lvThead, lvTh, TableEmpty, EMPTY_DASH, Resizable
 import { SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { Tabs, TabDef } from '../shared/Tabs';
 import { rejectGradeLabel } from '../shared/rejectDisplay';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const REJECT_TITLE = 'QC reject — lot drops out of good stock; produced qty returns to its MO';
 const SPLIT_TITLE = 'Split — peel a portion off into a new lot (prints a label)';
@@ -750,6 +751,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
   const sortCols = React.useMemo(() => ({
     lot:       (b: Batch) => b.batch_number,
     product:   (b: Batch) => batchItemCode(b),
+    itemName:  (b: Batch) => b.item_name || itemMap[b.item_id]?.name || null,
     origin:    (b: Batch) => b.sales_order_code || b.po_number || null,
     wo:        (b: Batch) => b.wo_code || null,
     mo:        (b: Batch) => b.mo_code || null,
@@ -1118,7 +1120,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
     background: lvZebra(alt ? 1 : 0), verticalAlign: 'middle',
   });
 
-  const colSpan = 14; // Chevron, Lot Number, Item, Ends, Attributes, Origin, WO, MO, PR, Location, Remaining, Notes, Created, Actions
+  const colSpan = 15; // Chevron, Lot Number, Item, Item Name, Ends, Attributes, Origin, WO, MO, PR, Location, Remaining, Notes, Created, Actions
 
   // Fixed row height keeps the table visually even despite multi-badge cells.
   const ROW_H = 40;
@@ -1162,6 +1164,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
             />
             <span style={{ display: 'inline-flex', gap: 4, marginLeft: 'auto' }}>
               <RefreshButton onClick={fetchBatches} />
+              <ColumnsButton table="lots" />
               <ExportExcelButton<Batch> grant="lot.export" filename="lots" fetchRows={fetchAll} disabled={!total} columns={[
                 { label: 'Lot Number', value: b => b.batch_number },
                 { label: 'Item Code', value: b => batchItemCode(b) },
@@ -1189,12 +1192,13 @@ export default function BatchesView({ items, locations, categories, workCenters,
 
           {/* ── Table ── */}
           <div style={{ flex: 1, overflowY: 'auto', overflowX: 'auto', minHeight: 0, background: '#ffffff', scrollbarGutter: 'stable' } as React.CSSProperties}>
-            <ResizableTable style={xpTable}>
+            <ResizableTable data-cols="lots" style={xpTable}>
               <thead style={lvThead()}>
                 <tr>
                   <th style={{ ...lvTh(), width: 20 }}></th>
                   <SortableTh sort={sort} colKey="lot" onSort={toggleSort} style={lvTh()}>Lot Number</SortableTh>
                   <SortableTh sort={sort} colKey="product" onSort={toggleSort} style={lvTh()}>Item</SortableTh>
+                  <SortableTh sort={sort} colKey="itemName" onSort={toggleSort} style={lvTh()}>Item Name</SortableTh>
                   <SortableTh sort={sort} colKey="ends" onSort={toggleSort} style={{ ...lvTh(), textAlign: 'right' }}>Ends</SortableTh>
                   <th style={{ ...lvTh(), width: ATTRS_COL_W, maxWidth: ATTRS_COL_W }}>Attributes</th>
                   <SortableTh sort={sort} colKey="origin" onSort={toggleSort} style={lvTh()}>Origin</SortableTh>
@@ -1233,6 +1237,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
                         )}
                       </td>
                       <td style={{ ...xpTd(i % 2 === 1), background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{productCell(b)}</td>
+                      <td style={{ ...xpTd(i % 2 === 1), background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{b.item_name || itemMap[b.item_id]?.name || '—'}</td>
                       <td style={{ ...xpTd(i % 2 === 1), textAlign: 'right', background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{b.ends ?? '-'}</td>
                       <td style={{ ...xpTd(i % 2 === 1), width: ATTRS_COL_W, maxWidth: ATTRS_COL_W, background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{attrsCell(b)}</td>
                       <td style={{ ...xpTd(i % 2 === 1), background: expandedRows[b.id] ? rowStateBg('expanded') : undefined }}>{originCell(b)}</td>

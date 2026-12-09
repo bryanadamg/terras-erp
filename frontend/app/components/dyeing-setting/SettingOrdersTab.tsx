@@ -19,6 +19,7 @@ import { getChipStyle } from '../manufacturing/WorkOrderPanel';
 import VariantChips from '../shared/VariantChips';
 import { isMachineWC } from '../shared/workCenterTree';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import ColumnsButton from '../shared/ColumnsButton';
 
 // ── Fonts ─────────────────────────────────────────────────────────────────────
 const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -575,11 +576,12 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
                 <ToolbarCount right>
                     {loading ? 'Loading...' : `${woTotal} setting work order${woTotal === 1 ? '' : 's'}`}
                 </ToolbarCount>
+                <ColumnsButton table="setting-orders" />
             </div>
 
             {/* Table */}
             <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, background: '#fff' }}>
-                <ResizableTable defaults={ST_COL_W}
+                <ResizableTable data-cols="setting-orders" defaults={ST_COL_W}
                     style={{ width: '100%', minWidth: 1520, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff'}}
                 >
                     <thead>

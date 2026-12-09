@@ -11,7 +11,7 @@ import { xpFont as XP_FONT, XPLoading } from './xpTheme';
 import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
 import { MOBILE_BG, MobilePanel, MobileScreenBar, MobileButton, MobileNotice } from '../mobile/mobileTheme';
 import { API_BASE } from './apiBase';
-import { useScannerFocus } from './useScannerFocus';
+import { useScannerFocus } from '@bryanadamg/terras-ui/scanner';
 
 // One camera per session: the branch views are only mounted after a code has
 // already been decoded here, so their own readers never race this one.

@@ -35,6 +35,7 @@ import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import ColumnsButton from '../shared/ColumnsButton';
 
 const STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 
@@ -790,6 +791,7 @@ export default function WorkOrderListView({
                         )}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
                             <ToolbarCount>{filtered.length} of {flatWOs.length} steps</ToolbarCount>
+                            <ColumnsButton table="work-orders" />
                             {canExport && (
                                 <ExcelButton busy={exporting} disabled={!total} onClick={handleExport} />
                             )}
@@ -803,7 +805,7 @@ export default function WorkOrderListView({
 
                     {/* Table */}
                     <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, ...({ background: '#fff' }) }}>
-                        <ResizableTable defaults={WO_COL_W}
+                        <ResizableTable data-cols="work-orders" defaults={WO_COL_W}
                             style={{ width: '100%', minWidth: 1870, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
                         >
                             <thead>

@@ -30,6 +30,7 @@ import { API_BASE } from '../shared/apiBase';
 import { qtyFmt } from '../shared/format';
 import { altPerUnit } from '../shared/altUnit';
 import { rowMatches } from '../shared/searchMatch';
+import ColumnsButton from '../shared/ColumnsButton';
 
 
 // ── Classic XP theme primitives (match StockOnHandView / LocationsView) ──────
@@ -512,6 +513,7 @@ export default function PickListView() {
                     {plTotal.toLocaleString()} pick list{plTotal !== 1 ? 's' : ''}
                 </ToolbarCount>
                 <RefreshButton onClick={loadAll} />
+                <ColumnsButton table="pick-lists" />
                 <ExportExcelButton grant="pick_list.export" filename="pick-lists" fetchRows={fetchAllPickLists} disabled={!plTotal} columns={[
                     { label: 'Code', value: pl => pl.code },
                     { label: 'Sales Order', value: pl => pl.sales_order_code },
@@ -524,7 +526,7 @@ export default function PickListView() {
                 ]} />
             </div>
             <div style={{ flex: 1, overflowY: 'auto', background: '#fff', minHeight: 0 }}>
-                <ResizableTable style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <ResizableTable data-cols="pick-lists" style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                         <tr>
                             <th style={{ ...xpTableHeader, width: 22 }} />
