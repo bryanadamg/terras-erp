@@ -34,6 +34,8 @@ type Flow = {
 // Same order as the Work Queue's verdict chips.
 const VERDICTS = ['RUNNING', 'STAGED', 'READY', 'PARTIAL', 'WAITING_UPSTREAM', 'SHORT', 'NO_MATERIALS', 'NOT_RELEASED'];
 const ORDERS = '__orders', DISPATCH = '__dispatch';
+// TintCard's body has no side padding of its own; the chips need room off the edge.
+const BODY: React.CSSProperties = { padding: '8px 10px 10px' };
 
 /** Station → the page its people already live on. */
 function hrefOf(s: Station): string {
@@ -54,7 +56,12 @@ function toneOf(s: Station): 'red' | 'amber' | 'green' | 'gray' {
     return running ? 'green' : 'gray';
 }
 
-/** Columns by longest feeder chain; stations on no route go to a tray. */
+/**
+ * Columns by longest feeder chain, then a shared set of rows across all columns:
+ * each station takes the row nearest the weighted middle of its neighbours, so a
+ * card sits level with what feeds it and lines run across, not up and down.
+ * Stations on no route go to a tray.
+ */
 function layout(flow: Flow) {
     const linked = new Set(flow.links.flatMap(l => [l.from, l.to]));
     const byId = new Map(flow.stations.map(s => [s.id, s]));
@@ -67,22 +74,44 @@ function layout(flow: Flow) {
     }
     const cols: Station[][] = [];
     for (const [id, r] of rank) (cols[r] ||= []).push(byId.get(id)!);
-    const order = new Map<string, number>();
-    const preds = (id: string) => flow.links.filter(l => l.to === id).map(l => order.get(l.from)).filter((v): v is number => v != null);
-    cols.forEach((col, ci) => {
-        // One barycenter pass: sit under your feeders so lines cross less; first column by mill order.
-        const key = (s: Station) => {
-            const p = preds(s.id);
-            return ci && p.length ? p.reduce((a, b) => a + b, 0) / p.length : centerTypeRank(s.center_type);
-        };
-        col.sort((a, b) => key(a) - key(b) || a.name.localeCompare(b.name));
-        col.forEach((s, i) => order.set(s.id, i));
+    const dense = cols.filter(Boolean);
+    const rows = Math.max(1, ...dense.map(c => c.length));
+
+    // Start centred in mill order, then sweep: every station wants the row at the
+    // link-weighted mean of its neighbours' rows; a column keeps its order by that
+    // wish and takes the nearest free rows, never fewer than it needs below it.
+    const row = new Map<string, number>();
+    dense.forEach(col => {
+        col.sort((a, b) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || a.name.localeCompare(b.name));
+        const top = Math.floor((rows - col.length) / 2);
+        col.forEach((s, i) => row.set(s.id, top + i));
     });
-    const sources = cols[0]?.map(s => s.id) || [];
+    const wish = (id: string) => {
+        let sum = 0, w = 0;
+        for (const l of flow.links) {
+            const other = l.to === id ? l.from : l.from === id ? l.to : null;
+            if (other != null) { sum += row.get(other)! * l.weight; w += l.weight; }
+        }
+        return w ? sum / w : row.get(id)!;
+    };
+    for (let sweep = 0; sweep < 6; sweep++) {
+        const order = sweep % 2 ? [...dense].reverse() : dense;
+        for (const col of order) {
+            const wishes = new Map(col.map(s => [s.id, wish(s.id)]));
+            col.sort((a, b) => wishes.get(a.id)! - wishes.get(b.id)!);
+            let prev = -1;
+            col.forEach((s, i) => {
+                const r = Math.min(Math.max(Math.round(wishes.get(s.id)!), prev + 1), rows - (col.length - i));
+                row.set(s.id, r); prev = r;
+            });
+        }
+    }
+    const mid = (ids: string[]) => ids.length ? Math.round(ids.reduce((a, id) => a + row.get(id)!, 0) / ids.length) : Math.floor(rows / 2);
+    const sources = dense[0]?.map(s => s.id) || [];
     const sinks = [...linked].filter(id => !flow.links.some(l => l.from === id));
     const tray = flow.stations.filter(s => !linked.has(s.id))
         .sort((a, b) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || a.name.localeCompare(b.name));
-    return { cols: cols.filter(Boolean), sources, sinks, tray };
+    return { cols: dense, row, rows, ordersRow: mid(sources), dispatchRow: mid(sinks), sources, sinks, tray };
 }
 
 type Path = { d: string; w: number; dashed: boolean };
@@ -118,20 +147,31 @@ export default function FlowView() {
         if (!flow || !shape) return;
         const box = (id: string) => {
             const el = cardRefs.current.get(id);
-            return el && { l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth, y: el.offsetTop + Math.min(el.offsetHeight / 2, 40) };
-        };
-        const edge = (from: string, to: string, w: number, dashed: boolean): Path | null => {
-            const a = box(from), b = box(to);
-            if (!a || !b) return null;
-            const mid = (a.r + b.l) / 2;
-            return { d: `M${a.r},${a.y} C${mid},${a.y} ${mid},${b.y} ${b.l - 6},${b.y}`, w, dashed };
+            return el && { l: el.offsetLeft, r: el.offsetLeft + el.offsetWidth, t: el.offsetTop, h: el.offsetHeight };
         };
         const maxW = Math.max(1, ...flow.links.map(l => l.weight));
-        setPaths([
-            ...flow.links.map(l => edge(l.from, l.to, 1.5 + 3.5 * Math.log(l.weight) / Math.log(maxW + 1), false)),
-            ...shape.sources.map(id => edge(ORDERS, id, 1.25, true)),
-            ...shape.sinks.map(id => edge(id, DISPATCH, 1.25, true)),
-        ].filter((p): p is Path => !!p));
+        const all = [
+            ...flow.links.map(l => ({ from: l.from, to: l.to, w: 1.5 + 3.5 * Math.log(l.weight) / Math.log(maxW + 1), dashed: false })),
+            ...shape.sources.map(id => ({ from: ORDERS, to: id, w: 1.25, dashed: true })),
+            ...shape.sinks.map(id => ({ from: id, to: DISPATCH, w: 1.25, dashed: true })),
+        ];
+        // Each card's arrows leave (right edge) and arrive (left edge) at their own
+        // point, ordered by where the other end sits, spread over the card's middle —
+        // so three arrows into Setting read as three, not one thick blob.
+        const midY = (id: string) => { const b = box(id); return b ? b.t + b.h / 2 : 0; };
+        const port = (id: string, end: 'from' | 'to', e: typeof all[number]) => {
+            const b = box(id)!;
+            const peers = all.filter(x => x[end] === id)
+                .sort((x, y) => midY(end === 'from' ? x.to : x.from) - midY(end === 'from' ? y.to : y.from));
+            const span = Math.min(b.h * 0.6, 14 * (peers.length - 1));
+            return b.t + b.h / 2 - span / 2 + (peers.length > 1 ? span * peers.indexOf(e) / (peers.length - 1) : 0);
+        };
+        setPaths(all.flatMap(e => {
+            const a = box(e.from), b = box(e.to);
+            if (!a || !b) return [];
+            const y1 = port(e.from, 'from', e), y2 = port(e.to, 'to', e), mid = (a.r + b.l) / 2;
+            return [{ d: `M${a.r},${y1} C${mid},${y1} ${mid},${y2} ${b.l - 6},${y2}`, w: e.w, dashed: e.dashed }];
+        }));
     }, [flow, shape]);
     useLayoutEffect(() => {
         draw();
@@ -148,16 +188,16 @@ export default function FlowView() {
     if (!flow.stations.length) return <div style={{ padding: 16 }}><XPEmptyState icon="bi-diagram-3" message={t('flow_empty')} /></div>;
 
     const ref = (id: string) => (el: HTMLElement | null) => { if (el) cardRefs.current.set(id, el); else cardRefs.current.delete(id); };
-    const card = (s: Station) => {
+    const card = (s: Station, cell?: React.CSSProperties) => {
         const running = s.machines.filter(m => m.running).length;
         const c = s.counts || {};
         const you = mine.includes(s.center_type);
         return (
             <Link key={s.id} href={hrefOf(s)} ref={ref(s.id)} title={t('flow_open_station')}
-                style={{ display: 'block', position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit', borderRadius: 6,
+                style={{ display: 'block', position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit', borderRadius: 6, ...cell,
                     outline: you ? '2px solid var(--terras-status-blue)' : undefined, outlineOffset: 2 }}>
-                <TintCard tone={toneOf(s)} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
-                    right={<span style={{ fontSize: 11, color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
+                <TintCard tone={toneOf(s)} bodyStyle={BODY} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
+                    right={<span style={{ fontSize: 11, whiteSpace: 'nowrap', color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
                         {VERDICTS.filter(v => c[v]).map(v => <StatusCountPill key={v} status={v} count={c[v]} />)}
                         {!VERDICTS.some(v => c[v]) && <span style={{ fontSize: 11, opacity: 0.7 }}>{t('flow_no_open_work')}</span>}
@@ -166,21 +206,21 @@ export default function FlowView() {
             </Link>
         );
     };
-    const bookend = (id: string, href: string, title: string, tone: 'red' | 'blue', lines: React.ReactNode) => (
-        <Link href={href} ref={ref(id)} style={{ display: 'block', position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit' }}>
-            <TintCard tone={tone} title={title}><div style={{ fontSize: 11, lineHeight: 1.6 }}>{lines}</div></TintCard>
+    const bookend = (id: string, href: string, title: string, tone: 'red' | 'blue', cell: React.CSSProperties, lines: React.ReactNode) => (
+        <Link href={href} ref={ref(id)} style={{ display: 'block', position: 'relative', zIndex: 1, textDecoration: 'none', color: 'inherit', ...cell }}>
+            <TintCard tone={tone} title={title} bodyStyle={BODY}><div style={{ fontSize: 11, lineHeight: 1.6 }}>{lines}</div></TintCard>
         </Link>
     );
-    const column = (children: React.ReactNode, key: string | number) => (
-        <div key={key} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-evenly', gap: 14, minWidth: 0 }}>{children}</div>
-    );
+    const off = flow.orders ? 2 : 1;   // grid lines are 1-based; the orders bookend takes column 1
+    const at = (col: number, row: number): React.CSSProperties => ({ gridColumn: col, gridRow: row + 1, alignSelf: 'center', minWidth: 0 });
 
     return (
         // Fills the pane: columns share the width (never a sideways scroll), and the
         // canvas takes whatever height is left, spreading each column's cards down it.
         <div style={{ padding: 12, boxSizing: 'border-box', minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
             <div ref={boxRef} style={{
-                position: 'relative', flex: 1, minHeight: 320, padding: 16, display: 'grid', columnGap: 28,
+                position: 'relative', flex: 1, minHeight: 320, padding: 16, display: 'grid', columnGap: 36, rowGap: 18,
+                gridTemplateRows: `repeat(${shape!.rows}, auto)`, alignContent: 'space-evenly',
                 gridTemplateColumns: [
                     flow.orders && 'minmax(0, 0.75fr)',
                     ...shape!.cols.map(() => 'minmax(0, 1fr)'),
@@ -200,21 +240,21 @@ export default function FlowView() {
                             strokeWidth={p.w} strokeDasharray={p.dashed ? '4 4' : undefined} markerEnd="url(#flow-arrow)" />
                     ))}
                 </svg>
-                {flow.orders && column(bookend(ORDERS, '/sales-orders', t('sales_orders'), flow.orders.late ? 'red' : 'blue', <>
+                {flow.orders && bookend(ORDERS, '/sales-orders', t('sales_orders'), flow.orders.late ? 'red' : 'blue', at(1, shape!.ordersRow), <>
                     <b>{flow.orders.open}</b> {t('open_orders').toLowerCase()}<br />
                     {flow.orders.late > 0 && <><b>{flow.orders.late}</b> {t('late_orders').toLowerCase()} · </>}
                     <b>{flow.orders.ready}</b> {t('ready_to_ship').toLowerCase()}
-                </>), 'orders')}
-                {shape!.cols.map((col, i) => column(col.map(card), i))}
-                {flow.dispatch && column(bookend(DISPATCH, '/dispatch', t('flow_dispatch'), 'blue', <>
+                </>)}
+                {shape!.cols.map((col, i) => col.map(s => card(s, at(i + off, shape!.row.get(s.id)!))))}
+                {flow.dispatch && bookend(DISPATCH, '/dispatch', t('flow_dispatch'), 'blue', at(shape!.cols.length + off, shape!.dispatchRow), <>
                     <b>{flow.dispatch.packing_open}</b> {t('flow_packing_open')}<br />
                     <b>{flow.dispatch.shipments_staged}</b> {t('flow_shipments_staged')}
-                </>), 'dispatch')}
+                </>)}
             </div>
             {shape!.tray.length > 0 && (
                 <div style={{ marginTop: 12 }}>
                     <div style={{ fontSize: 11, opacity: 0.75, margin: '0 0 6px 4px' }}>{t('flow_unlinked')}</div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 14, padding: '0 4px' }}>{shape!.tray.map(card)}</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 14, padding: '0 4px' }}>{shape!.tray.map(s => card(s))}</div>
                 </div>
             )}
         </div>
