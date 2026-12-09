@@ -1,5 +1,7 @@
 'use client';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { toLayoutPx } from '@bryanadamg/terras-ui/scale';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
@@ -12,7 +14,7 @@ import { OVERLAY_Z } from './zLayers';
 // `data-cols="<id>"` and put <ColumnsButton table="<id>" /> in its toolbar.
 // Columns are read from the table's last header row (unlabelled ones — chevron,
 // checkbox, actions — can't be hidden) and hidden by CSS, so the view's own
-// cells stay untouched. Remembered per user (the `table_cols_<id>` preference),
+// cells stay untouched. Right-clicking a labelled header offers "Hide" too. Remembered per user (the `table_cols_<id>` preference),
 // by header label, and cached in localStorage so a reload hides them before
 // the first paint instead of flashing them until the preference arrives.
 // ponytail: a row holding a colspan cell (detail panel, empty state, group band,
@@ -36,7 +38,10 @@ export default function ColumnsButton({ table }: { table: string }) {
     const [hidden, setHidden] = useState<string[]>([]);
     const [labels, setLabels] = useState<string[]>([]);
     const [open, setOpen] = useState(false);
+    /** The header right-click menu: which column, at which point. */
+    const [ctx, setCtx] = useState<{ label: string; x: number; y: number } | null>(null);
     const wrap = useRef<HTMLSpanElement>(null);
+    const ctxMenu = useRef<HTMLDivElement>(null);
     const prefUrl = `${API_BASE}/preferences/table_cols_${table}`;
     // Per user: a shared shop-floor PC must not show one user's choice to the next.
     const userId = useUser().currentUser?.id;
@@ -90,6 +95,45 @@ export default function ColumnsButton({ table }: { table: string }) {
         return () => document.removeEventListener('mousedown', close);
     }, [open]);
 
+    // Excel's right-click > Hide on a header cell. Delegated from the document so
+    // a table that remounts (tab switch, reload) needs no re-binding. Unlabelled
+    // cells keep the browser's own menu.
+    useEffect(() => {
+        const onMenu = (e: MouseEvent) => {
+            const th = (e.target as Element | null)?.closest?.('th');
+            const row = th?.parentElement;
+            const head = row?.parentElement;
+            if (!th || !head || head.tagName !== 'THEAD' || row !== head.lastElementChild) return;
+            if (!head.parentElement?.matches(`table[data-cols="${table}"]`)) return;
+            const label = labelOf(th);
+            if (!label) return;
+            e.preventDefault();
+            // eslint-disable-next-line no-restricted-syntax -- converted with toLayoutPx right here
+            setCtx({ label, x: toLayoutPx(e.clientX), y: toLayoutPx(e.clientY) });
+        };
+        document.addEventListener('contextmenu', onMenu);
+        return () => document.removeEventListener('contextmenu', onMenu);
+    }, [table]);
+
+    useEffect(() => {
+        if (!ctx) return;
+        const close = (e: Event) => {
+            if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+            if (e.type === 'mousedown' && ctxMenu.current?.contains(e.target as Node)) return;
+            setCtx(null);
+        };
+        document.addEventListener('mousedown', close);
+        document.addEventListener('keydown', close);
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        return () => {
+            document.removeEventListener('mousedown', close);
+            document.removeEventListener('keydown', close);
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+        };
+    }, [ctx]);
+
     const save = (next: string[]) => {
         apply(next);
         authFetch(prefUrl, {
@@ -101,6 +145,10 @@ export default function ColumnsButton({ table }: { table: string }) {
     const toggle = (l: string) => save(hidden.includes(l) ? hidden.filter(h => h !== l) : [...hidden, l]);
 
     const named = labels.filter(Boolean);
+    const menuItem: React.CSSProperties = {
+        display: 'block', width: '100%', padding: '3px 8px', textAlign: 'left',
+        border: 'none', cursor: 'pointer', fontFamily: xpFont, fontSize: 11, whiteSpace: 'nowrap',
+    };
     const hiddenCount = named.filter(l => hidden.includes(l)).length;
 
     return (
@@ -128,6 +176,26 @@ export default function ColumnsButton({ table }: { table: string }) {
                         </button>
                     )}
                 </div>
+            )}
+            {ctx && createPortal(
+                <div ref={ctxMenu} role="menu" style={xpPanel({
+                    position: 'fixed', left: ctx.x, top: ctx.y, zIndex: OVERLAY_Z, padding: 2,
+                    minWidth: 160, boxShadow: '2px 2px 4px rgba(0,0,0,0.25)',
+                })}>
+                    <button type="button" role="menuitem" style={menuItem} className="terras-menu-item"
+                        onClick={() => { save([...hidden.filter(h => h !== ctx.label), ctx.label]); setCtx(null); }}>
+                        <i className="bi bi-eye-slash" style={{ marginRight: 6 }} />
+                        {t('hide_column')} &ldquo;{ctx.label}&rdquo;
+                    </button>
+                    {hiddenCount > 0 && (
+                        <button type="button" role="menuitem" style={menuItem} className="terras-menu-item"
+                            onClick={() => { save([]); setCtx(null); }}>
+                            <i className="bi bi-eye" style={{ marginRight: 6 }} />
+                            {t('show_all_columns')}
+                        </button>
+                    )}
+                </div>,
+                document.body,
             )}
         </span>
     );
