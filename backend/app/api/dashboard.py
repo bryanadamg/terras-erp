@@ -7,7 +7,7 @@ from sqlalchemy import select, func
 from app.db.session import get_db, get_async_db
 from app.services import kpi_service, so_fulfilment_service
 from app.services.netting_service import OPEN_SO_STATUSES
-from app.api.auth import get_current_user, require_any_permission, user_has_permission
+from app.api.auth import get_current_user, require_any_permission, user_has_permission, wo_scope_ok
 from app.models.auth import User
 from app.models.stock_balance import StockBalance
 from app.models.stock_ledger import StockLedger
@@ -327,53 +327,14 @@ async def get_floor(
     with the TYPEs whose output lands there (the frontend picks a sprite from it).
     Blocks are permission-gated like /summary; the route is open to all.
     """
-    from app.models.routing import WorkCenter
-    from app.models.work_order import WorkOrder
-    from app.models.weaving import WeavingRun
-    from app.models.dyeing_setting import DyeingRun, SettingRun
-    from app.models.packing import PackingOrder
-
     out: dict = {"types": [], "stores": []}
     see_mfg = can(current_user, *MFG_PERMS)
     see_stock = can(current_user, *STOCK_PERMS)
 
-    wcs = (await db.execute(select(
-        WorkCenter.id, WorkCenter.code, WorkCenter.name, WorkCenter.center_type,
-        WorkCenter.node_type, WorkCenter.parent_id, WorkCenter.output_location_id,
-    ))).all()
-    by_id = {w.id: w for w in wcs}
-
-    def type_of(w):
-        seen = set()
-        while w is not None and (w.node_type or "").upper() != "TYPE" and w.id not in seen:
-            seen.add(w.id)
-            w = by_id.get(w.parent_id)
-        return w if w is not None and (w.node_type or "").upper() == "TYPE" else None
+    wcs, type_of = await _work_center_tree(db)
 
     if see_mfg:
-        running = set()
-        for q in (
-            select(WorkOrder.work_center_id).where(WorkOrder.status == "IN_PROGRESS"),
-            select(WeavingRun.work_center_id).where(WeavingRun.status == "RUNNING"),
-            select(WorkOrder.work_center_id).join(DyeingRun, DyeingRun.work_order_id == WorkOrder.id)
-                .where(DyeingRun.status == "IN_PROGRESS"),
-            select(WorkOrder.work_center_id).join(SettingRun, SettingRun.work_order_id == WorkOrder.id)
-                .where(SettingRun.status == "IN_PROGRESS"),
-            select(PackingOrder.work_center_id).where(PackingOrder.status == "IN_PROGRESS"),
-        ):
-            running.update(r for r in (await db.execute(q.distinct())).scalars() if r)
-
-        types: dict = {}
-        for w in sorted(wcs, key=lambda w: w.code):
-            if (w.node_type or "").upper() != "MACHINE":
-                continue
-            t = type_of(w)
-            if t is None:
-                continue
-            types.setdefault(t.id, {
-                "id": str(t.id), "code": t.code, "name": t.name, "center_type": t.center_type, "machines": [],
-            })["machines"].append({"id": str(w.id), "code": w.code, "running": w.id in running})
-        out["types"] = sorted(types.values(), key=lambda t: t["code"])
+        out["types"] = await _types_with_machines(db, wcs, type_of)
 
     if see_stock:
         locs = {l.id: l for l in (await db.execute(
@@ -411,5 +372,164 @@ async def get_floor(
                 if root is not None and root.id in stores:
                     stores[root.id]["fed_by"].append(w.center_type)
         out["stores"] = sorted(stores.values(), key=lambda s: -s["lines"])
+
+    return out
+
+
+async def _work_center_tree(db: AsyncSession):
+    """Every work center, plus `type_of(wc)` → its TYPE ancestor (or None). In
+    memory rather than the recursive CTE: the floor and flow both want the whole
+    tree anyway, and a machine may sit one or two levels under its TYPE."""
+    from app.models.routing import WorkCenter
+    wcs = (await db.execute(select(
+        WorkCenter.id, WorkCenter.code, WorkCenter.name, WorkCenter.center_type,
+        WorkCenter.node_type, WorkCenter.parent_id, WorkCenter.output_location_id,
+    ))).all()
+    by_id = {w.id: w for w in wcs}
+
+    def type_of(w):
+        seen = set()
+        while w is not None and (w.node_type or "").upper() != "TYPE" and w.id not in seen:
+            seen.add(w.id)
+            w = by_id.get(w.parent_id)
+        return w if w is not None and (w.node_type or "").upper() == "TYPE" else None
+
+    return wcs, type_of
+
+
+async def _types_with_machines(db: AsyncSession, wcs, type_of) -> list[dict]:
+    """Every TYPE that has machines, each machine flagged `running`: something is
+    actually being worked on it — an IN_PROGRESS work order, a RUNNING loom run,
+    an IN_PROGRESS dyeing/setting run (their machine is the WO's) or an
+    IN_PROGRESS packing order."""
+    from app.models.work_order import WorkOrder
+    from app.models.weaving import WeavingRun
+    from app.models.dyeing_setting import DyeingRun, SettingRun
+    from app.models.packing import PackingOrder
+
+    running = set()
+    for q in (
+        select(WorkOrder.work_center_id).where(WorkOrder.status == "IN_PROGRESS"),
+        select(WeavingRun.work_center_id).where(WeavingRun.status == "RUNNING"),
+        select(WorkOrder.work_center_id).join(DyeingRun, DyeingRun.work_order_id == WorkOrder.id)
+            .where(DyeingRun.status == "IN_PROGRESS"),
+        select(WorkOrder.work_center_id).join(SettingRun, SettingRun.work_order_id == WorkOrder.id)
+            .where(SettingRun.status == "IN_PROGRESS"),
+        select(PackingOrder.work_center_id).where(PackingOrder.status == "IN_PROGRESS"),
+    ):
+        running.update(r for r in (await db.execute(q.distinct())).scalars() if r)
+
+    types: dict = {}
+    for w in sorted(wcs, key=lambda w: w.code):
+        if (w.node_type or "").upper() != "MACHINE":
+            continue
+        t = type_of(w)
+        if t is None:
+            continue
+        types.setdefault(t.id, {
+            "id": str(t.id), "code": t.code, "name": t.name, "center_type": t.center_type, "machines": [],
+        })["machines"].append({"id": str(w.id), "code": w.code, "running": w.id in running})
+    return sorted(types.values(), key=lambda t: t["code"])
+
+
+@router.get("/flow")
+async def get_flow(
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The mill as a flow of stations, for the dashboard's landing canvas.
+
+    `stations`: every TYPE with machines — machines running/total and its open
+    work counted per Work Queue verdict (`counts`, empty for a station outside the
+    caller's role scope or without work-order view).
+    `links`: which station feeds which, read from active BOMs (a component made
+    by a BOM at A, consumed by a BOM step at B), with how many BOM lines say so —
+    the layout follows the client's real routes instead of a hard-coded line.
+    `orders` / `dispatch`: the two bookends, counts only.
+    """
+    from app.models.bom import BOM, BOMLine, BOMOperation
+    from app.models.shipment import Shipment
+    from app.models.packing import PackingOrder
+    from app.services import work_queue_service
+    from collections import Counter
+
+    out: dict = {"stations": [], "links": [], "orders": None, "dispatch": None}
+
+    if can(current_user, *MFG_PERMS):
+        wcs, type_of = await _work_center_tree(db)
+        by_id = {w.id: w for w in wcs}
+
+        def type_id(wc_id):
+            t = type_of(by_id.get(wc_id))
+            return t.id if t is not None else None
+
+        stations = await _types_with_machines(db, wcs, type_of)
+
+        if can(current_user, "work_order.view", "manufacturing_order.view"):
+            rows, _ = await work_queue_service.build_queue(db)
+            # An unreleased order has no work order, so no machine: place it at the
+            # station its BOM is made at.
+            mo_ids = [r["mo_id"] for r in rows if not r["work_center_id"]]
+            mo_wc = dict((await db.execute(
+                select(ManufacturingOrder.id, BOM.work_center_id)
+                .join(BOM, BOM.id == ManufacturingOrder.bom_id)
+                .where(ManufacturingOrder.id.in_(mo_ids))
+            )).all()) if mo_ids else {}
+            counts: dict = {}
+            for r in rows:
+                wc = r["work_center_id"] or mo_wc.get(r["mo_id"])
+                t = type_id(wc) if wc else None
+                if t is not None:
+                    counts.setdefault(str(t), Counter())[r["verdict"]] += 1
+            for s in stations:
+                s["counts"] = dict(counts.get(s["id"], {})) if wo_scope_ok(current_user, s["center_type"]) else {}
+
+        made_at = {}
+        for item_id, wc in (await db.execute(
+            select(BOM.item_id, BOM.work_center_id).where(BOM.active, BOM.work_center_id.isnot(None))
+        )).all():
+            made_at.setdefault(item_id, set()).add(type_id(wc))
+        links: Counter = Counter()
+        for item_id, line_wc, bom_wc in (await db.execute(
+            select(BOMLine.item_id, BOMOperation.work_center_id, BOM.work_center_id)
+            .join(BOM, BOM.id == BOMLine.bom_id)
+            .outerjoin(BOMOperation, BOMOperation.id == BOMLine.bom_operation_id)
+            .where(BOM.active)
+        )).all():
+            dst = type_id(line_wc or bom_wc) if (line_wc or bom_wc) else None
+            for src in made_at.get(item_id, ()):
+                if src is not None and dst is not None and src != dst:
+                    links[(src, dst)] += 1
+        out["stations"] = stations
+        # A link to a TYPE with no machines has no card to point at.
+        on_canvas = {s["id"] for s in stations}
+        out["links"] = [
+            {"from": str(a), "to": str(b), "weight": n} for (a, b), n in links.items()
+            if str(a) in on_canvas and str(b) in on_canvas
+        ]
+
+        out["dispatch"] = {
+            "packing_open": (await db.execute(select(func.count()).select_from(PackingOrder)
+                .where(PackingOrder.status.in_(("PENDING", "IN_PROGRESS"))))).scalar_one(),
+            "shipments_staged": (await db.execute(select(func.count()).select_from(Shipment)
+                .where(Shipment.status.in_(("STAGED", "VERIFIED"))))).scalar_one(),
+        }
+
+    if can(current_user, *SALES_PERMS):
+        today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        late = select(SalesOrderLine.id).where(
+            SalesOrderLine.sales_order_id == SalesOrder.id, SalesOrderLine.due_date < today,
+        ).exists()
+        by_status = dict((await db.execute(
+            select(SalesOrder.status, func.count()).where(SalesOrder.status.in_(OPEN_SO_STATUSES))
+            .group_by(SalesOrder.status)
+        )).all())
+        out["orders"] = {
+            "open": sum(by_status.values()),
+            "ready": by_status.get("READY", 0),
+            "late": (await db.execute(select(func.count()).select_from(SalesOrder).where(
+                SalesOrder.status.in_(("PENDING", "PARTIAL")), late,
+            ))).scalar_one(),
+        }
 
     return out

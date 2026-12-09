@@ -99,3 +99,36 @@ def test_floor_groups_machines_under_their_type_and_gates_by_role(client, auth_h
     _, headers = user_factory(["sample_request.view"], "floor-reader")
     restricted = client.get("/api/dashboard/floor", headers=headers).json()
     assert restricted == {"types": [], "stores": []}
+
+
+def test_flow_links_stations_by_bom_and_gates_by_role(client, auth_headers, user_factory, async_db_session):
+    """A component made at A's machine and consumed by a BOM at B's makes A → B."""
+    import uuid
+    from app.models.routing import WorkCenter
+    from app.models.item import Item
+    from app.models.bom import BOM, BOMLine
+    tag = uuid.uuid4().hex[:6].upper()
+    a = WorkCenter(id=uuid.uuid4(), code=f"FA-{tag}", name="Flow A", center_type="BEAMING", node_type="TYPE")
+    b = WorkCenter(id=uuid.uuid4(), code=f"FB-{tag}", name="Flow B", center_type="WEAVING", node_type="TYPE")
+    am = WorkCenter(id=uuid.uuid4(), code=f"FAM-{tag}", name="A1", center_type="BEAMING", node_type="MACHINE", parent_id=a.id)
+    bm = WorkCenter(code=f"FBM-{tag}", name="B1", center_type="WEAVING", node_type="MACHINE", parent_id=b.id)
+    beam = Item(id=uuid.uuid4(), code=f"FBEAM-{tag}", name="Beam", uom="kg")
+    cloth = Item(id=uuid.uuid4(), code=f"FCLOTH-{tag}", name="Cloth", uom="m")
+    beam_bom = BOM(code=f"BOM-FA-{tag}", item_id=beam.id, work_center_id=am.id, active=True)
+    cloth_bom = BOM(id=uuid.uuid4(), code=f"BOM-FB-{tag}", item_id=cloth.id, work_center_id=b.id, active=True)
+
+    async def _seed():
+        async_db_session.add_all([a, b]); await async_db_session.flush()
+        async_db_session.add_all([am, bm, beam, cloth]); await async_db_session.flush()
+        async_db_session.add_all([beam_bom, cloth_bom]); await async_db_session.flush()
+        async_db_session.add(BOMLine(bom_id=cloth_bom.id, item_id=beam.id, qty=1)); await async_db_session.flush()
+    client.portal.call(_seed)
+
+    body = client.get("/api/dashboard/flow", headers=auth_headers).json()
+    assert {"from": str(a.id), "to": str(b.id), "weight": 1} in body["links"]
+    st = next(s for s in body["stations"] if s["id"] == str(a.id))
+    assert [m["code"] for m in st["machines"]] == [f"FAM-{tag}"] and "counts" in st
+
+    _, headers = user_factory(["sample_request.view"], "flow-reader")
+    restricted = client.get("/api/dashboard/flow", headers=headers).json()
+    assert restricted == {"stations": [], "links": [], "orders": None, "dispatch": None}
