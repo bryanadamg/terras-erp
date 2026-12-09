@@ -1399,7 +1399,7 @@ textarea {
        straight line read as a ruler. */
     width: calc(var(--sidebar-width) + var(--rail-approach, 0) * var(--rail-approach, 0) * (3 - 2 * var(--rail-approach, 0)) * 20px);
     height: calc(var(--app-vh) - 2 * var(--shell-gap));
-    border: 1px solid #718bb7;
+    border: 1px solid var(--terras-sidebar-border, #c2ccdf);
     border-radius: var(--terras-radius, 8px);
     overflow: hidden;
     transition: width var(--terras-sidebar-motion);
