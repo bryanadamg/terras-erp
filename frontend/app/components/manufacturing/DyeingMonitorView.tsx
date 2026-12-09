@@ -71,7 +71,7 @@ export default function DyeingMonitorView() {
     const { hasPermission } = useUser();
     const { showToast } = useToast();
     // Speed/rate is part of the bath setup (Roles → Dyeing Orders → Set Up Baths).
-    const canSetRate = hasPermission('dye_order.edit');
+    const canSetRate = hasPermission('dyeing_monitor.set_rate');
     // The vessel clock has its own codes (Roles → Dyeing Monitor), as the loom's does.
     const canStart = hasPermission('dyeing_monitor.start');
     const canStop = hasPermission('dyeing_monitor.stop');

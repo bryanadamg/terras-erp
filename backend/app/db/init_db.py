@@ -542,12 +542,11 @@ def seed_rbac(db):
             ("weaving_monitor.stop", "Stop Weaving Runs"),
             ("weaving_monitor.export", "Export Weaving Monitor Excel"),
             ("weaving_monitor.view", "View Weaving Monitor"),
-            # Dyeing Monitor. View only: a dye batch is started and completed from
-            # the Dyeing Orders tab under work_order.log, so this grid adds no
-            # lifecycle verbs of its own.
+            # Dyeing Monitor: the vessel clock (start/stop) and each batch's rate.
             ("dyeing_monitor.start", "Start Dyeing Batches"),
             ("dyeing_monitor.stop", "Stop Dyeing Batches"),
             ("dyeing_monitor.export", "Export Dyeing Monitor Excel"),
+            ("dyeing_monitor.set_rate", "Set Dyeing Batch Rate"),
             ("dyeing_monitor.view", "View Dyeing Monitor"),
             # Calender
             ("calendar.edit", "Edit Work Center Calendars"),
@@ -646,6 +645,7 @@ def seed_rbac(db):
                 "work_order.print_card", "work_order.print_label", "work_order.view", "work_order.stage", "work_order.export",
                 "weaving_monitor.start", "weaving_monitor.stop", "weaving_monitor.export", "weaving_monitor.view",
                 "dyeing_monitor.start", "dyeing_monitor.stop", "dyeing_monitor.export", "dyeing_monitor.view",
+                "dyeing_monitor.set_rate",
                 "calendar.edit", "calendar.view", "beam.unmount", "beam.view",
                 "dye_recipe.create", "dye_recipe.edit", "dye_recipe.delete", "dye_recipe.print", "dye_recipe.view",
                 "dye_order.edit", "dye_order.record_shade", "dye_order.view",
@@ -663,7 +663,7 @@ def seed_rbac(db):
             # site actually wants operators editing/deleting WOs.
             "Operator": ["work_order.log", "work_order.view", "work_order.stage",
                          "weaving_monitor.view", "dyeing_monitor.view",
-                         "dyeing_monitor.start", "dyeing_monitor.stop",
+                         "dyeing_monitor.start", "dyeing_monitor.stop", "dyeing_monitor.set_rate",
                          "dye_order.edit", "dye_order.record_shade",
                          "setting_order.edit", "setting_order.start", "setting_order.stop",
                          "calendar.view", "beam.view"],
