@@ -16,9 +16,10 @@ import ScopeBreakdown from './ScopeBreakdown';
 import { useData } from '../../context/DataContext';
 import { API_BASE } from '../shared/apiBase';
 import {
-    MasterDetail, ListRow, DetailSection, Callout, CoveragePills, Flag,
+    CoveragePills, Flag,
     sectionCoverage, isAdminPerms, relativeTime, effectivePermissionList,
 } from './settingsParts';
+import { MasterDetail, MasterDetailItem, DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 type StatusFilter = 'all' | 'active' | 'inactive' | 'attention';
 
@@ -195,7 +196,7 @@ export default function SettingsUsersTab({
                     const flag = attention(u);
                     const selected = u.id === user?.id;
                     return (
-                        <ListRow key={u.id} selected={selected} dim={!u.is_active} onClick={() => onSelect(u.id)}>
+                        <MasterDetailItem key={u.id} selected={selected} dim={!u.is_active} onClick={() => onSelect(u.id)}>
                             <PixelAvatar avatarId={u.avatar_id} seed={u.username} template={u.role?.default_avatar_id} size={26} />
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ fontFamily: 'Consolas, "Courier New", monospace', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -211,7 +212,7 @@ export default function SettingsUsersTab({
                                     : !u.is_active ? <Flag tone="gray">Inactive</Flag> : null}
                                 <span style={{ opacity: 0.75 }}>{relativeTime(u.last_login_at)}</span>
                             </div>
-                        </ListRow>
+                        </MasterDetailItem>
                     );
                 })}
                 {filteredUsers.length === 0 && (
@@ -229,7 +230,7 @@ export default function SettingsUsersTab({
     return (
         <>
             <MasterDetail
-                icon="bi-people-fill"
+                icon={<i className="bi bi-people-fill" />}
                 title="Users"
                 right={<button
                     type="button"
@@ -323,7 +324,7 @@ function UserDetail({ user, isSelf, allPermissions, lastLoginExact, onEdit, onSe
                 </DetailGrid>
 
                 {!user.role && (
-                    <Callout tone="amber" icon="bi-exclamation-triangle-fill" action={<button type="button" className={XP_BTN} style={btn()} onClick={onEdit}>Assign role</button>}>
+                    <Callout tone="amber" icon={<i className="bi bi-exclamation-triangle-fill" />} action={<button type="button" className={XP_BTN} style={btn()} onClick={onEdit}>Assign role</button>}>
                         <b>No role assigned.</b>{' '}
                         {direct.length
                             ? `Only ${direct.length} direct grant${direct.length !== 1 ? 's' : ''} — hard to audit and easy to forget.`
@@ -331,17 +332,17 @@ function UserDetail({ user, isSelf, allPermissions, lastLoginExact, onEdit, onSe
                     </Callout>
                 )}
                 {user.role && extra.length >= MANY_DIRECT && (
-                    <Callout tone="amber" icon="bi-shuffle" action={<button type="button" className={XP_BTN} style={btn()} onClick={onCreateRole}>Create role from user</button>}>
+                    <Callout tone="amber" icon={<i className="bi bi-shuffle" />} action={<button type="button" className={XP_BTN} style={btn()} onClick={onCreateRole}>Create role from user</button>}>
                         <b>{extra.length} permissions granted directly</b> on top of {user.role.name}. If anyone else needs the same set, make it a role.
                     </Callout>
                 )}
                 {redundant.length > 0 && (
-                    <Callout tone="blue" icon="bi-recycle" action={<button type="button" className={XP_BTN} style={btn()} onClick={onRemoveRedundant}>Clean up</button>}>
+                    <Callout tone="blue" icon={<i className="bi bi-recycle" />} action={<button type="button" className={XP_BTN} style={btn()} onClick={onRemoveRedundant}>Clean up</button>}>
                         {redundant.length} direct grant{redundant.length !== 1 ? 's' : ''} already come{redundant.length === 1 ? 's' : ''} from {user.role?.name} — safe to remove.
                     </Callout>
                 )}
                 {user.is_active && !user.last_login_at && (
-                    <Callout tone="blue" icon="bi-moon">Has never logged in.</Callout>
+                    <Callout tone="blue" icon={<i className="bi bi-moon" />}>Has never logged in.</Callout>
                 )}
 
                 <DetailSection title="Can access">

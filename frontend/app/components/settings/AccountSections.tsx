@@ -11,7 +11,7 @@ import { settingsActions, settingsGrid } from './settingsStyles';
 import AvatarPicker from '../shared/AvatarPicker';
 import { useData } from '../../context/DataContext';
 import { API_BASE } from '../shared/apiBase';
-import { DetailSection } from './settingsParts';
+import { DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 /**
  * The signed-in user's own account, as two sections of the General tab with a

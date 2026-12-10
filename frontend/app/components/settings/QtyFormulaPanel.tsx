@@ -12,7 +12,7 @@ import { useUser } from '../../context/UserContext';
 import { xpBtn, XP_BTN } from '../shared/xpTheme';
 import { BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { QtyFormulaEditorFields, useQtyFormulaEditor } from '../shared/QtyFormulaEditor';
-import { DetailSection } from './settingsParts';
+import { DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
 import { settingsActions, settingsHint } from './settingsStyles';
 
 export default function QtyFormulaPanel() {

@@ -10,7 +10,7 @@ import AvatarPicker from '../shared/AvatarPicker';
 import { PixelAvatarFromRecipe } from '../shared/PixelAvatar';
 import { hasPins, parseRecipe, resolveRecipe, serializeRecipe, setFeature } from '../shared/avatarRecipe';
 import { useData } from '../../context/DataContext';
-import { PermissionChip, PermissionSectionTable, PermissionCountPill } from '../shared/permissionChips';
+import { PermissionChip, PermissionSectionTable, PermissionCountPill } from '@bryanadamg/terras-ui/components/Permissions';
 
 // Stand-in usernames for the "same dress code, different faces" strip. Fixed, so
 // the preview doesn't reshuffle on every keystroke, and deliberately three: one
