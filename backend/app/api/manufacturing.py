@@ -720,7 +720,9 @@ async def get_manufacturing_orders(
 async def get_manufacturing_order(
     mo_id: str,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("manufacturing_order.view", "work_order.view", "production_run.view")),
+    # lot.print_label: reprinting a GRG/BM lot reads its order for the bag/beam card.
+    current_user: User = Depends(require_any_permission(
+        "manufacturing_order.view", "work_order.view", "production_run.view", "lot.print_label")),
 ):
     mo_map = await load_mo_tree(db, [mo_id])
     # load_mo_tree returns the whole tree (requested MO + descendants) keyed by id in

@@ -680,7 +680,11 @@ async def get_stock_balance_api(
     item_ids: Optional[str] = None,
     lean: bool = Query(False, description="Only item/location/qty/lot/variant per row — the availability feed"),
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("stock_on_hand.view", "lot.view", "work_order.view", "booking_stock.view", "quarantine.view")),
+    # manufacturing_order / production_run view: an expanded MO reads its
+    # components' In Stock from here.
+    current_user: User = Depends(require_any_permission(
+        "stock_on_hand.view", "lot.view", "work_order.view", "booking_stock.view", "quarantine.view",
+        "manufacturing_order.view", "production_run.view")),
 ):
     # item_ids (comma-separated) scopes the plant-wide balance table to a handful
     # of items — pages that only need availability for a specific item set (e.g.

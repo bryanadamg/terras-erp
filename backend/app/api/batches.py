@@ -671,7 +671,11 @@ async def list_batches(
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("lot.view", "work_order.view", "stock_on_hand.view", "beam.view", "quarantine.view")),
+    # packing_order.*: the Pack dialog, the Kartu Packing and New Packing Order
+    # list the lots to pack from here.
+    current_user: User = Depends(require_any_permission(
+        "lot.view", "work_order.view", "stock_on_hand.view", "beam.view", "quarantine.view",
+        "packing_order.view", "packing_order.log", "packing_order.create", "packing_order.edit")),
 ):
     """Raw, uncapped-total lot list — used by lot/batch pickers (staging, WO
     completion, packing) that want "up to limit candidates for this item", not

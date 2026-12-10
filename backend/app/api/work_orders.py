@@ -1588,7 +1588,7 @@ async def _mounts_out(db: AsyncSession, pairs: list[tuple[BeamMount, float]]) ->
 async def get_loom_beam_status(
     wc_id: str,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("work_order.view", "manufacturing_order.view", "beam.view")),
+    current_user: User = Depends(require_any_permission("work_order.view", "manufacturing_order.view", "beam.view", "weaving_monitor.view")),
 ):
     """What warp is up on this loom right now — feeds the weaving monitor card."""
     wc = (await db.execute(select(WorkCenter).where(WorkCenter.id == wc_id))).scalars().first()
