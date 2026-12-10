@@ -490,6 +490,8 @@ def seed_rbac(db):
             ("shipment.edit", "Edit Shipments"),
             ("shipment.verify", "Verify Shipments at the Loading Deck"),
             ("shipment.dispatch", "Dispatch Shipments"),
+            ("shipment.print", "Print Surat Jalan"),
+            ("shipment.cancel", "Cancel Shipments"),
             ("shipment.delete", "Delete Shipments"),
             # Stock In Hand (scoped by Role.allowed_categories)
             ("stock_on_hand.create", "Create Stock Entries"),

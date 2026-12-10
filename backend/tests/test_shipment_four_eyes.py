@@ -135,3 +135,24 @@ def test_printing_the_surat_jalan_stamps_the_shipment(picked_list, picker, clien
     res = client.post(f"/api/shipments/{shp['id']}/mark-printed", headers=auth_headers)
     assert res.status_code == 200, res.text
     assert res.json()["delivery_note_printed_at"] is not None
+
+
+def test_print_and_cancel_are_their_own_grants(picked_list, picker, user_factory, client):
+    """The deck's Print Surat Jalan and Cancel each have a box on the Roles page:
+    a printer saves the details typed on the form but cannot change the load."""
+    _, picker_headers = picker
+    shp = _stage(client, picker_headers, picked_list)
+    url = f"/api/shipments/{shp['id']}"
+    _, printer = user_factory(["shipment.view", "shipment.print"], "printer")
+
+    assert client.post(f"{url}/mark-printed", headers=picker_headers).status_code == 403
+    assert client.post(f"{url}/cancel", headers=picker_headers).status_code == 403
+    assert client.post(f"{url}/mark-printed", headers=printer).status_code == 200
+    assert client.put(url, json={"vehicle_plate": "B 1234 XY"}, headers=printer).status_code == 200
+    assert client.put(url, json={"pick_list_ids": []}, headers=printer).status_code == 403
+    assert client.post(f"{url}/cancel", headers=printer).status_code == 403
+
+    _, canceller = user_factory(["shipment.cancel"], "canceller")
+    res = client.post(f"{url}/cancel", headers=canceller)
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "CANCELLED"

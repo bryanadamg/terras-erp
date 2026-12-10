@@ -147,7 +147,7 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     pick_list: [CREATE, EDIT, DELETE, A('scan', 'Scan Cartons'), A('export', 'Export Excel'), VIEW],
     // verify is the four-eyes deck check — give it to a different role from the
     // one that stages (create), or the check is the same pair of eyes twice.
-    shipment: [A('create', 'Stage'), EDIT, A('verify', 'Verify'), A('dispatch', 'Dispatch'), DELETE, A('export', 'Export Excel'), VIEW],
+    shipment: [A('create', 'Stage'), EDIT, A('verify', 'Verify'), A('dispatch', 'Dispatch'), A('print', 'Print Surat Jalan'), A('cancel', 'Cancel'), DELETE, A('export', 'Export Excel'), VIEW],
 
     bom: [CREATE, EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     routing: [CREATE, EDIT, DELETE, A('export', 'Export Excel'), VIEW],

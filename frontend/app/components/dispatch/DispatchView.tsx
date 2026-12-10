@@ -101,6 +101,8 @@ export default function DispatchView() {
     const canDelete = hasPermission('shipment.delete');
     const canVerify = hasPermission('shipment.verify');
     const canDispatch = hasPermission('shipment.dispatch');
+    const canPrint = hasPermission('shipment.print');
+    const canCancel = hasPermission('shipment.cancel');
 
     const [deck, setDeck] = useState<any[]>([]);
     const [deckLoading, setDeckLoading] = useState(true);
@@ -469,9 +471,11 @@ export default function DispatchView() {
                                                     <XPActionButton tone="success" icon="bi-truck" title="Confirm Dispatch" onClick={() => doAction(shp, 'dispatch', `Dispatch ${shp.code}? This posts goods issue and cannot be undone.`)} />
                                                 </span>
                                             )}
-                                            <span style={{ marginRight: 2 }}>
-                                                <XPActionButton tone="neutral" icon="bi-printer" title="Print Surat Jalan" onClick={() => setPrintShp(shp)} />
-                                            </span>
+                                            {canPrint && (
+                                                <span style={{ marginRight: 2 }}>
+                                                    <XPActionButton tone="neutral" icon="bi-printer" title="Print Surat Jalan" onClick={() => setPrintShp(shp)} />
+                                                </span>
+                                            )}
                                             <MenuTriggerButton onClick={e => menuToggle(String(shp.id), e)} />
                                         </td>
                                     </tr>
@@ -514,7 +518,7 @@ export default function DispatchView() {
                         // Cancel and Delete are left in the overflow menu.
                         ...(canEdit && ['DRAFT', 'STAGED'].includes(menuShipment.status)
                             ? [{ key: 'edit', label: 'Edit', icon: 'bi-pencil', onClick: () => { menuClose(); openEdit(menuShipment); } }] : []),
-                        ...(canEdit && menuShipment.status !== 'DISPATCHED'
+                        ...(canCancel && menuShipment.status !== 'DISPATCHED'
                             ? [{ key: 'cancel', label: 'Cancel', icon: 'bi-x-circle', onClick: () => { menuClose(); doAction(menuShipment, 'cancel', `Cancel ${menuShipment.code}? Pick lists return to the deck.`); } }] : []),
                         ...(canDelete && menuShipment.status !== 'DISPATCHED'
                             ? [{ key: 'delete', label: 'Delete', icon: 'bi-trash', onClick: () => { menuClose(); doDelete(menuShipment); } }] : []),
