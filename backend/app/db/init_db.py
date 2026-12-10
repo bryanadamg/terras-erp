@@ -474,6 +474,8 @@ def seed_rbac(db):
             ("packing_order.edit", "Edit/Close Packing Orders"),
             ("packing_order.delete", "Delete Packing Orders"),
             ("packing_order.log", "Log Packed Cartons"),
+            ("packing_order.print_card", "Print Kartu Packing"),
+            ("packing_order.print_label", "Print Carton Labels"),
             ("packing_order.view", "View Packing Orders"),
             # Pick List — `scan` is the floor half: a picker confirms cartons
             # without being able to create, edit or delete the list itself.
@@ -481,6 +483,7 @@ def seed_rbac(db):
             ("pick_list.edit", "Edit Pick Lists"),
             ("pick_list.delete", "Delete Pick Lists"),
             ("pick_list.scan", "Scan Cartons onto Pick Lists"),
+            ("pick_list.print", "Print Kartu Picking"),
             ("pick_list.view", "View Pick Lists"),
             # Shipment — the loading deck. `shipment.verify` is the four-eyes gate:
             # keep it on a different role from whoever stages, a check every

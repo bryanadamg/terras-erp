@@ -284,6 +284,8 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
     // Packing cartons, rejecting them and the pack screen's setup all post under `log`;
     // edit alone opens the order read-only.
     const canPack = hasPermission('packing_order.log');
+    const canPrintCard = hasPermission('packing_order.print_card');
+    const canPrintLabel = hasPermission('packing_order.print_label');
     const router = useRouter();
 
     // Page window, fetch, `loading` (true from first paint, so the list shows the
@@ -600,7 +602,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                                         title={`${c.package_count} ${po.package_label.toLowerCase()}(s) packed in this entry`}>
                                                         &#215;{c.package_count}
                                                     </span>
-                                                    {unitsOfComp(c.id).length > 0 && (
+                                                    {canPrintLabel && unitsOfComp(c.id).length > 0 && (
                                                         <button type="button" style={miniBtn}
                                                             onClick={() => setPrintLabels({ order: po, units: unitsOfComp(c.id) })}
                                                             title={`Print labels for the ${unitsOfComp(c.id).length} ${po.package_label.toLowerCase()}(s) of this entry`}>
@@ -651,7 +653,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                             </span>
                                         )}
                                     </span>
-                                    {units.length > 0 && (
+                                    {canPrintLabel && units.length > 0 && (
                                         <button type="button" onClick={() => setPrintLabels({ order: po, units })}
                                             style={miniBtn} title={`Print a label for every ${po.package_label.toLowerCase()} on this order`}>
                                             All Labels
@@ -722,11 +724,13 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                                                         title={`Label printed ${tzDateTime(u.label_printed_at)}`} />
                                                                 </span>
                                                             )}
-                                                            <button type="button" style={miniBtn}
-                                                                onClick={() => setPrintLabels({ order: po, units: [u] })}
-                                                                title={`Print the label for ${u.batch_number}`}>
-                                                                Label
-                                                            </button>
+                                                            {canPrintLabel && (
+                                                                <button type="button" style={miniBtn}
+                                                                    onClick={() => setPrintLabels({ order: po, units: [u] })}
+                                                                    title={`Print the label for ${u.batch_number}`}>
+                                                                    Label
+                                                                </button>
+                                                            )}
                                                         </td>
                                                     </tr>
                                                 ))}
@@ -919,8 +923,8 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                             // Open/Pack is inline on the row for anyone who can pack; the menu
                             // still carries it for closed orders and read-only users.
                             { key: 'open', label: 'View', icon: 'bi-eye', hidden: canPack && !closed, onClick: () => { menuClose(); setDetail(po); } },
-                            { key: 'card', label: 'Print Packing Card', icon: 'bi-printer', onClick: () => { menuClose(); setPrintCard(po); } },
-                            { key: 'labels', label: 'Print Carton Labels', icon: 'bi-tags', hidden: !(po.packed_units || []).length, onClick: () => { menuClose(); setPrintLabels({ order: po, units: po.packed_units || [] }); } },
+                            { key: 'card', label: 'Print Packing Card', icon: 'bi-printer', hidden: !canPrintCard, onClick: () => { menuClose(); setPrintCard(po); } },
+                            { key: 'labels', label: 'Print Carton Labels', icon: 'bi-tags', hidden: !canPrintLabel || !(po.packed_units || []).length, onClick: () => { menuClose(); setPrintLabels({ order: po, units: po.packed_units || [] }); } },
                             { key: 'cancel', label: 'Cancel Order', icon: 'bi-x-octagon', danger: true, hidden: !canEdit || closed, onClick: () => { menuClose(); setOrderStatus(po, 'CANCELLED'); } },
                             { key: 'reopen', label: 'Reopen Order', icon: 'bi-unlock', hidden: !canEdit || !closed, onClick: () => { menuClose(); setOrderStatus(po, 'IN_PROGRESS'); } },
                             { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !(canDelete && !(po.completions || []).length), onClick: () => { menuClose(); deleteOrder(po); } },
@@ -1964,6 +1968,8 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
     const { hasPermission } = useUser();
     const { formatDateTime: tzDateTime } = useTimezone();
     const canPack = hasPermission('packing_order.log');
+    const canPrintCard = hasPermission('packing_order.print_card');
+    const canPrintLabel = hasPermission('packing_order.print_label');
     const [po, setPo] = useState<any>(initialPo);
     const closed = po.status === 'COMPLETED' || po.status === 'CANCELLED';
     const readOnly = closed || !canPack;
@@ -2629,10 +2635,12 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
             footer={
                 <>
                     <button type="button" className={XP_BTN} onClick={onClose} style={xpBtn()}>Close</button>
-                    <button type="button" className={XP_BTN} style={xpBtn()} onClick={() => onPrintCard(po)}>Packing Card</button>
-                    <button type="button" className={XP_BTN} style={xpBtn()} disabled={!units.length} onClick={() => onPrintLabels(po, units)}>
-                        Carton Labels
-                    </button>
+                    {canPrintCard && <button type="button" className={XP_BTN} style={xpBtn()} onClick={() => onPrintCard(po)}>Packing Card</button>}
+                    {canPrintLabel && (
+                        <button type="button" className={XP_BTN} style={xpBtn()} disabled={!units.length} onClick={() => onPrintLabels(po, units)}>
+                            Carton Labels
+                        </button>
+                    )}
                     {/* Visible, not a tooltip: a disabled button dispatches no mouse
                         events in Chrome, so a `title` on it would never be read. */}
                     {!readOnly && logBlockedBy && (
