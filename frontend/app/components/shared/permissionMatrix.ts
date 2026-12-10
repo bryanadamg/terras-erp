@@ -136,7 +136,7 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     // set_status is the release-to-packing decision, so it is its own grant
     // rather than being folded into an edit right.
     quarantine: [A('set_status', 'Set Status'), A('export', 'Export Excel'), VIEW],
-    stock_on_hand: [CREATE, A('adjust', 'Adjust'), A('move', 'Move'), VIEW],
+    stock_on_hand: [CREATE, A('adjust', 'Adjust'), A('move', 'Move'), A('export', 'Export Excel'), VIEW],
     booking_stock: [A('export', 'Export Excel'), VIEW],
     location: [CREATE, EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     stock_ledger: [A('print', 'Print'), A('export', 'Export Excel'), VIEW],

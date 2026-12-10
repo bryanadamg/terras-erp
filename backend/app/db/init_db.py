@@ -498,6 +498,7 @@ def seed_rbac(db):
             ("stock_on_hand.adjust", "Adjust Stock On Hand"),
             ("stock_on_hand.move", "Move Stock On Hand"),
             ("stock_on_hand.view", "View Stock On Hand"),
+            ("stock_on_hand.export", "Export Stock On Hand Excel"),
             # Booking Stock
             ("booking_stock.view", "View Booking Stock"),
             ("booking_stock.export", "Export Booking Stock Excel"),
@@ -629,7 +630,7 @@ def seed_rbac(db):
                 "packaging_type.create", "packaging_type.edit", "packaging_type.archive", "packaging_type.view",
                 "lot.create", "lot.split", "lot.delete", "lot.qc_reject", "lot.change_size", "lot.print_label", "lot.view",
                 "quarantine.view", "quarantine.set_status",
-                "stock_on_hand.create", "stock_on_hand.adjust", "stock_on_hand.move", "stock_on_hand.view",
+                "stock_on_hand.create", "stock_on_hand.adjust", "stock_on_hand.move", "stock_on_hand.view", "stock_on_hand.export",
                 "booking_stock.view", "booking_stock.export",
                 "location.create", "location.edit", "location.delete", "location.view",
                 "purchase_order.create", "purchase_order.edit", "purchase_order.delete",

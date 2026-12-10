@@ -61,6 +61,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
     const { hasPermission, hasAnyPermission } = useUser();
     const canEntry = hasAnyPermission('stock_on_hand.create', 'stock_on_hand.adjust', 'stock_on_hand.move');
     const canRebuild = hasPermission('admin.access');
+    const canExport = hasPermission('stock_on_hand.export');
 
     const [locationFilter, setLocationFilter] = useState('');
     const [warehouseFilter, setWarehouseFilter] = useState('');
@@ -1310,7 +1311,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                     <ToolbarCount right>{total} records</ToolbarCount>
                     <RefreshButton onClick={() => { refetch(); onRefresh(); }} />
                     <ColumnsButton table="stock-on-hand" />
-                    <ExcelButton busy={exporting} disabled={total === 0} onClick={exportExcel} title="Every row matching the current filters" />
+                    {canExport && <ExcelButton busy={exporting} disabled={total === 0} onClick={exportExcel} title="Every row matching the current filters" />}
                     {canEntry && (
                         <ToolbarButton tone="create" icon="bi-plus-lg" title="Add stock for an item (new manual entry)" onClick={openNew}>
                             New Entry

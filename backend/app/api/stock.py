@@ -1037,7 +1037,7 @@ async def export_stock_balance(
     sort_by: Optional[str] = Query(None),
     sort_dir: str = Query("asc"),
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("stock_on_hand.view", "lot.view", "work_order.view", "booking_stock.view", "quarantine.view")),
+    current_user: User = Depends(require_permission("stock_on_hand.export")),
 ):
     """The Stock On-Hand grid as an .xlsx — the whole filtered set, not the page.
 
