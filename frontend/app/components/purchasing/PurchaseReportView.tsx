@@ -20,10 +20,11 @@ import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import TreeSelect, { buildLocationFilterTree, expandLocationFilterValue, buildCategoryTree, expandCategoryFilterValue } from '../shared/TreeSelect';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
-import { SearchField, ShellWindow, flexFillStyle } from '../shared/shellTheme';
+import { SearchField, ShellWindow } from '../shared/shellTheme';
 import { lvThSticky, lvTdRuled, lvZebra, ResizableTable, Dash } from '../shared/listViewTheme';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
+import UIWindow from '@bryanadamg/terras-ui/components/Window';
 
 const PurchaseReportPrintModal = dynamic(() => import('./PurchaseReportPrintModal'), { ssr: false });
 
@@ -177,7 +178,7 @@ export default function PurchaseReportView() {
                 {canPrint && <button className={XP_BTN} style={xpBtn({ padding: '1px 6px' })} onClick={() => setPrintOpen(true)} disabled={!rows.length} title="Print"><i className="bi bi-printer" /></button>}
             </div>
 
-            <div style={{ ...flexFillStyle, overflow: 'auto' }}>
+            <UIWindow.Body style={{ display: 'flex', flexDirection: 'column' }}>
                 {!loading && rows.length === 0 ? (
                     <XPEmptyState icon="bi-bag-x" message="Nothing matches these filters" />
                 ) : (
@@ -217,7 +218,7 @@ export default function PurchaseReportView() {
                         </tbody>
                     </ResizableTable>
                 )}
-            </div>
+            </UIWindow.Body>
         </ShellWindow>
     );
 }
