@@ -1015,7 +1015,12 @@ async def get_so_pr_coverage(
 async def get_sales_order(
     so_id: uuid.UUID,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("sales_order.view", "sales_order.create_pr", "production_run.view", "production_run.create")),
+    # The pick list editor builds its Cartons to Pick rows from this order's
+    # lines, so a picker without sales_order.view still needs to read it (no prices on it).
+    current_user: User = Depends(require_any_permission(
+        "sales_order.view", "sales_order.create_pr", "production_run.view", "production_run.create",
+        "pick_list.view", "pick_list.scan", "shipment.view",
+    )),
 ):
     result = await db.execute(
         select(SalesOrder).options(*_line_opts()).filter(SalesOrder.id == so_id)
