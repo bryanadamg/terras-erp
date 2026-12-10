@@ -18,7 +18,7 @@ import { useRowSelection, RowCheckbox, SelectAllCheckbox } from '@bryanadamg/ter
 import { ShellWindow, SearchField, ToolbarButton } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
-import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import UIWindow, { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
 import ColumnsButton from '../shared/ColumnsButton';
 
@@ -243,7 +243,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
                 <div
                     style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
                 >
-                    <div className="table-responsive" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                    <UIWindow.Body className="table-responsive">
                         <ResizableTable data-cols={`${permPrefix}s`} 
                             style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}
                         >
@@ -310,7 +310,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
                                 ))}
                             </tbody>
                         </ResizableTable>
-                    </div>
+                    </UIWindow.Body>
                 </div>
 
                 <Pager page={page} total={total} pageSize={PARTNERS_PAGE_SIZE} onPageChange={setPage} hideWhenEmpty />
