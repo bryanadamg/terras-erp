@@ -15,6 +15,21 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-10
+
+### Added
+- A Material Usage report lists each item's stock, open purchase orders, what ongoing manufacturing orders still need and this month's production usage, grouped by category
+- Production Output can be searched by item code or name, narrowing its rows and totals to that item
+- Phones stay signed in for up to 30 days without use (90 days at most) instead of being logged out every 24 hours
+- New permissions, each granted to every role that could already do the action: Allocate from stock on sales orders, Print Surat Jalan and Cancel on shipments, Stock On Hand's Excel export, and Print Kartu Packing, Print Carton Labels and Print Kartu Picking
+
+### Fixed
+- Audit Logs open for a role given Audit Log view instead of only admins, record history panes open for any user, and every entry names who made it
+- Packing orders, the Weaving Monitor, manufacturing orders, lot label reprints and sales order lines load their lots, beams, stock, orders and lab-dip shades for a role holding only that page's permission
+- A pick list opened by a role without sales order view lists its cartons to pick instead of an empty table
+- Searching a lot split off a produced lot finds its work order and manufacturing order, like the lot it came from
+- A logged-out visit goes straight to the login page instead of flashing the app first
+
 ## [1.24.0] - 2026-12-09
 
 ### Added
