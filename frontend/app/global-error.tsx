@@ -1,11 +1,14 @@
 'use client';
 
+import { endServerSession } from './components/shared/authToken';
+
 // Last-resort boundary for a crash in the root layout itself (providers,
 // MainLayout, sidebar) — app/error.tsx can't catch those since it renders
 // inside that layout. It replaces the whole document, so no providers or theme
 // are available: plain markup, and logout done by hand.
 export default function GlobalError({ error }: { error: Error & { digest?: string } }) {
     const logout = () => {
+        endServerSession();
         localStorage.removeItem('access_token');
         window.location.href = '/login';
     };

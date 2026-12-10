@@ -3,7 +3,7 @@ import time
 import redis
 from datetime import timedelta, datetime, timezone
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from app.db.session import get_db, SessionLocal
@@ -12,7 +12,7 @@ from app.core.ws_events import expand_permissions
 from app.models.auth import User, Role
 from app.models.audit import AuditLog
 from app.schemas import UserResponse, RoleResponse, PermissionResponse, UserUpdate, UserCreate, RoleCreate, RoleUpdate
-from app.core.security import verify_password, create_access_token, get_password_hash, ALGORITHM, SECRET_KEY
+from app.core.security import verify_password, create_access_token, create_refresh_token, get_password_hash, ALGORITHM, SECRET_KEY
 from jose import JWTError, jwt
 
 router = APIRouter()
@@ -53,6 +53,64 @@ def _clear_login_fails(user_id: str) -> None:
     except redis.RedisError:
         pass
 
+# --- Refresh tokens ---
+# The refresh token lives in an httpOnly cookie scoped to /api/auth, so page
+# scripts never see it and no other request carries it. Each refresh rotates it;
+# the spent jti is remembered in Redis until it would have expired, so a replayed
+# (stolen) token is refused. Port of terras-crm's AuthService.
+REFRESH_COOKIE = "terras_erp_refresh"
+REFRESH_COOKIE_PATH = "/api/auth"
+REVOKED_KEY = "auth:revoked_refresh:{jti}"
+
+
+def _issue_session(request: Request, response: Response, user_id, auth_time: int | None = None) -> dict:
+    refresh_token, claims = create_refresh_token(user_id, auth_time)
+    response.set_cookie(
+        key=REFRESH_COOKIE,
+        value=refresh_token,
+        max_age=claims["exp"] - int(time.time()),
+        httponly=True,
+        # Follows the scheme the browser used: prod is reached over Caddy's HTTPS
+        # and over plain HTTP (public port-forward), and a Secure cookie set over
+        # HTTP is dropped, which would sign HTTP users out every 15 minutes.
+        secure=request.headers.get("x-forwarded-proto", request.url.scheme) == "https",
+        samesite="lax",
+        path=REFRESH_COOKIE_PATH,
+    )
+    return {"access_token": create_access_token(subject=user_id), "token_type": "bearer"}
+
+
+def _decode_refresh(raw: str | None) -> dict | None:
+    if not raw:
+        return None
+    try:
+        claims = jwt.decode(raw, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        return None
+    return claims if claims.get("typ") == "refresh" and claims.get("jti") else None
+
+
+def _revoke_refresh(claims: dict) -> None:
+    ttl = int(claims["exp"] - time.time())
+    if ttl <= 0:
+        return
+    try:
+        _login_redis.setex(REVOKED_KEY.format(jti=claims["jti"]), ttl, "1")
+    except redis.RedisError:
+        pass  # ponytail: Redis down = no replay detection; access is still bounded by exp
+
+
+def _is_revoked(claims: dict) -> bool:
+    try:
+        return bool(_login_redis.exists(REVOKED_KEY.format(jti=claims["jti"])))
+    except redis.RedisError:
+        return False  # fail open like the login lockout: a Redis blip must not sign the floor out
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, httponly=True, samesite="lax")
+
+
 # --- Dependencies ---
 def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: Session = Depends(get_db)):
     credentials_exception = HTTPException(
@@ -63,7 +121,7 @@ def get_current_user(token: Annotated[str, Depends(oauth2_scheme)], db: Session 
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         user_id: str = payload.get("sub")
-        if user_id is None:
+        if user_id is None or payload.get("typ") == "refresh":
             raise credentials_exception
     except JWTError:
         raise credentials_exception
@@ -102,7 +160,7 @@ def ws_connection_state(token: str | None) -> ConnectionState | None:
         exp = payload.get("exp")
     except JWTError:
         return None
-    if not user_id:
+    if not user_id or payload.get("typ") == "refresh":
         return None
 
     db = SessionLocal()
@@ -200,6 +258,8 @@ def _clean_avatar_id(avatar_id: str | None) -> str | None:
 
 @router.post("/token")
 def login_for_access_token(
+    request: Request,
+    response: Response,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Session = Depends(get_db)
 ):
@@ -223,8 +283,35 @@ def login_for_access_token(
     user.last_login_at = datetime.now(timezone.utc)
     db.commit()
 
-    access_token = create_access_token(subject=user.id)
-    return {"access_token": access_token, "token_type": "bearer"}
+    return _issue_session(request, response, user.id)
+
+
+@router.post("/auth/refresh")
+def refresh_session(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    terras_erp_refresh: str | None = Cookie(default=None),
+):
+    """Swap the refresh cookie for a new access token and a rotated cookie."""
+    claims = _decode_refresh(terras_erp_refresh)
+    if claims is None or _is_revoked(claims):
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+    user = db.query(User).filter(User.id == claims["sub"]).first()
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=401, detail="Session expired. Please sign in again.")
+    _revoke_refresh(claims)
+    return _issue_session(request, response, user.id, claims.get("auth_time"))
+
+
+@router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(response: Response, terras_erp_refresh: str | None = Cookie(default=None)):
+    """End this device's session: the refresh token can't be used again."""
+    claims = _decode_refresh(terras_erp_refresh)
+    if claims:
+        _revoke_refresh(claims)
+    _clear_refresh_cookie(response)
 
 @router.get("/users/me", response_model=UserResponse)
 def read_users_me(current_user: Annotated[User, Depends(get_current_active_user)]):
