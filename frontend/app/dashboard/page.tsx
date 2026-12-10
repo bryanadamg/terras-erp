@@ -6,7 +6,8 @@ import { useEffect } from 'react';
 import { useData } from '../context/DataContext';
 import { useUser } from '../context/UserContext';
 import { useIsMobile } from '@bryanadamg/terras-ui/components/MobileShell';
-import { ShellWindow, scrollAreaStyle } from '../components/shared/shellTheme';
+import UIWindow from '@bryanadamg/terras-ui/components/Window';
+import { ShellWindow } from '../components/shared/shellTheme';
 
 export default function DashboardPage() {
     const {
@@ -40,9 +41,11 @@ export default function DashboardPage() {
     }
 
     // Same outer frame as Settings: the window fills the page, the pane scrolls.
+    // Window.Body, not a bare scroll div: a transparent pane lets the frame's
+    // beige --terras-win-bg show through instead of the light window body.
     return (
         <ShellWindow fill="page">
-            <div style={scrollAreaStyle}><FlowView /></div>
+            <UIWindow.Body><FlowView /></UIWindow.Body>
         </ShellWindow>
     );
 }
