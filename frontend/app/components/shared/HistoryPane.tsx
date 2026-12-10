@@ -340,7 +340,7 @@ export default function HistoryPane({ entityType, entityId, onClose }: HistoryPa
                                     <span style={{ color: '#808080' }}>Description:</span>
                                     <span>{selected.details || 'System activity'}</span>
                                     <span style={{ color: '#808080' }}>Performed by:</span>
-                                    <span>{userLabel(selected.user_id)}</span>
+                                    <span>{selected.user_name || userLabel(selected.user_id)}</span>
                                 </div>
                                 <AuditChanges changes={selected.changes} style={{ marginTop: 4, maxHeight: 'none', overflow: 'visible' }} />
                             </>

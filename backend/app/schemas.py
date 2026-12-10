@@ -2902,6 +2902,7 @@ class WipeDatabaseRequest(BaseModel):
 class AuditLogResponse(BaseModel):
     id: UUID
     user_id: UUID | None
+    user_name: str | None = None
     action: str
     entity_type: str
     entity_id: str

@@ -61,3 +61,24 @@ def test_audit_changes_are_old_new_pairs():
                 {"qty": 4, "notes": "b", "x": None}) == {"notes": ["a", "b"]}
     assert diff({"x": None}, {"x": 0}) == {"x": [None, 0]}
     assert added({"code": "C1"}) == {"code": [None, "C1"]}
+
+
+def test_audit_log_view_opens_the_page_and_records_show_their_own_history(user_factory, client, auth_headers):
+    """The Audit Logs page is reached with audit_log.view, so its list and filter
+    must not demand admin; a record's history pane needs only a login. Rows carry
+    the actor's name because the user list is admin-only."""
+    import uuid
+    name = f"AuditNamed-{uuid.uuid4().hex[:6]}"
+    uom = client.post("/api/uoms", json={"name": name}, headers=auth_headers).json()
+
+    _, auditor = user_factory(["audit_log.view"], "auditor")
+    res = client.get("/api/audit-logs", headers=auditor)
+    assert res.status_code == 200, res.text
+    assert client.get("/api/audit-logs/entity-types", headers=auditor).status_code == 200
+
+    _, clerk = user_factory(["item.view"], "clerk")
+    assert client.get("/api/audit-logs", headers=clerk).status_code == 403
+    scoped = client.get("/api/audit-logs", params={"entity_type": "UOM", "entity_id": uom["id"]}, headers=clerk)
+    assert scoped.status_code == 200, scoped.text
+    [row] = scoped.json()["items"]
+    assert row["user_name"]

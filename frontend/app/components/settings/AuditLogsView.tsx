@@ -148,7 +148,7 @@ export default function AuditLogsView({ auditLogs, currentPage, totalItems, page
                       fetchRows={() => fetchAllRows(authFetch, `${API_BASE}/audit-logs`, { entity_type: filterType })}
                       columns={[
                           { label: 'Timestamp', value: (l: any) => xlsDateTime(l.timestamp) },
-                          { label: 'User', value: (l: any) => userNameById[l.user_id] || (l.user_id ? l.user_id : 'System') },
+                          { label: 'User', value: (l: any) => l.user_name || userNameById[l.user_id] || (l.user_id ? l.user_id : 'System') },
                           { label: 'Action', value: (l: any) => l.action },
                           { label: 'Entity', value: (l: any) => formatEntityType(l.entity_type) },
                           { label: 'Entity ID', value: (l: any) => l.entity_id },
@@ -173,7 +173,7 @@ export default function AuditLogsView({ auditLogs, currentPage, totalItems, page
                   </thead>
                   <tbody ref={listBodyRef}>
                       {auditLogs.map((log: any, i: number) => (
-                          <AuditLogRow key={log.id} log={log} rowIndex={i} userName={userNameById[log.user_id]} />
+                          <AuditLogRow key={log.id} log={log} rowIndex={i} userName={log.user_name || userNameById[log.user_id]} />
                       ))}
                       {auditLogs.length === 0 && (dataLoading.auditLogs ? (
                           <TableSkeleton rows={SKEL_PAGE_ROWS} cols={skel.cols ?? 5} rowHeight={skel.rowHeight} fillHeight={skel.fillHeight} />
