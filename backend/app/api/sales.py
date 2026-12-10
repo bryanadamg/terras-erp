@@ -683,7 +683,8 @@ async def release_so_reservation(
     so_id: uuid.UUID,
     reservation_id: uuid.UUID,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission("sales_order.edit")),
+    # allocate: whoever pins cartons in Allocate from stock can hand one back.
+    current_user: User = Depends(require_any_permission("sales_order.edit", "sales_order.allocate")),
 ):
     """Hand a reservation back to the free pool without shipping it.
 
@@ -854,7 +855,7 @@ async def allocate_so_from_stock(
     so_id: uuid.UUID,
     payload: SOAllocateRequest,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission("sales_order.edit")),
+    current_user: User = Depends(require_permission("sales_order.allocate")),
 ):
     """Pin named packed cartons straight to SO lines — no Production Run.
 

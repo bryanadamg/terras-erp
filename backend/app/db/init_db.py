@@ -398,6 +398,7 @@ def seed_rbac(db):
             ("sales_order.export", "Export Sales Orders Excel"),
             ("sales_order.view", "View Sales Orders"),
             ("sales_order.close", "Close Sales Orders"),
+            ("sales_order.allocate", "Allocate Sales Orders from Stock"),
             # Customer
             ("customer.create", "Add Customers"),
             ("customer.edit", "Edit Customers"),

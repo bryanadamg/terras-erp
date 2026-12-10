@@ -2276,7 +2276,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                                title="View full production lineage — PR, MO, WO and beams created for this SO"
                                                onClick={() => openLineage(so)} />
                                        )}
-                                       {hasPermission('sales_order.edit') && ['PENDING', 'READY', 'PARTIAL'].includes(so.status) && (
+                                       {hasPermission('sales_order.allocate') && ['PENDING', 'READY', 'PARTIAL'].includes(so.status) && (
                                            <XPActionButton tone="success" icon="bi-box-seam"
                                                title="Allocate from stock — pick packed cartons already on hand for this order instead of producing them"
                                                onClick={() => setAllocatingSO(so)} />

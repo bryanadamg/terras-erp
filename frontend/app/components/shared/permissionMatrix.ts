@@ -117,7 +117,7 @@ export const PERMISSION_MATRIX: PermissionMatrixSection[] = [
 // Per-resource action lists (order matches the spreadsheet's column order for
 // that row). Resources not listed here fall back to CREATE/EDIT/DELETE/VIEW.
 export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
-    sales_order: [CREATE, EDIT, DELETE, A('create_pr', 'Create PR'), A('print', 'Print'), A('export', 'Export Excel'), VIEW, A('close', 'Closed SO')],
+    sales_order: [CREATE, EDIT, DELETE, A('create_pr', 'Create PR'), A('print', 'Print'), A('export', 'Export Excel'), VIEW, A('close', 'Closed SO'), A('allocate', 'Allocate')],
     customer: [A('create', 'Add'), EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     supplier: [A('create', 'Add'), EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     sample_request: [CREATE, EDIT, DELETE, A('update_status', 'Update Status'), A('print', 'Print'), A('export', 'Export Excel'), VIEW],
