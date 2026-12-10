@@ -11,7 +11,8 @@ import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
 import {
     settingsActions, settingsHint, SETTINGS_FIELD_GAP,
 } from './settingsStyles';
-import { MasterDetail, ListRow, DetailSection, Flag, StatusDot, relativeTime } from './settingsParts';
+import { Flag, StatusDot, relativeTime } from './settingsParts';
+import { MasterDetail, MasterDetailItem, DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
 import { useRememberedTab } from '../../hooks/useRememberedTab';
 import ModalWrapper from '../shared/ModalWrapper';
 import { API_BASE } from '../shared/apiBase';
@@ -60,7 +61,7 @@ function SummaryCard({ icon, title, headline, sub, onClick }: {
     icon: string; title: string; headline: React.ReactNode; sub: React.ReactNode; onClick: () => void;
 }) {
     return (
-        <button type="button" onClick={onClick} className="settings-list-row" style={{
+        <button type="button" onClick={onClick} className="terras-master-row" style={{
             textAlign: 'left', border: '1px solid #c8c4b6', background: '#faf9f4', padding: '10px 12px', cursor: 'pointer',
             display: 'flex', flexDirection: 'column', gap: 5, fontFamily: xpFont, fontSize: 11, color: '#333',
         }}>
@@ -913,18 +914,18 @@ export default function SettingsDatabaseTab() {
     return (
         <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <MasterDetail
-                icon={current.icon}
+                icon={<i className={`bi ${current.icon}`} />}
                 title={current.title}
                 right={current.right}
                 listWidth={190}
                 list={
                     <nav aria-label="Database sections" style={{ overflow: 'auto' }}>
                         {nav.map(n => (
-                            <ListRow key={n.key} selected={section === n.key} onClick={() => setSection(n.key)}>
+                            <MasterDetailItem key={n.key} selected={section === n.key} onClick={() => setSection(n.key)}>
                                 <i className={`bi ${n.icon}`} style={n.key === 'danger' && section !== 'danger' ? { color: '#8e0000' } : undefined} />
                                 <span style={{ flex: 1, ...(n.key === 'danger' && section !== 'danger' ? { color: '#8e0000' } : null) }}>{n.label}</span>
                                 {n.badge}
-                            </ListRow>
+                            </MasterDetailItem>
                         ))}
                     </nav>
                 }

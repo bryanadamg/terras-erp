@@ -982,7 +982,7 @@ async def get_remaining_for_pick_list(
     pl_id: uuid.UUID,
     alt: bool = False,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('pick_list.view')),
+    current_user: User = Depends(require_any_permission(*PICK_LIST_READ)),
 ):
     """Per-SO-line qty still available to allocate to this DRAFT, excluding its own
     lines. Lets the editor compute remaining/over-pick without loading every pick

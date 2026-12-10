@@ -5,6 +5,7 @@ import base64
 import hashlib
 import hmac
 import os
+import uuid
 
 # Configuration
 # No default. A fallback string here is a published signing key: anyone reading
@@ -19,7 +20,13 @@ if not SECRET_KEY:
         "and put it in .env before starting the app."
     )
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 # 24 hours
+# Short access token + rotating refresh cookie, as terras-crm and terras-sku.
+# The refresh token's life slides with use (idle limit) but never past the
+# absolute limit from the password sign-in, so a stolen phone or token can't
+# stay signed in forever.
+ACCESS_TOKEN_EXPIRE_MINUTES = 15
+REFRESH_IDLE_DAYS = 30
+REFRESH_ABSOLUTE_DAYS = 90
 
 # PBKDF2-SHA256 in passlib's modular-crypt format ($pbkdf2-sha256$rounds$salt$hash,
 # "adapted" base64: '.' for '+', no padding), so hashes written while passlib was
@@ -54,6 +61,15 @@ def create_access_token(subject: Union[str, Any], expires_delta: timedelta = Non
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     
-    to_encode = {"sub": str(subject), "exp": expire}
+    to_encode = {"sub": str(subject), "exp": expire, "typ": "access"}
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
+
+def create_refresh_token(subject: Union[str, Any], auth_time: int | None = None) -> tuple[str, dict]:
+    """Refresh JWT carrying `auth_time` (epoch of the password sign-in) through
+    every rotation, so exp = min(now + idle, auth_time + absolute)."""
+    now = int(datetime.now(timezone.utc).timestamp())
+    auth_time = auth_time or now
+    exp = min(now + REFRESH_IDLE_DAYS * 86400, auth_time + REFRESH_ABSOLUTE_DAYS * 86400)
+    claims = {"sub": str(subject), "typ": "refresh", "jti": uuid.uuid4().hex, "auth_time": auth_time, "exp": exp}
+    return jwt.encode(claims, SECRET_KEY, algorithm=ALGORITHM), claims

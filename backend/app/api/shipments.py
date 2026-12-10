@@ -28,7 +28,7 @@ from app.schemas import (
 from app.models.shipment import Shipment
 from app.models.pick_list import PickList, PickListLine
 from app.models.sales import SalesOrder, SalesOrderLine
-from app.api.auth import require_permission, user_has_permission
+from app.api.auth import require_any_permission, require_permission, user_has_permission
 from app.api.pick_lists import line_search as pick_line_search
 from app.models.auth import User
 from app.services import (
@@ -443,8 +443,12 @@ async def update_shipment(
     shp_id: uuid.UUID,
     payload: ShipmentUpdate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('shipment.edit')),
+    # shipment.print: the Surat Jalan form saves the date, carrier, vehicle,
+    # driver and notes typed on it — but changing the load stays edit-only.
+    current_user: User = Depends(require_any_permission('shipment.edit', 'shipment.print')),
 ):
+    if payload.pick_list_ids is not None and not user_has_permission(current_user, 'shipment.edit'):
+        raise HTTPException(status_code=403, detail="Changing a shipment's pick lists needs the Shipment Edit permission")
     shp = await _load(db, shp_id)
     if not shp:
         raise HTTPException(status_code=404, detail="Shipment not found")
@@ -559,7 +563,7 @@ async def verify_shipment(
 async def mark_shipment_printed(
     shp_id: uuid.UUID,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('shipment.view')),
+    current_user: User = Depends(require_permission('shipment.print')),
 ):
     """Stamps delivery_note_printed_at when the Surat Jalan is printed from the ERP."""
     shp = await _load(db, shp_id)
@@ -712,7 +716,7 @@ async def dispatch_shipment(
 async def cancel_shipment(
     shp_id: uuid.UUID,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission('shipment.edit')),
+    current_user: User = Depends(require_permission('shipment.cancel')),
 ):
     shp = await _load(db, shp_id)
     if not shp:

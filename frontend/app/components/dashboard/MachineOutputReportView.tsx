@@ -36,7 +36,7 @@ import { field as xpInput } from '@bryanadamg/terras-ui/styles';
 import { useSortable, ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import TreeSelect, { TreeSelectOption } from '../shared/TreeSelect';
 import { childrenOfWC, isMachineWC, isTypeWC } from '../shared/workCenterTree';
-import { pageFillStyle, flexFillStyle, RefreshButton } from '../shared/shellTheme';
+import { pageFillStyle, flexFillStyle, RefreshButton, SearchField } from '../shared/shellTheme';
 import { bevel as sharedXpBevel, toolbar as sharedXpToolbar } from '@bryanadamg/terras-ui/styles';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { SegmentedBar } from '@bryanadamg/terras-ui/components/SegmentedBar';
@@ -108,6 +108,14 @@ export default function MachineOutputReportView() {
     const [woStatus, setWoStatus] = useState<'' | 'IN_PROGRESS' | 'COMPLETED'>('');
     const [rejectsOnly, setRejectsOnly] = useState(false);
     const [hideIdle, setHideIdle] = useState(true);
+    // Item code/name filter, applied server-side so totals and machine sums cover
+    // only that item. Debounced so typing doesn't fire a report per keystroke.
+    const [itemInput, setItemInput] = useState('');
+    const [itemQuery, setItemQuery] = useState('');
+    useEffect(() => {
+        const h = setTimeout(() => setItemQuery(itemInput.trim()), 300);
+        return () => clearTimeout(h);
+    }, [itemInput]);
     const [expanded, setExpanded] = useState<string | null>(null);
 
     const [rows, setRows] = useState<any[]>([]);
@@ -135,6 +143,7 @@ export default function MachineOutputReportView() {
             const p = new URLSearchParams();
             if (startDate) p.set('start_date', startDate);
             if (endDate) p.set('end_date', `${endDate}T23:59:59`);
+            if (itemQuery) p.set('item', itemQuery);
 
             let url: string;
             if (isTuning) {
@@ -169,7 +178,7 @@ export default function MachineOutputReportView() {
         } finally {
             setLoading(false);
         }
-    }, [API_BASE, authFetch, startDate, endDate, scope, mode, isPackingSource, isOperator, isPrep, isTuning, timezone, hideIdle, woStatus]);
+    }, [API_BASE, authFetch, startDate, endDate, scope, mode, isPackingSource, isOperator, isPrep, isTuning, timezone, hideIdle, woStatus, itemQuery]);
 
     useEffect(() => { fetchReport(); }, [fetchReport]);
     // A logged completion, reject or WO status change broadcasts 'production' — reload
@@ -1062,6 +1071,9 @@ export default function MachineOutputReportView() {
                             <span style={lbl}>{t('to')}:</span>
                             <input type="date" style={xpInput({ width: 122 })} value={endDate} onChange={e => setEndDate(e.target.value)} />
                             <SegmentedBar actions={presetActions} />
+                            {!isPrep && !isTuning && (
+                                <SearchField value={itemInput} onChange={setItemInput} placeholder="Search item..." icon="bi-box" width={180} />
+                            )}
                             <div style={{ flex: 1 }} />
                             <span style={{ ...lbl, whiteSpace: 'nowrap' }}>{sorted.length} rows</span>
                             <RefreshButton onClick={() => fetchReport()} />

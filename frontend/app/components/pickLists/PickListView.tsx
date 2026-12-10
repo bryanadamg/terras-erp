@@ -67,6 +67,7 @@ export default function PickListView() {
     const { hasPermission } = useUser();
     const canCreate = hasPermission('pick_list.create');
     const canDelete = hasPermission('pick_list.delete');
+    const canPrint = hasPermission('pick_list.print');
 
     // Two surfaces for one planner: "To Pick" is the release board (which order
     // do I cut a list for next), "Pick Lists" is the register of lists already
@@ -574,14 +575,16 @@ export default function PickListView() {
                                             onClick={() => setEditing(pl)}
                                         />
                                     </span>
-                                    <span style={{ marginRight: 2 }}>
-                                        <XPActionButton
-                                            tone="neutral"
-                                            icon="bi-card-list"
-                                            title="Kartu Picking"
-                                            onClick={() => setPrintCard(pl)}
-                                        />
-                                    </span>
+                                    {canPrint && (
+                                        <span style={{ marginRight: 2 }}>
+                                            <XPActionButton
+                                                tone="neutral"
+                                                icon="bi-card-list"
+                                                title="Kartu Picking"
+                                                onClick={() => setPrintCard(pl)}
+                                            />
+                                        </span>
+                                    )}
                                     <MenuTriggerButton onClick={e => menuToggle(String(pl.id), e)} />
                                 </td>
                             </tr>

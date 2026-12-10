@@ -164,6 +164,10 @@ def mo_search_ids(like: str):
         MO.production_run_id.in_(_ids(ProductionRun.id).where(ProductionRun.code.ilike(like))),
         MO.id.in_(_ids(WorkOrderModel.manufacturing_order_id).where(WorkOrderModel.code.ilike(like))),
         MO.id.in_(_ids(MOCompletion.mo_id).where(MOCompletion.output_batch_id.in_(lots))),
+        # A piece split or rejected off a produced lot has no completion of its own
+        # but keeps the producing WO, which is how the Lots list shows its order.
+        MO.id.in_(_ids(WorkOrderModel.manufacturing_order_id).where(
+            WorkOrderModel.id.in_(_ids(Batch.source_wo_id).where(Batch.id.in_(lots))))),
         MO.id.in_(_ids(BatchConsumption.manufacturing_order_id).where(BatchConsumption.output_batch_id.in_(lots))),
     ))
 
@@ -716,7 +720,9 @@ async def get_manufacturing_orders(
 async def get_manufacturing_order(
     mo_id: str,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("manufacturing_order.view", "work_order.view", "production_run.view")),
+    # lot.print_label: reprinting a GRG/BM lot reads its order for the bag/beam card.
+    current_user: User = Depends(require_any_permission(
+        "manufacturing_order.view", "work_order.view", "production_run.view", "lot.print_label")),
 ):
     mo_map = await load_mo_tree(db, [mo_id])
     # load_mo_tree returns the whole tree (requested MO + descendants) keyed by id in
@@ -1009,6 +1015,8 @@ async def list_work_orders_flat(
                 _ids(MOCompletion.work_order_id).join(Batch, Batch.id == MOCompletion.output_batch_id)
                 .where(Batch.batch_number.ilike(like))
             ),
+            # ...and pieces split or rejected off them, which keep the producing WO.
+            WorkOrderModel.id.in_(_ids(Batch.source_wo_id).where(Batch.batch_number.ilike(like))),
         ]
         # A work order card's QR holds the WO's id, so a scanner typing it into
         # the search box must land on that WO.

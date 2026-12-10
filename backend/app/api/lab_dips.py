@@ -435,7 +435,10 @@ async def get_lab_dips(
 async def get_pending_labdip_variants(
     item_id: str,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("lab_dip_request.view", "yarn_lab_dip.view", "dye_recipe.view")),
+    # Sales order lines and MO colour edits offer a pending lab-dip shade.
+    current_user: User = Depends(require_any_permission(
+        "lab_dip_request.view", "yarn_lab_dip.view", "dye_recipe.view",
+        "sales_order.create", "sales_order.edit", "manufacturing_order.edit")),
 ):
     """Lab dip variants for a finished good that are still in progress (not yet
     approved to a Color Library shade). Feeds the SO color picker so an order can be

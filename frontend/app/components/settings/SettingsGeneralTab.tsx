@@ -14,7 +14,7 @@ import { settingsActions, settingsGrid, settingsHint } from './settingsStyles';
 import CompanyProfileView from './CompanyProfileView';
 import QtyFormulaPanel from './QtyFormulaPanel';
 import { ProfileSection, PasswordSection } from './AccountSections';
-import { MasterDetail, ListRow, DetailSection } from './settingsParts';
+import { MasterDetail, MasterDetailItem, MasterDetailGroup, DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 type GeneralSection = 'profile' | 'password' | 'display' | 'company' | 'production';
 
@@ -66,17 +66,6 @@ function WeighingTolerance({ profile, onUpdate }: { profile: any; onUpdate: (p: 
 }
 
 /** Small uppercase heading over a group of menu rows. */
-function NavGroup({ icon, children }: { icon: string; children: React.ReactNode }) {
-    return (
-        <div style={{
-            display: 'flex', alignItems: 'center', gap: 6, padding: '10px 10px 4px',
-            fontFamily: xpFont, fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5, color: '#6b6558',
-        }}>
-            <i className={`bi ${icon}`} />{children}
-        </div>
-    );
-}
-
 /**
  * General — what used to be two tabs, regrouped by who a setting affects.
  *
@@ -110,11 +99,11 @@ export default function SettingsGeneralTab({
     };
 
     const navRow = (key: GeneralSection) => (
-        <ListRow key={key} selected={section === key} onClick={() => setSection(key)}>
+        <MasterDetailItem key={key} selected={section === key} onClick={() => setSection(key)}>
             <i className={`bi ${SECTION_META[key].icon}`} />
             <span style={{ flex: 1 }}>{SECTION_META[key].title}</span>
             {key === 'display' && <span style={{ fontSize: 9, opacity: 0.7 }}>this device</span>}
-        </ListRow>
+        </MasterDetailItem>
     );
 
     const body: Record<GeneralSection, React.ReactNode> = {
@@ -184,16 +173,16 @@ export default function SettingsGeneralTab({
     return (
         <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <MasterDetail
-                icon={SECTION_META[section].icon}
+                icon={<i className={`bi ${SECTION_META[section].icon}`} />}
                 title={SECTION_META[section].title}
                 listWidth={200}
                 list={
                     <nav aria-label="General settings sections" style={{ overflow: 'auto' }}>
-                        <NavGroup icon="bi-person">You</NavGroup>
+                        <MasterDetailGroup icon={<i className="bi bi-person" />}>You</MasterDetailGroup>
                         {(['profile', 'password', 'display'] as GeneralSection[]).map(navRow)}
                         {isAdmin && (
                             <>
-                                <NavGroup icon="bi-building">Company</NavGroup>
+                                <MasterDetailGroup icon={<i className="bi bi-building" />}>Company</MasterDetailGroup>
                                 {(['company', 'production'] as GeneralSection[]).map(navRow)}
                             </>
                         )}

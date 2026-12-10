@@ -14,9 +14,10 @@ import ScopeBreakdown from './ScopeBreakdown';
 import PixelAvatar from '../shared/PixelAvatar';
 import { API_BASE } from '../shared/apiBase';
 import {
-    MasterDetail, ListRow, DetailSection, Callout, CoverageStrip, CoveragePills,
+    CoverageStrip, CoveragePills,
     sectionCoverage, isAdminPerms, permissionOverlap, relativeTime,
 } from './settingsParts';
+import { MasterDetail, MasterDetailItem, DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 const hasScope = (r: RoleLike) =>
     !!(r.allowed_work_center_types?.length || r.allowed_categories?.length || r.allowed_locations?.length);
@@ -185,7 +186,7 @@ export default function SettingsRolesTab({
                     const admin = isAdminPerms(r.permissions);
                     const selected = r.id === role?.id;
                     return (
-                        <ListRow key={r.id} selected={selected} onClick={() => onSelect(r.id)}>
+                        <MasterDetailItem key={r.id} selected={selected} onClick={() => onSelect(r.id)}>
                             <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                     {r.name}
@@ -199,7 +200,7 @@ export default function SettingsRolesTab({
                             <span title={`${n} user${n !== 1 ? 's' : ''}`} style={{ fontSize: 10, opacity: n ? 1 : 0.5, whiteSpace: 'nowrap' }}>
                                 <i className="bi bi-person-fill" /> {n}
                             </span>
-                        </ListRow>
+                        </MasterDetailItem>
                     );
                 })}
                 {visibleRoles.length === 0 && (
@@ -214,7 +215,7 @@ export default function SettingsRolesTab({
     return (
         <>
             <MasterDetail
-                icon="bi-diagram-3"
+                icon={<i className="bi bi-diagram-3" />}
                 title="Roles"
                 right={<button
                     type="button"
@@ -320,7 +321,7 @@ function RoleDetail({ role, roles, allPermissions, members, candidates, onAssign
                 {similar && (
                     <Callout
                         tone="blue"
-                        icon="bi-intersect"
+                        icon={<i className="bi bi-intersect" />}
                         action={
                             <button type="button" className={XP_BTN} style={xpBtn({ padding: '1px 8px' })} onClick={() => onSelectRole(similar.role.id)}>
                                 Open {similar.role.name}

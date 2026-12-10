@@ -1577,7 +1577,7 @@ async def reject_packing_completion(
 async def mark_card_printed(
     po_id: uuid.UUID,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission(*PACKING_READ)),
+    current_user: User = Depends(require_permission('packing_order.print_card')),
 ):
     po = await _load(db, po_id)
     if not po:
@@ -1597,7 +1597,8 @@ async def mark_labels_printed(
     po_id: uuid.UUID,
     batch_ids: list[uuid.UUID],
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission(*PACKING_READ)),
+    # lot.print_label: the Lots page prints a carton's label too.
+    current_user: User = Depends(require_any_permission('packing_order.print_label', 'lot.print_label')),
 ):
     """Stamp `label_printed_at` on the cartons whose labels were just printed —
     only this order's own cartons, whatever ids the client sends."""

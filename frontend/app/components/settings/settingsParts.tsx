@@ -4,13 +4,11 @@ import React from 'react';
 import { xpFont, CHIP_RADIUS, familyTint } from '../shared/xpTheme';
 import { groupPermissionsBySection } from '../shared/permissionMatrix';
 import { PermissionOption } from './PermissionsPicker';
-import SettingsPanel from './SettingsPanel';
 
 /**
- * Building blocks for the Settings list/detail screens (Access Control's users
- * and roles, Database & Backups' section navigator). Both tabs used to stack
- * full-width panels in one long scroll; a narrow list beside a detail pane keeps
- * the choice and its detail on screen together without the page jumping.
+ * App-specific pieces for the Settings list/detail screens. The frame itself
+ * (MasterDetail, its rows and groups, DetailSection, Callout) is terras-ui's
+ * `components/MasterDetail`; what stays here knows about ERP permissions.
  */
 
 export const isAdminPerms = (perms: { code: string }[]) => perms.some(p => p.code === 'admin.access');
@@ -59,100 +57,6 @@ export function CoveragePills({ coverage }: { coverage: SectionCoverage[] }) {
                     <span style={{ color: '#555', fontVariantNumeric: 'tabular-nums' }}>{c.granted}/{c.total}</span>
                 </span>
             ))}
-        </div>
-    );
-}
-
-/**
- * One panel: a list (or section menu) as a strip down its left edge, the selected
- * item's detail beside it. List and detail were separate boxes, which read as
- * three unrelated panels when the detail was short; the list only picks what the
- * panel shows, so it belongs inside the same frame. Both halves scroll on their own.
- */
-export function MasterDetail({ icon, title, right, list, detail, listWidth = 320 }: {
-    icon: string;
-    title: React.ReactNode;
-    right?: React.ReactNode;
-    list: React.ReactNode;
-    detail: React.ReactNode;
-    listWidth?: number;
-}) {
-    // ponytail: fixed two-column layout, no phone stacking — these are desktop admin screens.
-    return (
-        <SettingsPanel
-            icon={icon}
-            // Fixed header height: a header with a button and one without would
-            // otherwise shift the body a few px when the title/actions change.
-            title={<span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 22 }}>{title}</span>}
-            right={right}
-            flush
-            fill
-        >
-            <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-                <div style={{
-                    width: listWidth, flexShrink: 0, minHeight: 0, display: 'flex', flexDirection: 'column',
-                    background: '#f4f2ea', borderRight: '1px solid #d6d3c6',
-                }}>{list}</div>
-                <div style={{
-                    flex: 1, minWidth: 0, overflow: 'auto', padding: '12px 16px',
-                    display: 'flex', flexDirection: 'column', gap: 14,
-                }}>{detail}</div>
-            </div>
-        </SettingsPanel>
-    );
-}
-
-export function ListRow({ selected, dim = false, onClick, children }: {
-    selected: boolean; dim?: boolean; onClick: () => void; children: React.ReactNode;
-}) {
-    return (
-        <div
-            role="button"
-            tabIndex={0}
-            aria-pressed={selected}
-            onClick={onClick}
-            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } }}
-            className={selected ? undefined : 'settings-list-row'}
-            style={{
-                display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px', cursor: 'pointer',
-                borderBottom: '1px solid #ebe8dd', fontFamily: xpFont, fontSize: 11,
-                background: selected ? '#316ac5' : undefined, color: selected ? '#fff' : undefined,
-                opacity: dim && !selected ? 0.55 : 1,
-            }}
-        >{children}</div>
-    );
-}
-
-/** Uppercase caption + body, the unit the detail pane is built from. */
-export function DetailSection({ title, right, children }: { title: React.ReactNode; right?: React.ReactNode; children: React.ReactNode }) {
-    return (
-        <div>
-            <div style={{
-                display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6,
-                fontFamily: xpFont, fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5, color: '#33475b',
-            }}>
-                {title}
-                {right && <span style={{ marginLeft: 'auto', fontWeight: 'normal', textTransform: 'none', letterSpacing: 0 }}>{right}</span>}
-            </div>
-            {children}
-        </div>
-    );
-}
-
-/** One-line notice with an optional fix-it action. */
-export function Callout({ tone, icon, children, action }: {
-    tone: 'amber' | 'blue'; icon: string; children: React.ReactNode; action?: React.ReactNode;
-}) {
-    const t = familyTint(tone);
-    return (
-        <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, padding: '6px 10px',
-            background: t.background, border: `1px solid ${t.borderColor}`, color: t.color,
-            borderRadius: CHIP_RADIUS, fontFamily: xpFont, fontSize: 11,
-        }}>
-            <i className={`bi ${icon}`} style={{ fontSize: 13 }} />
-            <span style={{ flex: 1 }}>{children}</span>
-            {action}
         </div>
     );
 }

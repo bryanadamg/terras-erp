@@ -8,6 +8,7 @@ import { useToast } from '../components/shared/Toast';
 import { usePageState, useDebouncedSearch } from './usePaginatedList';
 import { type SortState } from '@bryanadamg/terras-ui/components/Table';
 import { API_BASE } from '../components/shared/apiBase';
+import { authedFetch, getAccessToken, refreshAccessToken } from '../components/shared/authToken';
 
 
 // requestType -> the domain key views read via useData().loading.*
@@ -517,12 +518,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }, [poStatusFilter, poSearch, pageSize]);
 
     const authFetch = useCallback(async (url: string, options: any = {}) => {
-        const token = localStorage.getItem('access_token');
-        const res = await fetch(url, { ...options, headers: { ...options.headers, 'Authorization': `Bearer ${token}` } });
-        // Expired/invalid token — log out so MainLayout's currentUser-null guard
-        // redirects to /login, instead of every caller silently getting back a
-        // 401 body it doesn't check for. 403 (valid token, missing permission)
-        // is untouched — that's not an auth failure, it shouldn't sign anyone out.
+        const res = await authedFetch(url, options);
+        // Still 401 after authedFetch tried the refresh cookie — the session is
+        // over, so log out and MainLayout's currentUser-null guard redirects to
+        // /login, instead of every caller silently getting back a 401 body it
+        // doesn't check for. 403 (valid token, missing permission) is untouched —
+        // that's not an auth failure, it shouldn't sign anyone out.
         if (res.status === 401) {
             logout();
         }
@@ -1461,6 +1462,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         // Set on the first successful handshake. A later auth_ok therefore means a
         // RE-connection, which is the only case that needs the resync above.
         let hasAuthedBefore = false;
+        // The token the last handshake sent, and whether it was minted to retry a
+        // refused handshake — a second refusal then ends the session instead of
+        // looping refresh → connect → 1008.
+        let sentToken: string | null = null;
+        let retriedWithFresh = false;
+        let disposed = false;
 
         const connect = () => {
             setWsStatus('connecting');
@@ -1480,7 +1487,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 try {
                     ws.send(JSON.stringify({
                         type: 'auth',
-                        token: localStorage.getItem('access_token'),
+                        token: (sentToken = getAccessToken()),
                         ...(lastSeqRef.current > 0 ? { since: lastSeqRef.current } : {}),
                     }));
                 } catch {}
@@ -1505,6 +1512,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     }
                     if (data.type === 'auth_ok') {
                         setWsStatus('open');
+                        retriedWithFresh = false;
                         // A fresh connection knows nothing about our topics, so this
                         // must be forced past the "already sent that" check — the
                         // string it compares against belongs to the dead socket.
@@ -1601,20 +1609,27 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                 if (wsRef.current === ws) wsRef.current = null;
                 sentTopicsRef.current = '';
                 // 1008 = the server rejected our token; 4001 = it expired while the
-                // socket was open. Both are terminal for THIS token, so reconnecting
-                // would spin a hot loop against the handshake — and the token is no
-                // good for HTTP either. Sign out so MainLayout's currentUser-null
-                // guard sends the user to /login, instead of leaving an idle tab
-                // looking live until its next fetch happens to 401. (A server-side
-                // failure during the handshake closes 1011, not 1008, precisely so
-                // it doesn't end a valid session.)
-                if (e.code === 1008 || e.code === 4001) { logoutRef.current(); return; }
+                // socket was open (routine with 15-minute access tokens). Both are
+                // terminal for THIS token: renew it from the refresh cookie and
+                // reconnect. Sign out only when the refresh is refused or a fresh
+                // token is refused too, so MainLayout's currentUser-null guard sends
+                // the user to /login. (A server-side failure during the handshake
+                // closes 1011, not 1008, precisely so it doesn't end a valid session.)
+                if (e.code === 1008 || e.code === 4001) {
+                    if (retriedWithFresh) { logoutRef.current(); return; }
+                    retriedWithFresh = true;
+                    refreshAccessToken(sentToken).then(t => {
+                        if (disposed) return;
+                        if (t) connect(); else logoutRef.current();
+                    });
+                    return;
+                }
                 if (e.code !== 1000) reconnectTimer = setTimeout(connect, 5000);
             };
             ws.onerror = () => ws.close();
         };
         connect();
-        return () => { clearInterval(pingTimer); if (ws) ws.close(1000); clearTimeout(reconnectTimer); clearTimeout(flushTimer); };
+        return () => { disposed = true; clearInterval(pingTimer); if (ws) ws.close(1000); clearTimeout(reconnectTimer); clearTimeout(flushTimer); };
     }, [currentUser, showToast]);
 
     // Dashboard auto-refresh: while the user is viewing the dashboard, refresh

@@ -398,6 +398,7 @@ def seed_rbac(db):
             ("sales_order.export", "Export Sales Orders Excel"),
             ("sales_order.view", "View Sales Orders"),
             ("sales_order.close", "Close Sales Orders"),
+            ("sales_order.allocate", "Allocate Sales Orders from Stock"),
             # Customer
             ("customer.create", "Add Customers"),
             ("customer.edit", "Edit Customers"),
@@ -473,6 +474,8 @@ def seed_rbac(db):
             ("packing_order.edit", "Edit/Close Packing Orders"),
             ("packing_order.delete", "Delete Packing Orders"),
             ("packing_order.log", "Log Packed Cartons"),
+            ("packing_order.print_card", "Print Kartu Packing"),
+            ("packing_order.print_label", "Print Carton Labels"),
             ("packing_order.view", "View Packing Orders"),
             # Pick List — `scan` is the floor half: a picker confirms cartons
             # without being able to create, edit or delete the list itself.
@@ -480,6 +483,7 @@ def seed_rbac(db):
             ("pick_list.edit", "Edit Pick Lists"),
             ("pick_list.delete", "Delete Pick Lists"),
             ("pick_list.scan", "Scan Cartons onto Pick Lists"),
+            ("pick_list.print", "Print Kartu Picking"),
             ("pick_list.view", "View Pick Lists"),
             # Shipment — the loading deck. `shipment.verify` is the four-eyes gate:
             # keep it on a different role from whoever stages, a check every
@@ -489,15 +493,20 @@ def seed_rbac(db):
             ("shipment.edit", "Edit Shipments"),
             ("shipment.verify", "Verify Shipments at the Loading Deck"),
             ("shipment.dispatch", "Dispatch Shipments"),
+            ("shipment.print", "Print Surat Jalan"),
+            ("shipment.cancel", "Cancel Shipments"),
             ("shipment.delete", "Delete Shipments"),
             # Stock In Hand (scoped by Role.allowed_categories)
             ("stock_on_hand.create", "Create Stock Entries"),
             ("stock_on_hand.adjust", "Adjust Stock On Hand"),
             ("stock_on_hand.move", "Move Stock On Hand"),
             ("stock_on_hand.view", "View Stock On Hand"),
+            ("stock_on_hand.export", "Export Stock On Hand Excel"),
             # Booking Stock
             ("booking_stock.view", "View Booking Stock"),
             ("booking_stock.export", "Export Booking Stock Excel"),
+            ("material_usage.view", "View Material Usage Report"),
+            ("material_usage.export", "Export Material Usage Excel"),
             # Location
             ("location.create", "Create Locations"),
             ("location.edit", "Edit Locations"),
@@ -626,8 +635,9 @@ def seed_rbac(db):
                 "packaging_type.create", "packaging_type.edit", "packaging_type.archive", "packaging_type.view",
                 "lot.create", "lot.split", "lot.delete", "lot.qc_reject", "lot.change_size", "lot.print_label", "lot.view",
                 "quarantine.view", "quarantine.set_status",
-                "stock_on_hand.create", "stock_on_hand.adjust", "stock_on_hand.move", "stock_on_hand.view",
+                "stock_on_hand.create", "stock_on_hand.adjust", "stock_on_hand.move", "stock_on_hand.view", "stock_on_hand.export",
                 "booking_stock.view", "booking_stock.export",
+                "material_usage.view", "material_usage.export",
                 "location.create", "location.edit", "location.delete", "location.view",
                 "purchase_order.create", "purchase_order.edit", "purchase_order.delete",
                 "purchase_order.receive_goods", "purchase_order.print", "purchase_order.export", "purchase_order.view", "purchase_order.close",

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { API_BASE } from '../components/shared/apiBase';
+import { accessTokenTtl, authedFetch, endServerSession, getAccessToken, refreshAccessToken, setAccessToken } from '../components/shared/authToken';
 import { rememberAvatar, rememberIdentity } from '../components/shared/avatarCache';
 import { resolveRecipe, serializeRecipe } from '../components/shared/avatarRecipe';
 
@@ -86,14 +87,15 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
             const res = await fetch(`${API_BASE}/token`, {
                 method: 'POST',
                 body: formData,
+                credentials: 'include', // stores the refresh cookie
             });
 
             if (res.status === 429) return 'locked';
             if (!res.ok) return false;
 
             const data = await res.json();
-            localStorage.setItem('access_token', data.access_token);
-            await fetchCurrentUser(data.access_token);
+            setAccessToken(data.access_token);
+            await fetchCurrentUser();
             return true;
         } catch (e) {
             return 'network_error';
@@ -104,15 +106,14 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     // effect depends on authFetch — a fresh logout each render re-sent each page's
     // requests once per UserProvider render (3 extra on boot).
     const logout = useCallback(() => {
+        endServerSession();
         localStorage.removeItem('access_token');
         setCurrentUser(null);
     }, []);
 
-    const fetchCurrentUser = async (token) => {
+    const fetchCurrentUser = async () => {
         try {
-            const res = await fetch(`${API_BASE}/users/me`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const res = await authedFetch(`${API_BASE}/users/me`);
             if (res.ok) {
                 const user = await res.json();
                 setCurrentUser(user);
@@ -125,13 +126,10 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     };
 
     const refreshUsers = async () => {
-        const token = localStorage.getItem('access_token');
-        if (!token) return;
-        
+        if (!getAccessToken()) return;
+
         try {
-            const res = await fetch(`${API_BASE}/users`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const res = await authedFetch(`${API_BASE}/users`);
             if (res.ok) {
                 setUsers(await res.json());
             }
@@ -147,18 +145,28 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         if (bootPhase !== 'session') return;
-        const token = localStorage.getItem('access_token');
-        if (!token) {
+        (async () => {
+            // No stored access token but maybe a live refresh cookie — Safari
+            // clears script storage after 7 idle days, the httpOnly cookie stays.
+            if (getAccessToken() || await refreshAccessToken(null)) {
+                setBootPhase('verifying');
+                await fetchCurrentUser();
+            }
             setBootPhase('ready');
             setLoading(false);
-            return;
-        }
-        setBootPhase('verifying');
-        fetchCurrentUser(token).finally(() => {
-            setBootPhase('ready');
-            setLoading(false);
-        });
+        })();
     }, [bootPhase]);
+
+    // Renew the access token shortly before it lapses, and as soon as a phone
+    // wakes the app (timers don't run while it sleeps), so raw fetches and the
+    // WebSocket handshake rarely meet an expired token in the first place.
+    useEffect(() => {
+        if (!currentUser) return;
+        const renew = () => { if (document.visibilityState === 'visible' && accessTokenTtl() < 120) refreshAccessToken(); };
+        const id = setInterval(renew, 60_000);
+        document.addEventListener('visibilitychange', renew);
+        return () => { clearInterval(id); document.removeEventListener('visibilitychange', renew); };
+    }, [currentUser]);
 
     // Cache the signed-in user's avatar recipe locally so the pre-auth login
     // screen can greet them with their own face. Hooked to currentUser rather

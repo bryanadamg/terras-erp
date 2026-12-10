@@ -105,6 +105,13 @@ export default function RootLayout({
         {/* Sidebar pinned vs hover rail, onto <html> before first paint so the
             boot placeholder already has the right width (sidebarPin.ts). */}
         <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html: SIDEBAR_PIN_BOOT }} />
+        {/* No session → /login before first paint. The server can't see the
+            localStorage token, so it renders the boot shell for every route;
+            without this a logged-out cold start sat on that skeleton until the
+            JS arrived and MainLayout's redirect ran. */}
+        <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html:
+          `try{var p=location.pathname;if(!localStorage.getItem('access_token')&&p!=='/login'&&p.indexOf('/docs')!==0){document.documentElement.style.display='none';location.replace('/login')}}catch(e){}`
+        }} />
       </head>
       <body>
         <SWRegister />

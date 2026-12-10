@@ -5,7 +5,7 @@ import { xpBtn, xpFont, XP_BTN } from '../shared/xpTheme';
 import { field as xpInput, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
 import { settingsActions, settingsGrid, settingsHint, SETTINGS_FIELD_GAP } from './settingsStyles';
-import { DetailSection } from './settingsParts';
+import { DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 export default function CompanyProfileView({ profile, onUpdate, onUploadLogo, authFetch }: any) {
     const { showToast } = useToast();

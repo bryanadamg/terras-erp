@@ -680,7 +680,11 @@ async def get_stock_balance_api(
     item_ids: Optional[str] = None,
     lean: bool = Query(False, description="Only item/location/qty/lot/variant per row — the availability feed"),
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("stock_on_hand.view", "lot.view", "work_order.view", "booking_stock.view", "quarantine.view")),
+    # manufacturing_order / production_run view: an expanded MO reads its
+    # components' In Stock from here.
+    current_user: User = Depends(require_any_permission(
+        "stock_on_hand.view", "lot.view", "work_order.view", "booking_stock.view", "quarantine.view",
+        "manufacturing_order.view", "production_run.view")),
 ):
     # item_ids (comma-separated) scopes the plant-wide balance table to a handful
     # of items — pages that only need availability for a specific item set (e.g.
@@ -1037,7 +1041,7 @@ async def export_stock_balance(
     sort_by: Optional[str] = Query(None),
     sort_dir: str = Query("asc"),
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("stock_on_hand.view", "lot.view", "work_order.view", "booking_stock.view", "quarantine.view")),
+    current_user: User = Depends(require_permission("stock_on_hand.export")),
 ):
     """The Stock On-Hand grid as an .xlsx — the whole filtered set, not the page.
 
@@ -1508,6 +1512,134 @@ async def export_stock_availability(
             ", ".join(s.so_number for s in r.reserved_sos) or None,
         ] for r in rows),
         "booking-stock",
+    )
+
+
+# Ledger rows that are material used up by production, not moved: a production
+# log's component draw (MO/WO) and a packing order's packaging materials.
+_USAGE_REF_TYPES = ("Manufacturing Order", "Work Order", "PACKING_MATERIAL")
+
+
+async def _material_usage_rows(
+    db: AsyncSession, month: Optional[str], tz: str, search: Optional[str], category_id: Optional[str], user,
+) -> tuple[str, list[dict]]:
+    """Per item: stock on hand, open PO qty and open-MO requirement as of now, plus
+    what production used in `month` (YYYY-MM, the viewer's local calendar month).
+
+    Usage is the draws production logs made, net of voided logs. Required is Booking
+    Stock's demand (outstanding component need of every ongoing MO), so the two
+    screens can't disagree. With no category picked, items with nothing in any
+    column are left out — otherwise every item master row would list as zeros.
+    """
+    from datetime import timedelta, timezone
+    from sqlalchemy import or_, and_
+    from app.models.category import Category
+    from app.models.purchase import PurchaseOrderLine
+    from app.models.stock_ledger import StockLedger
+
+    zone = zone_or_400(tz)
+    now = datetime.now(zone)
+    try:
+        y, m = (int(x) for x in (month or f"{now.year}-{now.month}").split("-"))
+        start = datetime(y, m, 1, tzinfo=zone)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="month must be YYYY-MM")
+    end = (start + timedelta(days=32)).replace(day=1)
+    # The ledger stores naive UTC.
+    start_utc, end_utc = (d.astimezone(timezone.utc).replace(tzinfo=None) for d in (start, end))
+
+    q = select(Item.id, Item.code, Item.name, Item.uom, Category.name.label("category_name")) \
+        .outerjoin(Category, Category.id == Item.category_id)
+    cats = [c.strip() for c in (category_id or "").split(",") if c.strip()]
+    if cats:
+        q = q.where(Item.category_id.in_([_uuid.UUID(c) for c in cats]))
+    if search:
+        like = f"%{search}%"
+        q = q.where(or_(Item.code.ilike(like), Item.name.ilike(like)))
+    scope = category_scope_clause(Item.category_id, await category_scope_ids(db, user))
+    if scope is not None:
+        q = q.where(scope)
+    items = (await db.execute(q)).all()
+    ids = [i.id for i in items]
+    if not ids:
+        return f"{y:04d}-{m:02d}", []
+
+    on_hand = dict((await db.execute(
+        select(StockBalance.item_id, func.sum(StockBalance.qty))
+        .where(StockBalance.item_id.in_(ids)).group_by(StockBalance.item_id)
+    )).all())
+    po_open = dict((await db.execute(
+        select(PurchaseOrderLine.item_id, func.sum(PurchaseOrderLine.qty - PurchaseOrderLine.qty_received))
+        .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)
+        .where(
+            PurchaseOrderLine.item_id.in_(ids),
+            PurchaseOrder.status.notin_(("RECEIVED", "CANCELLED")),
+            PurchaseOrderLine.qty > PurchaseOrderLine.qty_received,
+        ).group_by(PurchaseOrderLine.item_id)
+    )).all())
+    # A draw is negative; voiding its log posts it back positive under "Log Void".
+    used = dict((await db.execute(
+        select(StockLedger.item_id, -func.sum(StockLedger.qty_change))
+        .where(
+            StockLedger.item_id.in_(ids),
+            StockLedger.created_at >= start_utc, StockLedger.created_at < end_utc,
+            or_(
+                and_(StockLedger.reference_type.in_(_USAGE_REF_TYPES), StockLedger.qty_change < 0),
+                and_(StockLedger.reference_type == "Log Void", StockLedger.qty_change > 0),
+            ),
+        ).group_by(StockLedger.item_id)
+    )).all())
+    required: dict = {}
+    for r in await booking_rows_cached():
+        required[r.item_id] = required.get(r.item_id, 0.0) + float(r.qty_required)
+
+    rows = []
+    for i in items:
+        row = {
+            "item_id": str(i.id), "item_code": i.code, "item_name": i.name, "uom": i.uom,
+            "category_name": i.category_name,
+            "qty_on_hand": float(on_hand.get(i.id) or 0),
+            "qty_po_open": float(po_open.get(i.id) or 0),
+            "qty_used": float(used.get(i.id) or 0),
+            "qty_required": float(required.get(i.id) or 0),
+        }
+        if cats or any(row[k] for k in ("qty_on_hand", "qty_po_open", "qty_used", "qty_required")):
+            rows.append(row)
+    rows.sort(key=lambda r: r["item_code"] or "")
+    return f"{y:04d}-{m:02d}", rows
+
+
+@router.get("/stock/material-usage")
+async def get_material_usage(
+    month: Optional[str] = Query(None, description="YYYY-MM; defaults to the current month"),
+    tz: str = Query("Asia/Jakarta", description="Timezone whose calendar month is meant"),
+    search: Optional[str] = Query(None, description="Item code or name contains"),
+    category_id: Optional[str] = Query(None, description="Item category id, or comma-separated ids (a category plus its descendants)"),
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission("material_usage.view")),
+):
+    """Material Usage report: stock, open PO and open-MO requirement now, and the
+    month's production usage, per item — the legacy pemakaian stock report."""
+    month_key, rows = await _material_usage_rows(db, month, tz, search, category_id, current_user)
+    return {"month": month_key, "rows": rows}
+
+
+@router.get("/stock/material-usage/export")
+async def export_material_usage(
+    month: Optional[str] = Query(None),
+    tz: str = Query("Asia/Jakarta"),
+    search: Optional[str] = Query(None),
+    category_id: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission("material_usage.export")),
+):
+    month_key, rows = await _material_usage_rows(db, month, tz, search, category_id, current_user)
+    return xlsx_response(
+        "Material Usage",
+        ["Item Code", "Item Name", "Category", "UOM", "Stock", "Open PO", f"Used {month_key}", "Required (open MOs)"],
+        ([r["item_code"], r["item_name"], r["category_name"], r["uom"],
+          r["qty_on_hand"], r["qty_po_open"], r["qty_used"], r["qty_required"]] for r in rows),
+        f"material-usage-{month_key}",
     )
 
 

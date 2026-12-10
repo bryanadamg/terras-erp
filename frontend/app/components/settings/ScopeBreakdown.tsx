@@ -2,7 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { xpFont, CHIP_RADIUS } from '../shared/xpTheme';
-import { PermissionSectionTable, PermissionSectionRow } from '../shared/permissionChips';
+import { PermissionSectionTable, PermissionSectionRow } from '@bryanadamg/terras-ui/components/Permissions';
 import { useData } from '../../context/DataContext';
 import { RoleLike } from './RoleFormModal';
 

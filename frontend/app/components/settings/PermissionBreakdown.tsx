@@ -3,7 +3,7 @@
 import React from 'react';
 import { xpFont } from '../shared/xpTheme';
 import { describePermission, groupPermissionsBySection, groupPermissionsByResource } from '../shared/permissionMatrix';
-import { PermissionChip, PermissionSectionTable } from '../shared/permissionChips';
+import { PermissionChip, PermissionSectionTable } from '@bryanadamg/terras-ui/components/Permissions';
 
 export interface BreakdownPermission {
     id: string;

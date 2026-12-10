@@ -441,7 +441,10 @@ async def get_sales_orders(
     sort_dir: str = Query("asc", description="asc | desc"),
     window: PageWindow = Depends(PageParams()),
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("sales_order.view", "sales_order.create_pr", "production_run.view", "production_run.create")),
+    # packing_order.create/edit: New Packing Order picks the sales order it packs for.
+    current_user: User = Depends(require_any_permission(
+        "sales_order.view", "sales_order.create_pr", "production_run.view", "production_run.create",
+        "packing_order.create", "packing_order.edit")),
 ):
     query = select(SalesOrder).options(*_line_opts())
     count_query = select(func.count(SalesOrder.id))
@@ -683,7 +686,8 @@ async def release_so_reservation(
     so_id: uuid.UUID,
     reservation_id: uuid.UUID,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission("sales_order.edit")),
+    # allocate: whoever pins cartons in Allocate from stock can hand one back.
+    current_user: User = Depends(require_any_permission("sales_order.edit", "sales_order.allocate")),
 ):
     """Hand a reservation back to the free pool without shipping it.
 
@@ -854,7 +858,7 @@ async def allocate_so_from_stock(
     so_id: uuid.UUID,
     payload: SOAllocateRequest,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_permission("sales_order.edit")),
+    current_user: User = Depends(require_permission("sales_order.allocate")),
 ):
     """Pin named packed cartons straight to SO lines — no Production Run.
 
@@ -1014,7 +1018,12 @@ async def get_so_pr_coverage(
 async def get_sales_order(
     so_id: uuid.UUID,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission("sales_order.view", "sales_order.create_pr", "production_run.view", "production_run.create")),
+    # The pick list editor builds its Cartons to Pick rows from this order's
+    # lines, so a picker without sales_order.view still needs to read it (no prices on it).
+    current_user: User = Depends(require_any_permission(
+        "sales_order.view", "sales_order.create_pr", "production_run.view", "production_run.create",
+        "pick_list.view", "pick_list.scan", "shipment.view", "packing_order.create", "packing_order.edit",
+    )),
 ):
     result = await db.execute(
         select(SalesOrder).options(*_line_opts()).filter(SalesOrder.id == so_id)

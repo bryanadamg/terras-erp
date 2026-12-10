@@ -64,6 +64,7 @@ export const PERMISSION_MATRIX: PermissionMatrixSection[] = [
             { resource: 'quarantine', label: 'Quarantine Packing' },
             { resource: 'stock_on_hand', label: 'Stock In Hand', scope: 'category' },
             { resource: 'booking_stock', label: 'Booking Stock' },
+            { resource: 'material_usage', label: 'Material Usage' },
             { resource: 'location', label: 'Location' },
             { resource: 'stock_ledger', label: 'Stock Ledger' },
         ],
@@ -117,7 +118,7 @@ export const PERMISSION_MATRIX: PermissionMatrixSection[] = [
 // Per-resource action lists (order matches the spreadsheet's column order for
 // that row). Resources not listed here fall back to CREATE/EDIT/DELETE/VIEW.
 export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
-    sales_order: [CREATE, EDIT, DELETE, A('create_pr', 'Create PR'), A('print', 'Print'), A('export', 'Export Excel'), VIEW, A('close', 'Closed SO')],
+    sales_order: [CREATE, EDIT, DELETE, A('create_pr', 'Create PR'), A('print', 'Print'), A('export', 'Export Excel'), VIEW, A('close', 'Closed SO'), A('allocate', 'Allocate')],
     customer: [A('create', 'Add'), EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     supplier: [A('create', 'Add'), EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     sample_request: [CREATE, EDIT, DELETE, A('update_status', 'Update Status'), A('print', 'Print'), A('export', 'Export Excel'), VIEW],
@@ -136,18 +137,19 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     // set_status is the release-to-packing decision, so it is its own grant
     // rather than being folded into an edit right.
     quarantine: [A('set_status', 'Set Status'), A('export', 'Export Excel'), VIEW],
-    stock_on_hand: [CREATE, A('adjust', 'Adjust'), A('move', 'Move'), VIEW],
+    stock_on_hand: [CREATE, A('adjust', 'Adjust'), A('move', 'Move'), A('export', 'Export Excel'), VIEW],
     booking_stock: [A('export', 'Export Excel'), VIEW],
+    material_usage: [A('export', 'Export Excel'), VIEW],
     location: [CREATE, EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     stock_ledger: [A('print', 'Print'), A('export', 'Export Excel'), VIEW],
 
     // log = record packed cartons on the floor; edit = the order's settings + close.
-    packing_order: [CREATE, EDIT, DELETE, A('log', 'Log Packing'), A('export', 'Export Excel'), VIEW],
+    packing_order: [CREATE, EDIT, DELETE, A('log', 'Log Packing'), A('print_card', 'Print Kartu Packing'), A('print_label', 'Print Carton Labels'), A('export', 'Export Excel'), VIEW],
     // scan is the picker's grant: confirm cartons without owning the list.
-    pick_list: [CREATE, EDIT, DELETE, A('scan', 'Scan Cartons'), A('export', 'Export Excel'), VIEW],
+    pick_list: [CREATE, EDIT, DELETE, A('scan', 'Scan Cartons'), A('print', 'Print Kartu Picking'), A('export', 'Export Excel'), VIEW],
     // verify is the four-eyes deck check — give it to a different role from the
     // one that stages (create), or the check is the same pair of eyes twice.
-    shipment: [A('create', 'Stage'), EDIT, A('verify', 'Verify'), A('dispatch', 'Dispatch'), DELETE, A('export', 'Export Excel'), VIEW],
+    shipment: [A('create', 'Stage'), EDIT, A('verify', 'Verify'), A('dispatch', 'Dispatch'), A('print', 'Print Surat Jalan'), A('cancel', 'Cancel'), DELETE, A('export', 'Export Excel'), VIEW],
 
     bom: [CREATE, EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     routing: [CREATE, EDIT, DELETE, A('export', 'Export Excel'), VIEW],
@@ -186,39 +188,6 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
 
 export function permissionCode(resource: string, actionCode: string): string {
     return `${resource}.${actionCode}`;
-}
-
-// ── Action intent → chip colour ───────────────────────────────────────────────
-// Both the read-only breakdown (role/user rows) and the editable picker (role /
-// user modals) render actions as chips tinted by what the action does, so a
-// destructive grant is findable without reading every label. One table here so
-// the two views can never drift apart.
-
-export type PermissionIntent = 'create' | 'edit' | 'delete' | 'print' | 'view';
-
-const INTENT_BY_ACTION: Record<string, PermissionIntent> = {
-    create: 'create', create_pr: 'create', create_recipe: 'create',
-    edit: 'edit', adjust: 'edit', move: 'edit', split: 'edit', stage: 'edit',
-    log: 'edit', import: 'edit', update_status: 'edit', set_status: 'edit',
-    receive_goods: 'edit', unmount: 'edit', start: 'edit',
-    scan: 'edit', verify: 'edit', dispatch: 'edit',
-    delete: 'delete', archive: 'delete', qc_reject: 'delete', close: 'delete', stop: 'delete',
-    print: 'print', print_card: 'print', print_label: 'print', export: 'print',
-    view: 'view',
-};
-
-export const INTENT_CHIP: Record<PermissionIntent, { bg: string; border: string; fg: string }> = {
-    create: { bg: '#e2f3e2', border: '#7bb07b', fg: '#1a5e2a' },
-    edit: { bg: '#dde8f5', border: '#7f9db9', fg: '#1a3d7a' },
-    delete: { bg: '#f7e2e2', border: '#c08a8a', fg: '#8e0000' },
-    print: { bg: '#fff3d6', border: '#c8a04a', fg: '#7a5000' },
-    view: { bg: '#eeece6', border: '#bab5a8', fg: '#5c5749' },
-};
-
-/** Intent of a bare action code (`delete`) or a full permission code (`item.delete`). */
-export function actionIntent(actionOrCode: string): PermissionIntent {
-    const action = actionOrCode.includes('.') ? actionOrCode.split('.')[1] : actionOrCode;
-    return INTENT_BY_ACTION[action] || 'edit';
 }
 
 // Resource (permission code prefix) -> section label, for regrouping a flat

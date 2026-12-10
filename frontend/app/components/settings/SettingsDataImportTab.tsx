@@ -14,7 +14,8 @@ import { useToast } from '../shared/Toast';
 import { API_BASE } from '../shared/apiBase';
 import { xpBtn, XP_BTN, xpFont } from '../shared/xpTheme';
 import { lvTh, lvThead, lvTdRuled } from '../shared/listViewTheme';
-import { DetailSection, Callout, Flag } from './settingsParts';
+import { Flag } from './settingsParts';
+import { DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 type Problem = { row: number | null; key: string | null; reason: string };
 type SheetReport = { title: string; rows: number; selected: boolean; counts: Record<string, number>; problems: Problem[] };
@@ -91,7 +92,7 @@ export default function SettingsDataImportTab() {
 
     return (
         <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16, fontFamily: xpFont, fontSize: 11 }}>
-            <Callout tone="blue" icon="bi-info-circle">{t('data_import_intro')}</Callout>
+            <Callout tone="blue" icon={<i className="bi bi-info-circle" />}>{t('data_import_intro')}</Callout>
 
             <DetailSection
                 title={t('data_import_workbook')}
