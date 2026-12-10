@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, func, and_, case
+from sqlalchemy import select, func, and_, or_, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_async_db
@@ -67,6 +67,12 @@ def _reject_pct(good: float, rejected: float) -> Optional[float]:
     if good > 0:
         return round(rejected / good * 100, 2)
     return 100.0 if rejected > 0 else None
+
+
+def _items_matching(q: str):
+    """Ids of items whose code or name contains `q` — the report's item search."""
+    like = f"%{q}%"
+    return select(Item.id).where(or_(Item.code.ilike(like), Item.name.ilike(like)))
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -150,6 +156,7 @@ async def machine_output_report(
     group_by: str = Query("machine", description="'machine' | 'group' | 'wo' (one row per work order)"),
     wo_status: Optional[str] = Query(None, description="Comma-separated WO statuses, e.g. COMPLETED"),
     include_idle: bool = Query(True, description="Keep in-scope machines that logged nothing"),
+    item: Optional[str] = Query(None, description="Only output of items whose code or name contains this"),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_permission("production_output.view")),
 ):
@@ -200,6 +207,8 @@ async def machine_output_report(
         # Deliberately drops MO-level logs (no WO to have a status) — a WO-status
         # filter is a question about work orders.
         conditions.append(WorkOrder.status.in_(wo_statuses))
+    if item:
+        conditions.append(ManufacturingOrder.item_id.in_(_items_matching(item)))
 
     def _base(stmt):
         return (
@@ -548,6 +557,7 @@ async def packing_output_report(
     status: Optional[str] = Query(None, description="Comma-separated packing order statuses"),
     group_by: str = Query("order", description="order | operator"),
     operator_user_id: Optional[uuid.UUID] = Query(None, description="Narrow to one packer"),
+    item: Optional[str] = Query(None, description="Only packing of items whose code or name contains this"),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_permission("production_output.view")),
 ):
@@ -580,6 +590,8 @@ async def packing_output_report(
         conds.append(PackingOrder.status.in_(statuses))
     if operator_user_id:
         conds.append(PackingCompletion.operator_user_id == operator_user_id)
+    if item:
+        conds.append(PackingOrder.item_id.in_(_items_matching(item)))
 
     if (group_by or "").lower() == "operator":
         return await _packing_operator_report(db, conds, start_date, end_date, statuses)

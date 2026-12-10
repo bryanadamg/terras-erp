@@ -91,6 +91,15 @@ def test_log_pegs_to_the_machine_picked_on_it_not_the_wos_group(client, auth_hea
     assert by_wc[loom_id]["qty_good"] == 4
     assert group_id not in by_wc
 
+    # Item search narrows the rows and totals to that item's output.
+    def _item(q):
+        return client.get(
+            f"/api/reports/machine-output?group_id={group_id}&include_idle=false&item={q}", headers=auth_headers,
+        ).json()
+    hit = _item(f"pr-fg-{tag}")
+    assert [r["work_center_id"] for r in hit["rows"]] == [loom_id] and hit["totals"]["qty_good"] == 4
+    assert _item("no-such-item")["rows"] == []
+
 
 def test_excel_export_needs_the_export_grant_and_keeps_formulas_as_text(user_factory, client):
     import io
