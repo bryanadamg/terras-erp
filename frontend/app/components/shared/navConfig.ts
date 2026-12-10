@@ -54,7 +54,7 @@ export const NAV_SECTIONS: NavSection[] = [
     },
     {
         key: 'inventory', label: 'Inventory', i18nKey: 'inventory', icon: 'bi-box-seam', accent: 'blue',
-        permissions: ['item.view', 'attribute.view', 'category.view', 'uom.view', 'stock_on_hand.view', 'lot.view', 'location.view', 'combo_library.view', 'packaging_type.view', 'booking_stock.view'],
+        permissions: ['item.view', 'attribute.view', 'category.view', 'uom.view', 'stock_on_hand.view', 'lot.view', 'location.view', 'combo_library.view', 'packaging_type.view', 'booking_stock.view', 'material_usage.view'],
         items: [
             { tab: 'inventory', label: 'Item Inventory', i18nKey: 'item_inventory', icon: 'bi-list-check', permission: 'item.view' },
             { tab: 'item-metadata', label: 'Attributes', i18nKey: 'attributes', icon: 'bi-tag', permission: ['attribute.view', 'category.view', 'uom.view'] },
@@ -72,6 +72,7 @@ export const NAV_SECTIONS: NavSection[] = [
             // so the URL matches the nav slug instead of redirecting.
             { tab: 'stock', label: 'Stock On-Hand', i18nKey: 'stock_on_hand', icon: 'bi-boxes', permission: 'stock_on_hand.view' },
             { tab: 'booking-stock', label: 'Booking Stock', i18nKey: 'booking_stock', icon: 'bi-bookmark-check', permission: 'booking_stock.view' },
+            { tab: 'material-usage', label: 'Material Usage', i18nKey: 'material_usage', icon: 'bi-graph-down-arrow', permission: 'material_usage.view' },
             { tab: 'locations', label: 'Locations', i18nKey: 'locations', icon: 'bi-geo-alt', permission: 'location.view' },
         ],
     },

@@ -64,6 +64,7 @@ export const PERMISSION_MATRIX: PermissionMatrixSection[] = [
             { resource: 'quarantine', label: 'Quarantine Packing' },
             { resource: 'stock_on_hand', label: 'Stock In Hand', scope: 'category' },
             { resource: 'booking_stock', label: 'Booking Stock' },
+            { resource: 'material_usage', label: 'Material Usage' },
             { resource: 'location', label: 'Location' },
             { resource: 'stock_ledger', label: 'Stock Ledger' },
         ],
@@ -138,6 +139,7 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     quarantine: [A('set_status', 'Set Status'), A('export', 'Export Excel'), VIEW],
     stock_on_hand: [CREATE, A('adjust', 'Adjust'), A('move', 'Move'), A('export', 'Export Excel'), VIEW],
     booking_stock: [A('export', 'Export Excel'), VIEW],
+    material_usage: [A('export', 'Export Excel'), VIEW],
     location: [CREATE, EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     stock_ledger: [A('print', 'Print'), A('export', 'Export Excel'), VIEW],
 
