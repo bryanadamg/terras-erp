@@ -15,6 +15,13 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.25.1] - 2026-12-11
+
+### Fixed
+- The dashboard flow canvas, Weaving Monitor machine grid, dispatch list, purchase report, and customer and supplier lists sit on the light window body below their rows instead of a beige frame
+- Section home pages open in the standard window on the light body instead of a beige block
+- Signed-out screens fill the whole page with the login blue, so there's no white flash on the redirect to login and no grey bar under the backdrop
+
 ## [1.25.0] - 2026-12-10
 
 ### Added
