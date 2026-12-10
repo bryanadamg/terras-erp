@@ -108,9 +108,11 @@ export default function RootLayout({
         {/* No session → /login before first paint. The server can't see the
             localStorage token, so it renders the boot shell for every route;
             without this a logged-out cold start sat on that skeleton until the
-            JS arrived and MainLayout's redirect ran. */}
+            JS arrived and MainLayout's redirect ran. The page is painted login
+            blue meanwhile (globals.css .login-canvas) — hiding <html> outright
+            fell back to the browser's white canvas. */}
         <script suppressHydrationWarning dangerouslySetInnerHTML={{ __html:
-          `try{var p=location.pathname;if(!localStorage.getItem('access_token')&&p!=='/login'&&p.indexOf('/docs')!==0){document.documentElement.style.display='none';location.replace('/login')}}catch(e){}`
+          `try{var p=location.pathname;if(!localStorage.getItem('access_token')&&p!=='/login'&&p.indexOf('/docs')!==0){document.documentElement.className+=' login-canvas auth-redirect';location.replace('/login')}}catch(e){}`
         }} />
       </head>
       <body>

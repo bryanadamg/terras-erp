@@ -14,6 +14,7 @@ import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { LV_XP_FONT, lvBtn, lvInput, lvTd, lvLabel, lvRow, lvSubTh, lvSubTd, lvSubTable, EMPTY_DASH, lvTh, lvThead, ResizableTable } from '../shared/listViewTheme';
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHECK_COL_W } from '@bryanadamg/terras-ui/components/Table';
 import { ShellWindow, SearchField } from '../shared/shellTheme';
+import UIWindow from '@bryanadamg/terras-ui/components/Window';
 import ExportExcelButton, { xlsDateTime } from '../shared/ExportExcelButton';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
@@ -340,7 +341,7 @@ export default function DispatchView() {
                 </div>
             )}
 
-            <div style={{ flex: 1, overflow: 'auto' }}>
+            <UIWindow.Body>
                 <ResizableTable data-cols="shipments" style={{ width: '100%', borderCollapse: 'collapse', fontFamily: xpFont, fontSize: 11 }}>
                     <thead>
                         <tr>
@@ -493,7 +494,7 @@ export default function DispatchView() {
                         })}
                     </tbody>
                 </ResizableTable>
-            </div>
+            </UIWindow.Body>
             {showShipments && <Pager page={page} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} hideWhenEmpty />}
         </>
     );

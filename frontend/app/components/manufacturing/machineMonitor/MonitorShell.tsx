@@ -5,6 +5,7 @@ import { xpFont } from '../../shared/xpTheme';
 import { CardGridSkeleton, SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { ShellWindow, RefreshButton } from '../../shared/shellTheme';
+import UIWindow from '@bryanadamg/terras-ui/components/Window';
 
 /**
  * The window both machine monitors live in: toolbar (summary + actions), a chip bar
@@ -47,9 +48,9 @@ export const MonitorShell = ({
                         : chipBar}
                 </div>
             )}
-            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 8, background: '#ece9d8'}}>
+            <UIWindow.Body style={{ padding: 8 }}>
                 {children}
-            </div>
+            </UIWindow.Body>
         </ShellWindow>
     </div>
 );
