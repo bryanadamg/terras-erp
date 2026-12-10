@@ -8,7 +8,8 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { xpFont, StatusChip, CodeChip, CODE_FONT } from '../shared/xpTheme';
 import { NAV_SECTIONS, navLabel, NavSection } from '../shared/navConfig';
 import { lvThead, lvZebra } from '../shared/listViewTheme';
-import { TITLE_TONES } from '../shared/shellTheme';
+import { TITLE_TONES, ShellWindow } from '../shared/shellTheme';
+import UIWindow from '@bryanadamg/terras-ui/components/Window';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Section Home — a focused mini-dashboard per sidebar section. Reuses the data
@@ -219,7 +220,9 @@ export default function SectionHomeView({ sectionKey }: { sectionKey: string }) 
   const go = (tab: string) => router.push(`/${tab}`);
 
   return (
-    <div className="fade-in" style={{ fontFamily: xpFont, fontSize: 11, background: '#ece9d8', padding: 4 }}>
+    // In the same window every page sits in; Window.Body is the light pane, not the frame's beige.
+    <ShellWindow fill="page" className="fade-in">
+    <UIWindow.Body style={{ fontFamily: xpFont, fontSize: 11, padding: 4 }}>
       {/* title bar */}
       <div
         style={{
@@ -299,6 +302,7 @@ export default function SectionHomeView({ sectionKey }: { sectionKey: string }) 
           </button>
         ))}
       </div>
-    </div>
+    </UIWindow.Body>
+    </ShellWindow>
   );
 }
