@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Next-generation modular manufacturing system',
     start_url: '/',
     display: 'standalone',
-    background_color: '#ffffff',
+    background_color: '#0a246a',
     theme_color: '#0058e6',
     orientation: 'any',
     icons: [

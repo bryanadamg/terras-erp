@@ -15,6 +15,9 @@ const LAST_USERNAME_KEY = 'teras_last_username';
 
 // LoginScreen's own backdrop expression (terras-ui LoginScreen.js screenStyle).
 const LOGIN_BG = cssVar('login-bg', 'linear-gradient(135deg, #0d1f5c 0%, #1a3fa8 40%, #0a246a 100%)');
+// Paints the page under every sign-in state login blue too (globals.css
+// .login-canvas), so no strip the backdrop misses shows the grey app body.
+const LOGIN_CANVAS = <span className="login-canvas" hidden />;
 
 type SystemStatus = 'checking' | 'ok' | 'degraded' | 'offline';
 
@@ -113,16 +116,16 @@ export default function LoginPage() {
     // Splash only once the wait has earned it; below SHOW_DELAY the screen shows
     // the login backdrop rather than flashing. `showBoot` can outlast `booting` —
     // that's the min-visible floor holding a splash that did appear.
-    if (showBoot) return <BootSplash phase={mounted ? bootPhase : 'hydrating'} />;
+    if (showBoot) return <>{LOGIN_CANVAS}<BootSplash phase={mounted ? bootPhase : 'hydrating'} /></>;
     // The backdrop, not `null`: this is also the server-rendered HTML (`mounted`
     // is false there), and an empty body is a white page until the JS arrives.
     // Same token and fallback LoginScreen paints, so the form lands on it with
     // nothing changing colour — and a token holder about to be redirected still
     // never sees the form.
-    if (booting) return <div style={{ minHeight: cssVar('app-vh'), background: LOGIN_BG }} />;
+    if (booting) return <>{LOGIN_CANVAS}<div style={{ minHeight: cssVar('app-vh'), background: LOGIN_BG }} /></>;
 
     return (
-        <LoginScreen
+        <>{LOGIN_CANVAS}<LoginScreen
             module="ERP"
             blurb={<>Production · Stock · Sales<br />BOM · Work Orders · Reports</>}
             docsHref="/docs"
@@ -148,6 +151,6 @@ export default function LoginPage() {
             status={systemStatus}
             version={version ?? undefined}
             lastUpdated={lastUpdated}
-        />
+        /></>
     );
 }

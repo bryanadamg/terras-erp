@@ -108,7 +108,9 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     const canFetch = !mounted || !!localStorage.getItem('access_token');
 
     // Protect all other routes
-    if (!booting && !currentUser) return null;
+    // Signed out (stale token, logout) while router.push('/login') lands: the
+    // marker paints the page login blue (globals.css) instead of the grey body.
+    if (!booting && !currentUser) return <span className="login-canvas" hidden />;
 
     // Route guard — hiding a sidebar leaf never stopped a typed URL, so the route
     // itself is checked against the same navConfig permissions the sidebar uses.

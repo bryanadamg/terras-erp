@@ -48,6 +48,25 @@
    back to 1 by that sheet.
    ============================================================ */
 
+/* Signed-out canvas: the page itself is the login blue, not just the backdrop
+   div on it, so whatever that div doesn't reach (iOS toolbar resize, zoomed
+   viewport units, overscroll) is still blue instead of a grey/white bar.
+   `.login-canvas` goes on <html> from the head redirect script, or is rendered
+   as a hidden marker by the login page and MainLayout's signed-out frame —
+   :has() drops it again the moment that marker unmounts. */
+html.login-canvas,
+html:has(.login-canvas) {
+  background: var(--terras-login-bg, #0a246a) fixed;
+}
+html.login-canvas body,
+html:has(.login-canvas) body {
+  background: transparent;
+}
+/* Head script is already replacing the page with /login: paint only the canvas. */
+html.auth-redirect body {
+  display: none;
+}
+
 body {
   background-color: var(--bg-color);
   color: var(--text-color);
