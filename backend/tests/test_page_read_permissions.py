@@ -4,11 +4,10 @@ Same bug as the pick list (sales order lines) and Dyeing Orders (work order list
 the page opened, a shared read behind it demanded another module's view, and the
 screen came up silently empty. Anything but 403 means the gate let the call in.
 """
-import uuid
-
 import pytest
 
-X = str(uuid.uuid4())
+# Fixed, not uuid4(): xdist workers must collect identical test ids.
+X = "00000000-0000-4000-8000-000000000000"
 CASES = [
     # Pack dialog / Kartu Packing / New Packing Order lot lists
     ("packing_order.log", f"/api/batches?limit=1"),
