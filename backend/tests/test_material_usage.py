@@ -54,3 +54,58 @@ def test_month_usage_counts_production_draws_only(client, auth_headers, user_fac
     _, viewer = user_factory(["booking_stock.view"], "booker")
     assert client.get("/api/stock/material-usage", headers=viewer).status_code == 403
     assert client.get("/api/stock/material-usage", params={"month": "nov"}, headers=auth_headers).status_code == 400
+
+
+def test_location_usage_is_what_left_it(client, auth_headers, async_db_session):
+    """With a location picked, Used is what left it: draws there plus transfers and
+    staging out, net of returns and reversals; bin-to-bin moves inside it and stock
+    moved in from elsewhere don't count."""
+    from app.models.category import Category
+    from app.models.item import Item
+    from app.models.location import Location
+    from app.models.stock_ledger import StockLedger
+
+    tag = str(uuid.uuid4())[:8]
+
+    async def _seed():
+        cat = Category(name=f"Yarn-{tag}")
+        store = Location(code=f"RM-{tag}", name="Raw Material Store")
+        wip = Location(code=f"WIP-{tag}", name="WIP")
+        async_db_session.add_all([cat, store, wip])
+        await async_db_session.flush()
+        bin_ = Location(code=f"RM-{tag}-A1", name="A1", parent_id=store.id)
+        item = Item(code=f"YN-{tag}", name="Yarn 150D", uom="kg", category_id=cat.id)
+        async_db_session.add_all([bin_, item])
+        await async_db_session.flush()
+
+        when = datetime(2026, 11, 10)
+
+        def led(loc, qty, ref, ref_id="x", group=None):
+            return StockLedger(item_id=item.id, location_id=loc.id, qty_change=qty, reference_type=ref,
+                               reference_id=ref_id, transfer_group_id=group, created_at=when)
+        out, back, inner, inbound = (uuid.uuid4() for _ in range(4))
+        wo = str(uuid.uuid4())
+        async_db_session.add_all([
+            led(store, -40, "Transfer", group=out), led(wip, 40, "Transfer", group=out),         # out: 40
+            led(wip, -15, "Transfer Reversal", str(out)), led(store, 15, "Transfer Reversal", str(out)),  # 15 back
+            led(store, -20, "Transfer", group=inner), led(bin_, 20, "Transfer", group=inner),    # internal: 0
+            led(wip, -9, "Transfer", group=inbound), led(store, 9, "Transfer", group=inbound),   # moved in: 0
+            led(bin_, -12, "Staging", wo), led(wip, 12, "Staging", wo),                          # staged out 12
+            led(wip, -2, "Staging", wo), led(bin_, 2, "Staging", wo),                            # 2 returned
+            led(store, -3, "Manufacturing Order"),                                               # drawn there: 3
+            led(wip, -100, "Manufacturing Order"),                                               # drawn elsewhere
+        ])
+        await async_db_session.flush()
+        return str(cat.id), f"{store.id},{bin_.id}"
+
+    cat_id, locs = client.portal.call(_seed)
+
+    res = client.get("/api/stock/material-usage",
+                     params={"month": "2026-11", "category_id": cat_id, "location_id": locs}, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    [row] = res.json()["rows"]
+    assert row["qty_used"] == 40 - 15 + 12 - 2 + 3
+
+    [all_locs] = client.get("/api/stock/material-usage",
+                            params={"month": "2026-11", "category_id": cat_id}, headers=auth_headers).json()["rows"]
+    assert all_locs["qty_used"] == 103

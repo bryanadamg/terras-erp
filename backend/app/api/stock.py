@@ -1522,6 +1522,7 @@ _USAGE_REF_TYPES = ("Manufacturing Order", "Work Order", "PACKING_MATERIAL")
 
 async def _material_usage_rows(
     db: AsyncSession, month: Optional[str], tz: str, search: Optional[str], category_id: Optional[str], user,
+    location_id: Optional[str] = None,
 ) -> tuple[str, list[dict]]:
     """Per item: stock on hand, open PO qty and open-MO requirement as of now, plus
     what production used in `month` (YYYY-MM, the viewer's local calendar month).
@@ -1530,9 +1531,15 @@ async def _material_usage_rows(
     Stock's demand (outstanding component need of every ongoing MO), so the two
     screens can't disagree. With no category picked, items with nothing in any
     column are left out — otherwise every item master row would list as zeros.
+
+    With `location_id` (a location plus its descendants, comma-separated), Stock is
+    what sits there and Used is what left it in the month: production draws made
+    there, plus stock transferred or staged out of it, net of what came back. A move
+    between two bins inside the location nets to zero, and stock moved in from
+    elsewhere is not negative usage. Open PO and Required stay plant-wide.
     """
     from datetime import timedelta, timezone
-    from sqlalchemy import or_, and_
+    from sqlalchemy import or_, and_, case, String
     from app.models.category import Category
     from app.models.purchase import PurchaseOrderLine
     from app.models.stock_ledger import StockLedger
@@ -1564,9 +1571,11 @@ async def _material_usage_rows(
     if not ids:
         return f"{y:04d}-{m:02d}", []
 
+    locs = [_uuid.UUID(c.strip()) for c in (location_id or "").split(",") if c.strip()]
     on_hand = dict((await db.execute(
         select(StockBalance.item_id, func.sum(StockBalance.qty))
-        .where(StockBalance.item_id.in_(ids)).group_by(StockBalance.item_id)
+        .where(StockBalance.item_id.in_(ids), *([StockBalance.location_id.in_(locs)] if locs else []))
+        .group_by(StockBalance.item_id)
     )).all())
     po_open = dict((await db.execute(
         select(PurchaseOrderLine.item_id, func.sum(PurchaseOrderLine.qty - PurchaseOrderLine.qty_received))
@@ -1587,8 +1596,34 @@ async def _material_usage_rows(
                 and_(StockLedger.reference_type.in_(_USAGE_REF_TYPES), StockLedger.qty_change < 0),
                 and_(StockLedger.reference_type == "Log Void", StockLedger.qty_change > 0),
             ),
+            *([StockLedger.location_id.in_(locs)] if locs else []),
         ).group_by(StockLedger.item_id)
     )).all())
+    if locs:
+        # Net each move's legs inside the location: an internal move sums to 0, a
+        # move out to -qty. A transfer or staging is keyed by its group / work order;
+        # a reversal by the transfer it undoes (its reference_id).
+        kind = case(
+            (StockLedger.reference_type.in_(("Staging", "Staging On Line")), "Staging"),
+            else_=StockLedger.reference_type,
+        )
+        key = func.coalesce(func.cast(StockLedger.transfer_group_id, String), StockLedger.reference_id)
+        for item_id, k, net in (await db.execute(
+            select(StockLedger.item_id, kind, func.sum(StockLedger.qty_change))
+            .where(
+                StockLedger.item_id.in_(ids), StockLedger.location_id.in_(locs),
+                StockLedger.created_at >= start_utc, StockLedger.created_at < end_utc,
+                StockLedger.reference_type.in_(("Transfer", "Transfer Reversal", "Staging", "Staging On Line")),
+            ).group_by(StockLedger.item_id, kind, key)
+        )).all():
+            net = float(net)
+            if k == "Transfer Reversal":
+                # Undoing a move out puts it back (+); undoing a move in is not usage.
+                used[item_id] = float(used.get(item_id) or 0) - max(net, 0.0)
+            else:
+                # Out (-) is usage; a net inflow (moved in, or returned more than
+                # staged this month) is not negative usage.
+                used[item_id] = float(used.get(item_id) or 0) + max(-net, 0.0)
     required: dict = {}
     for r in await booking_rows_cached():
         required[r.item_id] = required.get(r.item_id, 0.0) + float(r.qty_required)
@@ -1615,12 +1650,13 @@ async def get_material_usage(
     tz: str = Query("Asia/Jakarta", description="Timezone whose calendar month is meant"),
     search: Optional[str] = Query(None, description="Item code or name contains"),
     category_id: Optional[str] = Query(None, description="Item category id, or comma-separated ids (a category plus its descendants)"),
+    location_id: Optional[str] = Query(None, description="Location id, or comma-separated ids (a location plus its descendants): stock there and usage out of it"),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_permission("material_usage.view")),
 ):
     """Material Usage report: stock, open PO and open-MO requirement now, and the
     month's production usage, per item — the legacy pemakaian stock report."""
-    month_key, rows = await _material_usage_rows(db, month, tz, search, category_id, current_user)
+    month_key, rows = await _material_usage_rows(db, month, tz, search, category_id, current_user, location_id)
     return {"month": month_key, "rows": rows}
 
 
@@ -1630,13 +1666,14 @@ async def export_material_usage(
     tz: str = Query("Asia/Jakarta"),
     search: Optional[str] = Query(None),
     category_id: Optional[str] = Query(None),
+    location_id: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_permission("material_usage.export")),
 ):
-    month_key, rows = await _material_usage_rows(db, month, tz, search, category_id, current_user)
+    month_key, rows = await _material_usage_rows(db, month, tz, search, category_id, current_user, location_id)
     return xlsx_response(
         "Material Usage",
-        ["Item Code", "Item Name", "Category", "UOM", "Stock", "Open PO", f"Used {month_key}", "Required (open MOs)"],
+        ["Item Code", "Item Name", "Category", "UOM", "Stock", "Open PO", f"{'Out' if location_id else 'Used'} {month_key}", "Required (open MOs)"],
         ([r["item_code"], r["item_name"], r["category_name"], r["uom"],
           r["qty_on_hand"], r["qty_po_open"], r["qty_used"], r["qty_required"]] for r in rows),
         f"material-usage-{month_key}",
