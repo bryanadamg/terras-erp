@@ -242,6 +242,9 @@ def _sample_conditions(
             func.lower(SampleRequest.project).like(like),
             func.lower(SampleRequest.customer_article_code).like(like),
             func.lower(SampleRequest.internal_article_code).like(like),
+            SampleRequest.customer_id.in_(
+                select(Partner.id).where(func.lower(Partner.name).like(like))
+            ),
             # The item a variant was converted into (colors[].item_code).
             SampleRequest.id.in_(
                 select(SampleColor.sample_request_id)
