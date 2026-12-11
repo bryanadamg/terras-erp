@@ -1518,6 +1518,15 @@ async def export_stock_availability(
 # Ledger rows that are material used up by production, not moved: a production
 # log's component draw (MO/WO) and a packing order's packaging materials.
 _USAGE_REF_TYPES = ("Manufacturing Order", "Work Order", "PACKING_MATERIAL")
+# With a location picked, everything leaving it counts except stock arriving from
+# outside the plant and count corrections — those are neither usage nor moves.
+_NOT_OUTFLOW_REF_TYPES = (
+    "Goods Receipt", "Receipt Void", "Lot Opening", "LEGACY_OPENING",
+    "manual", "adjustment", "MEASURE_VAR", "Beam Leftover Variance",
+)
+# Rows that undo an earlier outflow: a reversed transfer, a voided production log,
+# a beam taken back off the loom.
+_RETURN_REF_TYPES = ("Transfer Reversal", "Log Void", "Beam Dismount")
 
 
 async def _material_usage_rows(
@@ -1596,15 +1605,16 @@ async def _material_usage_rows(
                 and_(StockLedger.reference_type.in_(_USAGE_REF_TYPES), StockLedger.qty_change < 0),
                 and_(StockLedger.reference_type == "Log Void", StockLedger.qty_change > 0),
             ),
-            *([StockLedger.location_id.in_(locs)] if locs else []),
         ).group_by(StockLedger.item_id)
-    )).all())
+    )).all()) if not locs else {}
     if locs:
-        # Net each move's legs inside the location: an internal move sums to 0, a
-        # move out to -qty. A transfer or staging is keyed by its group / work order;
-        # a reversal by the transfer it undoes (its reference_id).
+        # Out of a location: net each movement's legs inside it, so a move between
+        # two of its bins sums to 0 and a move or consumption out of it to -qty —
+        # transfers, staging, beam mounts, QC rejects, disposals, packing, picking and
+        # production draws alike. A transfer is keyed by its group, the rest by type +
+        # reference (the work order, loom, lot or document both legs share).
         kind = case(
-            (StockLedger.reference_type.in_(("Staging", "Staging On Line")), "Staging"),
+            (StockLedger.reference_type == "Staging On Line", "Staging"),
             else_=StockLedger.reference_type,
         )
         key = func.coalesce(func.cast(StockLedger.transfer_group_id, String), StockLedger.reference_id)
@@ -1613,16 +1623,16 @@ async def _material_usage_rows(
             .where(
                 StockLedger.item_id.in_(ids), StockLedger.location_id.in_(locs),
                 StockLedger.created_at >= start_utc, StockLedger.created_at < end_utc,
-                StockLedger.reference_type.in_(("Transfer", "Transfer Reversal", "Staging", "Staging On Line")),
+                StockLedger.reference_type.notin_(_NOT_OUTFLOW_REF_TYPES),
             ).group_by(StockLedger.item_id, kind, key)
         )).all():
             net = float(net)
-            if k == "Transfer Reversal":
-                # Undoing a move out puts it back (+); undoing a move in is not usage.
+            if k in _RETURN_REF_TYPES:
+                # Undoing an outflow puts stock back (+); undoing an inflow (-) is not usage.
                 used[item_id] = float(used.get(item_id) or 0) - max(net, 0.0)
             else:
-                # Out (-) is usage; a net inflow (moved in, or returned more than
-                # staged this month) is not negative usage.
+                # A net inflow (moved in, produced here, or more returned than staged
+                # this month) is not negative usage.
                 used[item_id] = float(used.get(item_id) or 0) + max(-net, 0.0)
     required: dict = {}
     for r in await booking_rows_cached():
@@ -1635,7 +1645,9 @@ async def _material_usage_rows(
             "category_name": i.category_name,
             "qty_on_hand": float(on_hand.get(i.id) or 0),
             "qty_po_open": float(po_open.get(i.id) or 0),
-            "qty_used": float(used.get(i.id) or 0),
+            # A return of an earlier month's outflow (a log voided, a beam dismounted
+            # after month end) offsets this month's usage but never reads as negative.
+            "qty_used": max(float(used.get(i.id) or 0), 0.0),
             "qty_required": float(required.get(i.id) or 0),
         }
         if cats or any(row[k] for k in ("qty_on_hand", "qty_po_open", "qty_used", "qty_required")):

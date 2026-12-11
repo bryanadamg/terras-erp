@@ -57,9 +57,9 @@ def test_month_usage_counts_production_draws_only(client, auth_headers, user_fac
 
 
 def test_location_usage_is_what_left_it(client, auth_headers, async_db_session):
-    """With a location picked, Used is what left it: draws there plus transfers and
-    staging out, net of returns and reversals; bin-to-bin moves inside it and stock
-    moved in from elsewhere don't count."""
+    """With a location picked, Used is what left it — every movement or draw out of
+    it, net of returns, reversals and voids; bin-to-bin moves inside it, stock moved
+    in from elsewhere, receipts and count adjustments don't count."""
     from app.models.category import Category
     from app.models.item import Item
     from app.models.location import Location
@@ -93,7 +93,14 @@ def test_location_usage_is_what_left_it(client, auth_headers, async_db_session):
             led(bin_, -12, "Staging", wo), led(wip, 12, "Staging", wo),                          # staged out 12
             led(wip, -2, "Staging", wo), led(bin_, 2, "Staging", wo),                            # 2 returned
             led(store, -3, "Manufacturing Order"),                                               # drawn there: 3
+            led(store, 1, "Log Void"),                                                           # 1 of it voided
             led(wip, -100, "Manufacturing Order"),                                               # drawn elsewhere
+            led(bin_, -4, "QC_REJECT", "LOT-R"), led(wip, 4, "QC_REJECT", "LOT-R"),              # rejected out: 4
+            led(store, -6, "Beam Mount", "loom"), led(wip, 6, "Beam Mount", "loom"),             # mounted out: 6
+            led(bin_, -5, "Split", "LOT-S"), led(bin_, 5, "Split", "LOT-S"),                     # split in place: 0
+            led(store, 70, "Goods Receipt"), led(store, -2, "adjustment"),                       # not usage
+            StockLedger(item_id=item.id, location_id=store.id, qty_change=2, reference_type="Log Void",
+                        reference_id="x", created_at=datetime(2026, 12, 3)),                      # Dec: void only
         ])
         await async_db_session.flush()
         return str(cat.id), f"{store.id},{bin_.id}"
@@ -104,8 +111,15 @@ def test_location_usage_is_what_left_it(client, auth_headers, async_db_session):
                      params={"month": "2026-11", "category_id": cat_id, "location_id": locs}, headers=auth_headers)
     assert res.status_code == 200, res.text
     [row] = res.json()["rows"]
-    assert row["qty_used"] == 40 - 15 + 12 - 2 + 3
+    assert row["qty_used"] == 40 - 15 + 12 - 2 + 3 - 1 + 4 + 6
+    assert row["qty_on_hand"] == 0  # no balances seeded: stock is read for the location only
 
     [all_locs] = client.get("/api/stock/material-usage",
                             params={"month": "2026-11", "category_id": cat_id}, headers=auth_headers).json()["rows"]
-    assert all_locs["qty_used"] == 103
+    assert all_locs["qty_used"] == 102  # plant-wide: production draws net of voids only
+
+    # December only sees November's draw voided back: no usage, not negative usage.
+    for params in ({}, {"location_id": locs}):
+        [dec] = client.get("/api/stock/material-usage", headers=auth_headers,
+                           params={"month": "2026-12", "category_id": cat_id, **params}).json()["rows"]
+        assert dec["qty_used"] == 0
