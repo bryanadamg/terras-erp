@@ -39,3 +39,23 @@ def test_open_link_finds_its_page_under_the_views_default_sort(client, auth_head
     }, headers=auth_headers)
     assert res.status_code == 200, res.text
     assert (res.json().get("focus_page") or 1) > 1
+
+
+def test_lab_dip_search_finds_customer_name(client, auth_headers, async_db_session):
+    from app.models.partner import Partner
+    sfx = uuid.uuid4().hex[:8]
+
+    async def _seed():
+        cust = Partner(name=f"PT Celup {sfx}", type="CUSTOMER")
+        async_db_session.add(cust)
+        await async_db_session.flush()
+        return str(cust.id)
+
+    cust_id = client.portal.call(_seed)
+    item = client.post("/api/items", json={"code": f"LDC-{sfx}", "name": "Ldc", "uom": "KG"}, headers=auth_headers).json()["id"]
+    req = client.post("/api/lab-dips", json={"kind": "FG", "customer_id": cust_id,
+                                             "items": [{"item_id": item, "order": 0}]}, headers=auth_headers)
+    assert req.status_code == 200, req.text
+    res = client.get("/api/lab-dips", params={"search": f"celup {sfx}"}, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert [x["code"] for x in res.json()["items"]] == [req.json()["code"]]

@@ -255,6 +255,7 @@ def _labdip_conditions(
             func.lower(LabDipRequest.color_standard).like(like),
             func.lower(LabDipRequest.customer_article_code).like(like),
             func.lower(LabDipRequest.internal_article_code).like(like),
+            LabDipRequest.customer_id.in_(select(Partner.id).where(func.lower(Partner.name).like(like))),
             select(LabDipLine.id).where(line, func.lower(LabDipLine.color_name).like(like)).correlate(LabDipRequest).exists(),
             select(Color.id).where(Color.id == LabDipRequest.color_id, color_hit).correlate(LabDipRequest).exists(),
             select(Color.id).join(LabDipLine, LabDipLine.color_id == Color.id).where(line, color_hit).correlate(LabDipRequest).exists(),
