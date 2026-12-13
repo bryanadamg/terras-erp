@@ -158,7 +158,7 @@ export default function MobileManufacturingView({
     };
 
     return (
-        <div>
+        <div style={{ padding: '0 12px 12px' }}>
             <MobileCaption
                 style={{ marginTop: 4 }}
                 right={

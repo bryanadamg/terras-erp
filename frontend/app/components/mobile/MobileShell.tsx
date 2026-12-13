@@ -8,6 +8,7 @@ import { HeaderButton, HeaderSelect } from '@bryanadamg/terras-ui/components/Hea
 import LogoutButton from '@bryanadamg/terras-ui/components/LogoutButton';
 import { useUser } from '../../context/UserContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useTheme } from '../../context/ThemeContext';
 import { routeTitle } from '../shared/navConfig';
 import AppLoadBar from '../shared/AppLoadBar';
 import PixelAvatar from '../shared/PixelAvatar';
@@ -31,6 +32,9 @@ function getActiveTab(pathname: string): string {
     if (pathname === '/stock' || pathname === '/inventory') return 'stock';
     return '';
 }
+
+// `.terras-touch` makes the language select a 44px field; the two buttons match it.
+const TOUCH_BTN: React.CSSProperties = { height: 44, minWidth: 44, borderRadius: 8, justifyContent: 'center' };
 
 type ScreenHeaderSpec = Pick<MobileHeaderProps, 'title' | 'subtitle' | 'onBack' | 'right'>;
 const ScreenHeaderContext = React.createContext<((spec: ScreenHeaderSpec | null) => void) | null>(null);
@@ -62,6 +66,7 @@ export default function MobileShell({
     const pathname = usePathname();
     const { currentUser, logout } = useUser();
     const { language, setLanguage, t } = useLanguage();
+    const { uiStyle } = useTheme();
     const activeTab = getActiveTab(pathname);
     const [screen, setScreen] = React.useState<ScreenHeaderSpec | null>(null);
 
@@ -88,11 +93,12 @@ export default function MobileShell({
                             <option value="en">EN</option>
                             <option value="id">ID</option>
                         </HeaderSelect>
-                        <HeaderButton data-testid="user-dropdown" onClick={() => router.push('/settings')} title="Settings"
+                        <HeaderButton data-testid="user-dropdown" onClick={() => router.push('/settings')} title="Settings" style={TOUCH_BTN}
                             icon={<PixelAvatar avatarId={currentUser?.avatar_id} seed={currentUser?.username} template={currentUser?.role?.default_avatar_id} size={16} />}>
                             <span data-testid="username-display">{currentUser?.username}</span>
                         </HeaderButton>
-                        <LogoutButton onClick={logout} icon={<i className="bi bi-box-arrow-right" aria-hidden="true" />} />
+                        <LogoutButton onClick={logout} aria-label="Logout" style={TOUCH_BTN}
+                            icon={<i className="bi bi-box-arrow-right" aria-hidden="true" />}>{null}</LogoutButton>
                     </>
                 )}
             />
@@ -103,7 +109,10 @@ export default function MobileShell({
     return (
         <ScreenHeaderContext.Provider value={setScreen}>
             <Shell
-                className="terras-touch"
+                // ui-style-* scopes terras-ui's classic tokens (toggle and button
+                // fills) — without it a selected filter chip or a primary button
+                // is white text on nothing, as the desktop's app-container provides it.
+                className={`terras-touch ui-style-${uiStyle}`}
                 header={header}
                 pageKey={pathname}
                 tabs={TABS.map(tab => ({
