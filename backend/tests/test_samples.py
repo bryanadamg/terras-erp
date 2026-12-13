@@ -182,3 +182,22 @@ def test_unread_filter_narrows_the_whole_page(client, auth_headers):
 
     for sid in (read_id, unread_id):
         client.delete(f"/api/samples/{sid}", headers=auth_headers)
+
+
+def test_sample_search_finds_customer_name(client, auth_headers, async_db_session):
+    import uuid
+    from app.models.partner import Partner
+    from app.models.sample import SampleRequest
+    tag = uuid.uuid4().hex[:8]
+
+    async def _seed():
+        cust = Partner(name=f"PT Elastic {tag}", type="CUSTOMER")
+        async_db_session.add(cust)
+        await async_db_session.flush()
+        async_db_session.add(SampleRequest(code=f"SMP-{tag}", customer_id=cust.id))
+        await async_db_session.flush()
+
+    client.portal.call(_seed)
+    res = client.get("/api/samples", params={"search": f"elastic {tag}"}, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert [s["code"] for s in res.json()["items"]] == [f"SMP-{tag}"]

@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { CodeChip, CODE_FONT, xpFont as XP_FONT } from '../shared/xpTheme';
+import { CodeChip, CODE_FONT } from '../shared/xpTheme';
+import { SearchField } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
-import { MOBILE_BG, MobilePanel, MobileToolbar, MobileSearchField, MobileEmpty, mobileCard, mobileInset } from './mobileTheme';
+import { MobileCaption, MobileList, MobileRow } from '@bryanadamg/terras-ui/components/MobileList';
+import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
 
 interface StockEntry {
     item_id: string;
@@ -60,114 +62,102 @@ export default function MobileStockView({ items, locations, stockBalance }: Mobi
     };
 
     return (
-        <div style={{ background: MOBILE_BG, padding: 10 }}>
-            <MobilePanel
-                icon="bi-box-seam-fill"
-                title="Stock Balances"
-                tone={outOfStock > 0 ? 'red' : 'blue'}
-                pad={0}
+        <div style={{ padding: '0 12px 12px' }}>
+            <MobileCaption
                 right={outOfStock > 0 && (
-                    <span style={{ fontFamily: XP_FONT, fontSize: 11 }}>{outOfStock} out of stock</span>
+                    <span style={{ color: '#cc0000' }}>{outOfStock} out of stock</span>
                 )}
             >
-                {/* Toolbar: same search control the desktop list views use */}
-                <MobileToolbar>
-                    <MobileSearchField value={search} onChange={setSearch} placeholder="Search item or SKU..." />
-                    <ToolbarCount right>{filtered.length} items</ToolbarCount>
-                </MobileToolbar>
+                <i className="bi bi-box-seam-fill" style={{ marginRight: 5 }} aria-hidden="true" />Stock Balances
+            </MobileCaption>
 
-                <div style={{ padding: 8 }}>
-                    {filtered.length === 0 ? (
-                        <MobileEmpty>No items found</MobileEmpty>
-                    ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                            {filtered.map(({ item, total, entries }) => {
-                                const isExpanded = expandedItem === item.id;
-                                return (
-                                    <div key={item.id}>
-                                        <div
-                                            onClick={() => setExpandedItem(isExpanded ? null : item.id)}
-                                            style={mobileCard({
-                                                padding: '10px 12px',
-                                                display: 'flex',
-                                                justifyContent: 'space-between',
-                                                alignItems: 'center',
-                                                borderLeft: `4px solid ${qtyColor(total)}`,
-                                                cursor: 'pointer',
-                                            })}
-                                        >
-                                            <div style={{ minWidth: 0 }}>
-                                                <div style={{ fontFamily: XP_FONT, fontSize: 13, fontWeight: 'bold', color: '#000', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                    {item.name}
-                                                </div>
-                                                {item.sku && (
-                                                    <CodeChip code={item.sku} tier={2} style={{ display: 'block', fontSize: 10, marginTop: 1 }} />
-                                                )}
-                                                {total <= 0 && (
-                                                    <div style={{ fontFamily: XP_FONT, fontSize: 10, color: '#cc0000', fontWeight: 'bold', marginTop: 1 }}>
-                                                        <i className="bi bi-exclamation-triangle-fill" style={{ marginRight: 3 }} />OUT OF STOCK
-                                                    </div>
-                                                )}
+            {/* Search: same control the desktop list views use */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                    <SearchField value={search} onChange={setSearch} placeholder="Search item or SKU..." style={{ width: '100%' }} />
+                </div>
+                <ToolbarCount>{filtered.length} items</ToolbarCount>
+            </div>
+
+            {filtered.length === 0 ? (
+                <MobileList><EmptyState message="No items found" /></MobileList>
+            ) : (
+                <MobileList>
+                    {filtered.map(({ item, total, entries }) => {
+                        const isExpanded = expandedItem === item.id;
+                        return (
+                            <div key={item.id}>
+                                <MobileRow
+                                    onClick={() => setExpandedItem(isExpanded ? null : item.id)}
+                                    chevron={false}
+                                    style={{ borderLeft: `4px solid ${qtyColor(total)}` }}
+                                    title={item.name}
+                                    meta={(item.sku || total <= 0) ? <>
+                                        {item.sku && (
+                                            <CodeChip code={item.sku} tier={2} style={{ fontSize: 10, marginRight: 6 }} />
+                                        )}
+                                        {total <= 0 && (
+                                            <span style={{ fontSize: 10, color: '#cc0000', fontWeight: 'bold' }}>
+                                                <i className="bi bi-exclamation-triangle-fill" style={{ marginRight: 3 }} />OUT OF STOCK
+                                            </span>
+                                        )}
+                                    </> : undefined}
+                                    trail={<>
+                                        <div style={{ textAlign: 'right' }}>
+                                            <div style={{ fontFamily: CODE_FONT, fontSize: 20, fontWeight: 'bold', color: qtyColor(total), lineHeight: 1 }}>
+                                                {total % 1 === 0 ? total : total.toFixed(2)}
                                             </div>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                                                <div style={{ textAlign: 'right' }}>
-                                                    <div style={{ fontFamily: CODE_FONT, fontSize: 20, fontWeight: 'bold', color: qtyColor(total), lineHeight: 1 }}>
-                                                        {total % 1 === 0 ? total : total.toFixed(2)}
-                                                    </div>
-                                                    <div style={{ fontFamily: XP_FONT, fontSize: 9, color: '#888', textAlign: 'right' }}>
-                                                        {item.uom || 'units'}
-                                                    </div>
-                                                </div>
-                                                <i className={`bi bi-chevron-${isExpanded ? 'up' : 'down'}`} style={{ fontSize: 12, color: '#666' }} />
+                                            <div style={{ fontSize: 10, color: 'var(--terras-mobile-text-3, #6b7486)', textAlign: 'right' }}>
+                                                {item.uom || 'units'}
                                             </div>
                                         </div>
+                                        <i className={`bi bi-chevron-${isExpanded ? 'up' : 'down'}`} style={{ fontSize: 12, color: 'var(--terras-mobile-text-3, #6b7486)' }} />
+                                    </>}
+                                />
 
-                                        {/* Location breakdown */}
-                                        {isExpanded && (
-                                            <div style={{ ...mobileInset(), marginTop: 2 }}>
-                                                {entries.length === 0 ? (
-                                                    <div style={{ padding: '8px 12px', fontFamily: XP_FONT, fontSize: 11, color: '#888' }}>No location data</div>
-                                                ) : (
-                                                    entries.map((entry, i) => (
-                                                        <div
-                                                            key={i}
-                                                            style={{
-                                                                display: 'flex',
-                                                                justifyContent: 'space-between',
-                                                                alignItems: 'center',
-                                                                padding: '7px 12px',
-                                                                borderBottom: i < entries.length - 1 ? '1px solid #e8e6df' : 'none',
-                                                                background: i % 2 === 0 ? '#fff' : '#fafaf8',
-                                                            }}
-                                                        >
-                                                            <div>
-                                                                <div style={{ fontFamily: XP_FONT, fontSize: 12, color: '#333' }}>
-                                                                    <i className="bi bi-geo-alt-fill" style={{ marginRight: 4, color: '#666', fontSize: 10 }} />
-                                                                    {getLocationName(entry.location_id)}
-                                                                </div>
-                                                                {(entry.attribute_value_ids || []).length > 0 && (
-                                                                    <div style={{ fontFamily: XP_FONT, fontSize: 10, color: '#888', marginTop: 1 }}>
-                                                                        {entry.attribute_value_ids!.length} variant attribute{entry.attribute_value_ids!.length > 1 ? 's' : ''}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                            <div style={{ fontFamily: CODE_FONT, fontSize: 14, fontWeight: 'bold', color: qtyColor(parseFloat(String(entry.qty))) }}>
-                                                                {parseFloat(String(entry.qty)) % 1 === 0
-                                                                    ? parseFloat(String(entry.qty))
-                                                                    : parseFloat(String(entry.qty)).toFixed(2)}
-                                                            </div>
+                                {/* Location breakdown */}
+                                {isExpanded && (
+                                    <div style={{ borderTop: '1px solid var(--terras-mobile-row-rule, #eef1f6)', background: 'var(--terras-mobile-ground, #f2f5fb)' }}>
+                                        {entries.length === 0 ? (
+                                            <div style={{ padding: '8px 12px', fontSize: 11, color: 'var(--terras-mobile-text-3, #6b7486)' }}>No location data</div>
+                                        ) : (
+                                            entries.map((entry, i) => (
+                                                <div
+                                                    key={i}
+                                                    style={{
+                                                        display: 'flex',
+                                                        justifyContent: 'space-between',
+                                                        alignItems: 'center',
+                                                        padding: '7px 12px 7px 18px',
+                                                        borderBottom: i < entries.length - 1 ? '1px solid var(--terras-mobile-row-rule, #eef1f6)' : 'none',
+                                                    }}
+                                                >
+                                                    <div>
+                                                        <div style={{ fontSize: 12, color: 'var(--terras-mobile-text-2, #4b5568)' }}>
+                                                            <i className="bi bi-geo-alt-fill" style={{ marginRight: 4, color: 'var(--terras-mobile-text-3, #6b7486)', fontSize: 10 }} />
+                                                            {getLocationName(entry.location_id)}
                                                         </div>
-                                                    ))
-                                                )}
-                                            </div>
+                                                        {(entry.attribute_value_ids || []).length > 0 && (
+                                                            <div style={{ fontSize: 10, color: 'var(--terras-mobile-text-3, #6b7486)', marginTop: 1 }}>
+                                                                {entry.attribute_value_ids!.length} variant attribute{entry.attribute_value_ids!.length > 1 ? 's' : ''}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div style={{ fontFamily: CODE_FONT, fontSize: 14, fontWeight: 'bold', color: qtyColor(parseFloat(String(entry.qty))) }}>
+                                                        {parseFloat(String(entry.qty)) % 1 === 0
+                                                            ? parseFloat(String(entry.qty))
+                                                            : parseFloat(String(entry.qty)).toFixed(2)}
+                                                    </div>
+                                                </div>
+                                            ))
                                         )}
                                     </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
-            </MobilePanel>
+                                )}
+                            </div>
+                        );
+                    })}
+                </MobileList>
+            )}
         </div>
     );
 }

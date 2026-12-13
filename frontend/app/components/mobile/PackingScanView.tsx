@@ -2,10 +2,13 @@
 
 import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
-import { StatusChip, xpFont as XP_FONT } from '../shared/xpTheme';
+import { StatusChip } from '../shared/xpTheme';
 import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
 import { toNum } from '../shared/format';
-import { MOBILE_BG, MobilePanel, MobileScreenBar, MobileButton, MobileNotice } from './mobileTheme';
+import { Button } from '@bryanadamg/terras-ui/components/Button';
+import { Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { MobileCaption, MobileList } from '@bryanadamg/terras-ui/components/MobileList';
+import { ScreenHeader } from './MobileShell';
 import { LotChips } from '../shared/LotChips';
 import { machinesOfCenterType, toMachineOptions } from '../shared/workCenterTree';
 import {
@@ -22,7 +25,7 @@ import { useScannerFocus } from '@bryanadamg/terras-ui/scanner';
 
 
 const xpInput: React.CSSProperties = xpInputBase({ fontSize: 13, height: 'auto', padding: '6px 8px', width: '100%', boxSizing: 'border-box' });
-const xpLabel: React.CSSProperties = { fontFamily: XP_FONT, fontSize: 11, color: '#333', display: 'block', marginBottom: 3 };
+const xpLabel: React.CSSProperties = { fontSize: 11, color: 'var(--terras-mobile-text-2, #333)', display: 'block', marginBottom: 3 };
 
 const num = toNum;
 
@@ -363,41 +366,40 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
     const reset = () => { setPo(null); setUnit(null); setError(null); setLastCartons([]); setManualCode(''); };
 
     return (
-        <div style={{ fontFamily: XP_FONT, background: MOBILE_BG, minHeight: 'var(--app-vh)', padding: 10 }}>
-            <MobileScreenBar
-                icon="bi-box2-fill"
-                title="Packing Scanner"
-                right={<MobileButton compact icon="bi-arrow-left" onClick={onClose}>Back</MobileButton>}
-            />
+        <div className="terras-touch" style={{ background: 'var(--terras-mobile-ground, #f2f5fb)', minHeight: 'var(--app-vh)', padding: 10 }}>
+            <ScreenHeader title="Packing Scanner" onBack={onClose} />
 
             {error && (
-                <MobileNotice tone="red">{error}</MobileNotice>
+                <Callout tone="red">{error}</Callout>
             )}
 
             {!po && !unit && (
                 <>
-                    <MobilePanel icon="bi-camera-fill" title="Scan" style={{ marginBottom: 10 }}>
+                    <MobileCaption>Scan</MobileCaption>
+                    <MobileList style={{ padding: 12, marginBottom: 10 }}>
                         <div id="packing-reader" style={{ width: '100%' }} />
-                    </MobilePanel>
-                    <MobilePanel icon="bi-keyboard-fill" title="Or type a code">
+                    </MobileList>
+                    <MobileCaption>Or type a code</MobileCaption>
+                    <MobileList style={{ padding: 12 }}>
                         <input
                             ref={codeRef}
-                            autoFocus
-                            style={xpInput}
+                            autoFocus className="terras-field" style={xpInput}
                             placeholder="PCK-00001 or PU-20260802-0001"
                             value={manualCode}
                             onChange={e => setManualCode(e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter') resolveCode(manualCode); }}
                         />
-                        <MobileButton tone="launch" icon="bi-arrow-return-left" onClick={() => resolveCode(manualCode)} style={{ marginTop: 8 }}>
+                        <Button size="touch" tone="primary" icon={<i className="bi bi-arrow-return-left" aria-hidden="true" />} onClick={() => resolveCode(manualCode)} style={{ marginTop: 8 }}>
                             Open
-                        </MobileButton>
-                    </MobilePanel>
+                        </Button>
+                    </MobileList>
                 </>
             )}
 
             {unit && (
-                <MobilePanel icon="bi-box2-fill" title={`Carton ${unit.batch_number}`}>
+                <>
+                <MobileCaption>{`Carton ${unit.batch_number}`}</MobileCaption>
+                <MobileList style={{ padding: 12 }}>
                     <Row label="Item" value={`${unit.item_name || ''} (${unit.item_code || ''})`} />
                     {/* What is actually in the box: shade/combo off the carton's stock
                         key, size stamped on it at packing. The whole point of the
@@ -414,18 +416,15 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                     <Row label="Location" value={unit.location_name || '—'} />
                     <Row label="Packing order" value={unit.packing_order_code || '—'} />
                     <Row label="Quality" value={unit.quality_status} />
-                    <MobileButton icon="bi-upc-scan" onClick={reset} style={{ marginTop: 10 }}>Scan another</MobileButton>
-                </MobilePanel>
+                    <Button size="touch" icon={<i className="bi bi-upc-scan" aria-hidden="true" />} onClick={reset} style={{ marginTop: 10 }}>Scan another</Button>
+                </MobileList>
+                </>
             )}
 
             {po && (
                 <>
-                    <MobilePanel
-                        icon="bi-clipboard-check-fill"
-                        title={po.code}
-                        right={<StatusChip status={po.status} />}
-                        style={{ marginBottom: 10 }}
-                    >
+                    <MobileCaption right={<StatusChip status={po.status} />}>{po.code}</MobileCaption>
+                    <MobileList style={{ padding: 12, marginBottom: 10 }}>
                         <Row label="Item" value={`${po.item_name || ''} (${po.item_code || ''})`} />
                         <Row label="Colour" value={po.color_name || '—'} />
                         <Row label="Sales order" value={po.sales_order_code || 'to stock'} />
@@ -447,10 +446,10 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                             ? `${num(po.qty_packed_alt).toLocaleString()} ${altUom} (${num(po.qty_packed).toFixed(2)} ${po.item_uom || ''}) · ${po.package_count || 0} ${(po.package_label || 'carton').toLowerCase()}s`
                             : `${num(po.qty_packed).toLocaleString()} · ${po.package_count || 0} ${(po.package_label || 'carton').toLowerCase()}s`} />
                         <Row label="Machine" value={po.work_center_name || 'not assigned'} />
-                    </MobilePanel>
+                    </MobileList>
 
                     {lastCartons.length > 0 && (
-                        <MobileNotice tone="green">
+                        <Callout tone="green">
                             <strong>Packed:</strong>
                             {lastCartons.map((u: any) => (
                                 <div key={u.id}>
@@ -462,10 +461,11 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                                 </div>
                             ))}
                             <div style={{ marginTop: 4, fontSize: 11 }}>Print these labels from the desktop Packing Orders screen.</div>
-                        </MobileNotice>
+                        </Callout>
                     )}
 
-                    <MobilePanel icon="bi-pencil-square" title="Log packing">
+                    <MobileCaption>Log packing</MobileCaption>
+                    <MobileList style={{ padding: 12 }}>
                         {hasAlt && !weighBasis && (
                             <>
                                 <label style={xpLabel}>
@@ -474,20 +474,20 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                                         {' '}— 1 {altUom} = {altFactor} {po.item_uom || ''}
                                     </span>
                                 </label>
-                                <input type="number" min={0} style={xpInput} value={qtyAlt}
+                                <input type="number" min={0} className="terras-field" style={xpInput} value={qtyAlt}
                                     onChange={e => onQtyAltChange(e.target.value)} />
                             </>
                         )}
                         {weighBasis && (
-                            <MobileNotice tone="blue">
+                            <Callout tone="blue">
                                 Weigh only — type kilos, the {altUom} count follows at
                                 1 {altUom} = {altFactor} {po.item_uom || ''}.
-                            </MobileNotice>
+                            </Callout>
                         )}
                         <label style={{ ...xpLabel, marginTop: hasAlt ? 8 : 0 }}>
                             Qty packed{hasAlt ? ` (${po.item_uom || 'base'})` : ''}
                         </label>
-                        <input type="number" min={0} style={xpInput} value={qty} onChange={e => onQtyChange(e.target.value)} />
+                        <input type="number" min={0} className="terras-field" style={xpInput} value={qty} onChange={e => onQtyChange(e.target.value)} />
                         <label style={{ ...xpLabel, marginTop: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span>
                                 {po.package_label || 'Carton'}s packed &amp; weighed
@@ -500,9 +500,9 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                                     </span>
                                 )}
                             </span>
-                            <MobileButton
-                                compact
-                                icon="bi-plus-lg"
+                            <Button
+                                size="sm"
+                                icon={<i className="bi bi-plus-lg" aria-hidden="true" />}
                                 title={`Add another ${(po.package_label || 'carton').toLowerCase()} line`}
                                 onClick={addGroup}
                             />
@@ -526,21 +526,21 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                                         {/* Spinner suppressed and the box widened for the same reason as
                                             the desktop row: a pack run is hundreds of cartons, and the
                                             native chrome was eating the digits rather than the padding. */}
-                                        <input type="number" min={0} step={1} className="xp-nospin"
+                                        <input type="number" min={0} step={1} className="xp-nospin terras-field"
                                             style={{ ...xpInput, width: 60, textAlign: 'right', fontWeight: 'bold' }}
                                             value={g.count} onChange={e => updateGroup(i, { count: e.target.value })} />
                                         <span style={{ fontSize: 13, color: '#777' }}>×</span>
                                         {hasAlt && !weighBasis && (
-                                            <input type="number" min={0} step="any" className="xp-nospin" style={{ ...xpInput, flex: 1, minWidth: 0 }}
+                                            <input type="number" min={0} step="any" className="xp-nospin terras-field" style={{ ...xpInput, flex: 1, minWidth: 0 }}
                                                 placeholder={altUom} value={g.alt}
                                                 onChange={e => setGroupAlt(i, e.target.value)} />
                                         )}
-                                        <input type="number" min={0} step="any" className="xp-nospin"
+                                        <input type="number" min={0} step="any" className="xp-nospin terras-field"
                                             style={{ ...xpInput, flex: 1, minWidth: 0, ...(weighBasis ? { fontWeight: 'bold' } : {}) }}
                                             placeholder={weighBasis ? (po.item_uom || 'kg') : undefined}
                                             value={g.qty} onChange={e => setGroupQty(i, e.target.value)} />
                                         {hasAlt && weighBasis && (
-                                            <input type="number" min={0} step="any" className="xp-nospin"
+                                            <input type="number" min={0} step="any" className="xp-nospin terras-field"
                                                 style={{ ...xpInput, flex: 1, minWidth: 0, color: '#555', background: '#faf9f4' }}
                                                 placeholder={altUom} value={g.alt}
                                                 onChange={e => setGroupAlt(i, e.target.value)} />
@@ -553,24 +553,23 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                                             label prints each box's own N.W. A kg item has none:
                                             its qty already IS that weight. */}
                                         {!qtyIsWeight && (
-                                            <MobileButton
-                                                compact
-                                                icon={open ? 'bi-chevron-down' : 'bi-chevron-right'}
+                                            <Button
+                                                size="sm"
+                                                icon={<i className={`bi ${open ? 'bi-chevron-down' : 'bi-chevron-right'}`} aria-hidden="true" />}
                                                 title={count > 0 && weighed < count
                                                     ? `${count - weighed} of ${count} still to weigh`
                                                     : `All ${count} weighed`}
                                                 onClick={() => toggleGroup(i)}
-                                            >{count > 0 && weighed < count ? `${weighed}/${count}` : ''}</MobileButton>
+                                            >{count > 0 && weighed < count ? `${weighed}/${count}` : ''}</Button>
                                         )}
-                                        <MobileButton compact tone="danger" icon="bi-x-lg" onClick={() => removeGroup(i)} />
+                                        <Button size="sm" tone="danger" icon={<i className="bi bi-x-lg" aria-hidden="true" />} onClick={() => removeGroup(i)} />
                                     </div>
                                     {/* The box itself, on its own line: a phone row already
                                         carries count × qty and the picker needs a readable
                                         target. Group-level — every carton on this line is the
                                         same box, so it is picked once. */}
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                        <select
-                                            style={{ ...xpInput, flex: 1, minWidth: 0, background: g.packagingTypeId ? '#fff' : '#fffbe6' }}
+                                        <select className="terras-field" style={{ ...xpInput, flex: 1, minWidth: 0, background: g.packagingTypeId ? '#fff' : '#fffbe6' }}
                                             value={g.packagingTypeId}
                                             onChange={e => setGroupPackaging(i, e.target.value)}
                                         >
@@ -582,7 +581,7 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                                             ))}
                                         </select>
                                         {isCustomType(g.packagingTypeId, packagingTypes) ? (
-                                            <input type="number" min={0} step="any" className="xp-nospin"
+                                            <input type="number" min={0} step="any" className="xp-nospin terras-field"
                                                 style={{ ...xpInput, width: 96, background: num(g.tare) > 0 ? '#fff' : '#fffbe6' }}
                                                 placeholder="tare kg" value={g.tare}
                                                 onChange={e => updateGroup(i, { tare: e.target.value })} />
@@ -605,8 +604,7 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                                             {Array.from({ length: count }, (_, k) => (
                                                 <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
                                                     <span style={{ fontSize: 11, color: '#777', width: 30 }}>#{offset + k + 1}</span>
-                                                    <input type="number" min={0} step="any" required
-                                                        style={{ ...xpInput, flex: 1, background: num(g.kg[k]) > 0 ? '#fff' : '#fffbe6' }}
+                                                    <input type="number" min={0} step="any" required className="terras-field" style={{ ...xpInput, flex: 1, background: num(g.kg[k]) > 0 ? '#fff' : '#fffbe6' }}
                                                         placeholder="net wt kg" value={g.kg[k] || ''}
                                                         onChange={e => setGroupWeight(i, k, e.target.value)} />
                                                 </div>
@@ -634,7 +632,7 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                         {lots.length > 0 && (
                             <>
                                 <label style={{ ...xpLabel, marginTop: 8 }}>Source lot</label>
-                                <select style={xpInput} value={sourceBatch} onChange={e => setSourceBatch(e.target.value)}>
+                                <select className="terras-field" style={xpInput} value={sourceBatch} onChange={e => setSourceBatch(e.target.value)}>
                                     <option value="">— select lot —</option>
                                     {lots.map((b: any) => (
                                         <option key={b.id} value={b.id}>
@@ -647,7 +645,7 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                         {machineOptions.length > 0 && (
                             <>
                                 <label style={{ ...xpLabel, marginTop: 8 }}>Machine</label>
-                                <select style={xpInput} value={workCenterId} onChange={e => setWorkCenterId(e.target.value)}>
+                                <select className="terras-field" style={xpInput} value={workCenterId} onChange={e => setWorkCenterId(e.target.value)}>
                                     <option value="">— none —</option>
                                     {machineOptions.map(o => (
                                         <option key={o.value} value={o.value}>{o.label}</option>
@@ -656,16 +654,16 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                             </>
                         )}
                         <label style={{ ...xpLabel, marginTop: 8 }}>Operator</label>
-                        <input style={xpInput} value={operator} onChange={e => setOperator(e.target.value)} />
+                        <input className="terras-field" style={xpInput} value={operator} onChange={e => setOperator(e.target.value)} />
                         <label style={{ ...xpLabel, marginTop: 8 }}>Notes</label>
-                        <input style={xpInput} value={notes} onChange={e => setNotes(e.target.value)} />
+                        <input className="terras-field" style={xpInput} value={notes} onChange={e => setNotes(e.target.value)} />
                         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-                            <MobileButton icon="bi-upc-scan" onClick={reset}>Scan another</MobileButton>
-                            <MobileButton tone="create" icon="bi-box-seam" disabled={logging} onClick={logPack} style={{ flex: 1 }}>
+                            <Button size="touch" icon={<i className="bi bi-upc-scan" aria-hidden="true" />} onClick={reset}>Scan another</Button>
+                            <Button size="touch" tone="success" icon={<i className="bi bi-box-seam" aria-hidden="true" />} disabled={logging} onClick={logPack} style={{ flex: 1 }}>
                                 {logging ? 'Packing...' : 'Pack'}
-                            </MobileButton>
+                            </Button>
                         </div>
-                    </MobilePanel>
+                    </MobileList>
                 </>
             )}
         </div>
@@ -675,7 +673,7 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
 function Row({ label, value }: { label: string; value: string }) {
     return (
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12, padding: '2px 0' }}>
-            <span style={{ color: '#555' }}>{label}</span>
+            <span style={{ color: 'var(--terras-mobile-text-2, #555)' }}>{label}</span>
             <span style={{ fontWeight: 'bold', textAlign: 'right' }}>{value}</span>
         </div>
     );

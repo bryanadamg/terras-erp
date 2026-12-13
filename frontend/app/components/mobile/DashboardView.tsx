@@ -3,16 +3,35 @@
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from '../../context/LanguageContext';
-import { xpFont as XP_FONT, familyColor, familyTint, ProgressBar, StatusChip, type StatusFamily, CodeChip, CODE_FONT } from '../shared/xpTheme';
-import { MOBILE_BG, MobilePanel, MobileButton, MobileEmpty, mobileCard, mobileInset } from './mobileTheme';
+import { familyColor, familyTint, ProgressBar, StatusChip, type StatusFamily, CodeChip, CODE_FONT } from '../shared/xpTheme';
+import { MobileCaption, MobileList, MobileRow } from '@bryanadamg/terras-ui/components/MobileList';
+import { StatTile, StatGrid } from '@bryanadamg/terras-ui/components/StatTile';
+import { Button } from '@bryanadamg/terras-ui/components/Button';
+import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
 
 // Severity families for the action-item rows — same five as STATUS_FAMILY.
 const SEV_FAMILY: Record<'crit' | 'warn' | 'info', StatusFamily> = { crit: 'red', warn: 'amber', info: 'blue' };
 
-const kpiLabel = (alert: boolean): React.CSSProperties => ({
-    fontFamily: XP_FONT, fontSize: 9, fontWeight: 'bold', textTransform: 'uppercase',
-    letterSpacing: 0.5, color: alert ? '#cc0000' : '#666', marginBottom: 3,
-});
+const SEV_ICON: Record<'crit' | 'warn' | 'info', string> = { crit: 'bi-x-octagon-fill', warn: 'bi-exclamation-triangle-fill', info: 'bi-info-circle-fill' };
+
+const CARD: React.CSSProperties = {
+    background: 'var(--terras-mobile-card-bg, #fff)',
+    border: '1px solid var(--terras-mobile-card-border, #d3dae8)',
+    borderRadius: 8,
+};
+
+function PctBar({ label, pct, good }: { label: string; pct: number; good: boolean }) {
+    const tone: StatusFamily = good ? 'green' : 'amber';
+    return (
+        <div style={{ ...CARD, padding: '8px 10px', flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--terras-mobile-text-3, #6b7486)', marginBottom: 3 }}>{label}</div>
+            <div style={{ fontFamily: CODE_FONT, fontSize: 20, fontWeight: 'bold', color: familyColor(tone), lineHeight: 1 }}>{pct.toFixed(0)}%</div>
+            <div style={{ marginTop: 4 }}>
+                <ProgressBar pct={pct} tone={tone} height={7} title={label} />
+            </div>
+        </div>
+    );
+}
 
 export default function MobileDashboardView({ items, stockBalance, workOrders, salesOrders, kpis, summary, itemIndex }: any) {
     const router = useRouter();
@@ -94,129 +113,100 @@ export default function MobileDashboardView({ items, stockBalance, workOrders, s
         { label: t('samples'),     value: kpis?.active_samples ?? 0, icon: 'bi-eyedropper',  alert: false },
     ];
 
-    const PctBar = ({ label, pct, good }: { label: string; pct: number; good: boolean }) => {
-        const tone: StatusFamily = good ? 'green' : 'amber';
-        return (
-            <div style={mobileCard({ padding: '8px 10px', flex: 1, minWidth: 0 })}>
-                <div style={kpiLabel(false)}>{label}</div>
-                <div style={{ fontFamily: CODE_FONT, fontSize: 20, fontWeight: 'bold', color: familyColor(tone), lineHeight: 1 }}>{pct.toFixed(0)}%</div>
-                <div style={{ marginTop: 4 }}>
-                    <ProgressBar pct={pct} tone={tone} height={7} title={label} />
-                </div>
-            </div>
-        );
-    };
-
-    // Panels head each section with the same blue-gradient title bar the desktop
-    // views use, and carry severity in the bar itself (alerts amber) the way the
-    // desktop dashboard panel stack does.
-    const alertTone = actionItems.some(a => a.sev === 'crit') ? 'red' : 'amber';
     const activeCount = (workOrders || []).filter((w: any) => ['IN_PROGRESS', 'PENDING'].includes(w.status)).length;
 
     return (
-        <div style={{ background: MOBILE_BG, padding: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ padding: '0 12px 12px' }}>
 
-            {/* KPI grid + rate bars */}
-            <MobilePanel icon="bi-speedometer2" title={t('system_status') || 'System Status'}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                    {kpiCards.map(k => (
-                        <div key={k.label} style={mobileCard({
-                            padding: '10px 12px',
-                            borderColor: k.alert ? '#cc0000 #800000 #800000 #cc0000' : undefined,
-                            background: k.alert ? '#fce8e8' : undefined,
-                        })}>
-                            <div style={kpiLabel(k.alert)}>
-                                <i className={`bi ${k.icon}`} style={{ marginRight: 4 }} aria-hidden="true" />{k.label}
-                            </div>
-                            <div style={{ fontFamily: CODE_FONT, fontSize: 28, fontWeight: 'bold', color: k.alert ? '#cc0000' : '#00309c', lineHeight: 1 }}>
-                                {k.value}
-                            </div>
-                        </div>
-                    ))}
-                </div>
-                <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                    <PctBar label={t('production_yield')} pct={prodYield} good={prodYield > 90} />
-                    <PctBar label={t('delivery_readiness')} pct={deliveryReadiness} good={deliveryReadiness > 80} />
-                </div>
-            </MobilePanel>
+            {/* KPI tiles + rate bars */}
+            <MobileCaption>{t('system_status') || 'System Status'}</MobileCaption>
+            <StatGrid columns={2}>
+                {kpiCards.map(k => (
+                    <StatTile
+                        key={k.label}
+                        value={k.value}
+                        family={k.alert ? 'red' : undefined}
+                        label={<><i className={`bi ${k.icon}`} style={{ marginRight: 4 }} aria-hidden="true" />{k.label}</>}
+                    />
+                ))}
+            </StatGrid>
+            <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                <PctBar label={t('production_yield')} pct={prodYield} good={prodYield > 90} />
+                <PctBar label={t('delivery_readiness')} pct={deliveryReadiness} good={deliveryReadiness > 80} />
+            </div>
 
             {/* Needs Attention */}
             {actionItems.length > 0 && (
-                <MobilePanel
-                    icon="bi-exclamation-triangle-fill"
-                    title={t('action_items') || 'Needs Attention'}
-                    tone={alertTone}
-                    right={<span style={{ fontFamily: XP_FONT, fontSize: 11 }}>{actionItems.length}</span>}
-                >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <>
+                    <MobileCaption right={actionItems.length}>{t('action_items') || 'Needs Attention'}</MobileCaption>
+                    <MobileList>
                         {actionItems.slice(0, 5).map((item, i) => {
-                            const tint = familyTint(SEV_FAMILY[item.sev]);
+                            const fam = SEV_FAMILY[item.sev];
                             return (
-                                <div key={i} style={{
-                                    ...mobileInset(),
-                                    padding: '8px 10px',
-                                    borderLeft: `4px solid ${familyColor(SEV_FAMILY[item.sev])}`,
-                                    background: tint.background,
-                                }}>
-                                    <div style={{ fontFamily: XP_FONT, fontSize: 12, fontWeight: 'bold', color: tint.color }}>{item.title}</div>
-                                    <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#555', marginTop: 2 }}>{item.sub}</div>
-                                </div>
+                                <MobileRow
+                                    key={i}
+                                    lead={<i className={`bi ${SEV_ICON[item.sev]}`} style={{ fontSize: 18, color: familyColor(fam) }} aria-hidden="true" />}
+                                    title={<span style={{ color: familyTint(fam).color }}>{item.title}</span>}
+                                    meta={item.sub}
+                                    style={{ borderLeft: `4px solid ${familyColor(fam)}` }}
+                                />
                             );
                         })}
-                    </div>
-                </MobilePanel>
+                    </MobileList>
+                </>
             )}
 
             {/* Active Work Orders */}
-            <MobilePanel
-                icon="bi-clipboard-check-fill"
-                title={t('work_orders')}
+            <MobileCaption
                 right={
-                    <MobileButton compact tone="neutral" icon="bi-box-arrow-up-right" onClick={() => router.push('/work-orders')}>
+                    <Button size="sm" tone="default" icon={<i className="bi bi-box-arrow-up-right" aria-hidden="true" />} onClick={() => router.push('/work-orders')}>
                         View all
-                    </MobileButton>
+                    </Button>
                 }
             >
-                {activeWOList.length === 0 ? (
-                    <MobileEmpty>{t('no_active_production')}</MobileEmpty>
-                ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {t('work_orders')}
+            </MobileCaption>
+            {activeWOList.length === 0 ? (
+                <MobileList><EmptyState message={t('no_active_production')} /></MobileList>
+            ) : (
+                <>
+                    <MobileList>
                         {activeWOList.map((wo: any) => (
-                            <div key={wo.id} style={mobileCard({
-                                padding: '9px 10px',
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                                borderLeft: `4px solid ${familyColor(wo.isOverdue ? 'red' : wo.status === 'IN_PROGRESS' ? 'blue' : 'gray')}`,
-                            })}>
-                                <div style={{ minWidth: 0 }}>
-                                    <CodeChip code={wo.code} tone="accent" style={{ display: 'block', fontSize: 14 }} />
-                                    <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#444', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{wo.itemName}</div>
+                            <MobileRow
+                                key={wo.id}
+                                style={{ borderLeft: `4px solid ${familyColor(wo.isOverdue ? 'red' : wo.status === 'IN_PROGRESS' ? 'blue' : 'gray')}` }}
+                                title={<CodeChip code={wo.code} tone="accent" style={{ fontSize: 14 }} />}
+                                meta={<>
                                     {wo.isOverdue && (
-                                        <div style={{ fontFamily: XP_FONT, fontSize: 10, color: '#cc0000', fontWeight: 'bold', marginTop: 1 }}>
+                                        <span style={{ color: '#cc0000', fontWeight: 'bold', marginRight: 6 }}>
                                             <i className="bi bi-exclamation-triangle-fill" style={{ marginRight: 3 }} aria-hidden="true" />Overdue
-                                        </div>
+                                        </span>
                                     )}
-                                    <div style={{ maxWidth: 160, marginTop: 4 }}>
-                                        <ProgressBar
-                                            pct={wo.progress}
-                                            tone={wo.isOverdue ? 'red' : wo.progress >= 100 ? 'green' : wo.status === 'IN_PROGRESS' ? 'blue' : 'gray'}
-                                            height={8}
-                                            label="outside"
-                                        />
+                                    {wo.itemName}
+                                </>}
+                                trail={
+                                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                                        <StatusChip status={wo.isOverdue ? 'OVERDUE' : wo.status} />
+                                        <div style={{ width: 96 }}>
+                                            <ProgressBar
+                                                pct={wo.progress}
+                                                tone={wo.isOverdue ? 'red' : wo.progress >= 100 ? 'green' : wo.status === 'IN_PROGRESS' ? 'blue' : 'gray'}
+                                                height={8}
+                                                label="outside"
+                                            />
+                                        </div>
                                     </div>
-                                </div>
-                                <StatusChip status={wo.isOverdue ? 'OVERDUE' : wo.status} />
-                            </div>
+                                }
+                            />
                         ))}
-                        {activeCount > 10 && (
-                            <MobileButton tone="launch" icon="bi-list-ul" onClick={() => router.push('/work-orders')} style={{ width: '100%' }}>
-                                View all {activeCount} work orders
-                            </MobileButton>
-                        )}
-                    </div>
-                )}
-            </MobilePanel>
+                    </MobileList>
+                    {activeCount > 10 && (
+                        <Button size="touch" tone="primary" block icon={<i className="bi bi-list-ul" aria-hidden="true" />} onClick={() => router.push('/work-orders')} style={{ marginTop: 8 }}>
+                            View all {activeCount} work orders
+                        </Button>
+                    )}
+                </>
+            )}
         </div>
     );
 }

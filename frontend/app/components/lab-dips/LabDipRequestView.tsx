@@ -478,7 +478,7 @@ export default function LabDipRequestView({
         <div style={viewShellStyle('page', { fontFamily: xpFont})}>
             {/* Toolbar */}
             <div style={xpToolbar({ padding: '4px 8px' })}>
-                <SearchField value={searchTerm} onChange={setSearchTerm} placeholder="Search code, colour, item, variant…" width={220} />
+                <SearchField value={searchTerm} onChange={setSearchTerm} placeholder="Search code, customer, colour, item, variant…" width={220} />
                 <span style={{ width: 1, height: 20, background: '#a0988c', margin: '0 2px' }} />
                 <FilterChipBar options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
                 <span style={{ width: 1, height: 20, background: '#a0988c', margin: '0 2px' }} />

@@ -1083,7 +1083,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
        <ShellWindow fill="page" className="fade-in">
            {/* ── Secondary toolbar: search + status filters + count ── */}
            <div style={xpToolbar()}>
-                   <SearchField value={searchTerm} onChange={setSearchTerm} placeholder="Search code, article, project…" width={200} />
+                   <SearchField value={searchTerm} onChange={setSearchTerm} placeholder="Search code, customer, article, project…" width={200} />
                    <div style={xpSep}></div>
                    <FilterChipBar options={STATUS_FILTER_OPTIONS} value={statusFilter} onChange={setStatusFilter} />
                    <div style={xpSep}></div>

@@ -14,7 +14,7 @@ import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { SearchField, pageFillStyle, scrollAreaStyle, RefreshButton } from '../shared/shellTheme';
 import { lvThSticky, lvZebra, TableEmpty, ResizableTable } from '../shared/listViewTheme';
-import TreeSelect, { buildCategoryTree, expandCategoryFilterValue } from '../shared/TreeSelect';
+import TreeSelect, { buildCategoryTree, expandCategoryFilterValue, buildLocationFilterTree, expandLocationFilterValue } from '../shared/TreeSelect';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import { STATIC_BASE } from '../shared/apiBase';
 import { qtyFmt } from '../shared/format';
@@ -43,7 +43,7 @@ const thisMonth = () => {
 
 export default function MaterialUsageView() {
     const { t } = useLanguage();
-    const { authFetch, categories = [] } = useData();
+    const { authFetch, categories = [], locations = [] } = useData();
     const { timezone } = useTimezone();
     const canExport = useUser().hasPermission('material_usage.export');
     const { showToast } = useToast();
@@ -53,6 +53,11 @@ export default function MaterialUsageView() {
     const [categoryFilter, setCategoryFilter] = useState('');
     const catTree = useMemo(() => buildCategoryTree(categories || []), [categories]);
     const categoryParam = categoryFilter ? expandCategoryFilterValue(categories, categoryFilter).join(',') : '';
+    // A location narrows Stock to what sits there and Used to what left it — e.g. the
+    // raw material store's monthly outflow, for planning purchases.
+    const [locationFilter, setLocationFilter] = useState('');
+    const locTree = useMemo(() => buildLocationFilterTree(locations || []), [locations]);
+    const locationParam = locationFilter ? expandLocationFilterValue(locations, locationFilter).join(',') : '';
     const [searchInput, setSearchInput] = useState('');
     const [search, setSearch] = useState('');
     useEffect(() => {
@@ -69,8 +74,9 @@ export default function MaterialUsageView() {
         if (month) p.set('month', month);
         if (search) p.set('search', search);
         if (categoryParam) p.set('category_id', categoryParam);
+        if (locationParam) p.set('location_id', locationParam);
         return p.toString();
-    }, [timezone, month, search, categoryParam]);
+    }, [timezone, month, search, categoryParam, locationParam]);
 
     const fetchRows = useCallback(async () => {
         setLoading(true);
@@ -115,9 +121,11 @@ export default function MaterialUsageView() {
     const COLS: { key: string; label: string; align?: 'right'; title?: string }[] = [
         { key: 'item', label: t('item') || 'Item' },
         { key: 'category', label: t('category') || 'Category' },
-        { key: 'on_hand', label: 'Stock', align: 'right', title: 'On hand now, all locations' },
+        { key: 'on_hand', label: 'Stock', align: 'right', title: locationFilter ? 'On hand now in the picked location' : 'On hand now, all locations' },
         { key: 'po_open', label: 'Open PO', align: 'right', title: 'Ordered on open purchase orders, not yet received' },
-        { key: 'used', label: `Used ${monthLabel}`, align: 'right', title: 'Drawn by production logs and packing materials in the month, net of voided logs' },
+        { key: 'used', label: `${locationFilter ? 'Out' : 'Used'} ${monthLabel}`, align: 'right', title: locationFilter
+            ? 'Left the picked location in the month: production draws there plus stock transferred or staged out, net of returns and reversals'
+            : 'Drawn by production logs and packing materials in the month, net of voided logs' },
         { key: 'required', label: 'Required', align: 'right', title: 'Still needed by ongoing manufacturing orders (as in Booking Stock)' },
     ];
 
@@ -136,6 +144,8 @@ export default function MaterialUsageView() {
                     <input type="month" style={xpInput({ width: 130 })} value={month} onChange={e => setMonth(e.target.value)} title="Month of usage" />
                     <TreeSelect options={catTree} value={categoryFilter} onChange={setCategoryFilter}
                         allowEmpty emptyLabel="All Categories" style={{ width: 170 }} />
+                    <TreeSelect options={locTree} value={locationFilter} onChange={setLocationFilter}
+                        allowEmpty emptyLabel="All Locations" style={{ width: 190 }} />
                     <SearchField value={searchInput} onChange={setSearchInput} placeholder="Search item..." width={200} />
                     <div style={{ flex: 1 }} />
                     <ToolbarCount>{rows.length} items</ToolbarCount>

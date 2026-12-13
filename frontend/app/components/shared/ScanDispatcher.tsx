@@ -7,9 +7,12 @@ import { Html5QrcodeScanner } from 'html5-qrcode';
 import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useIsMobile } from '@bryanadamg/terras-ui/components/MobileShell';
-import { xpFont as XP_FONT, XPLoading } from './xpTheme';
+import { XPLoading } from './xpTheme';
 import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
-import { MOBILE_BG, MobilePanel, MobileScreenBar, MobileButton, MobileNotice } from '../mobile/mobileTheme';
+import { ScreenHeader } from '../mobile/MobileShell';
+import { Button } from '@bryanadamg/terras-ui/components/Button';
+import { Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { MobileCaption, MobileList } from '@bryanadamg/terras-ui/components/MobileList';
 import { API_BASE } from './apiBase';
 import { useScannerFocus } from '@bryanadamg/terras-ui/scanner';
 
@@ -23,8 +26,7 @@ const PickScanView = dynamic(() => import('../mobile/PickScanView'), { ssr: fals
 const PackingScanView = dynamic(() => import('../mobile/PackingScanView'), { ssr: false });
 
 
-// Same local shape PickScanView/PackingScanView/MobileScannerView each keep —
-// mobileTheme doesn't centralize the raw input face, only the panel/button chrome.
+// Same local shape PickScanView/PackingScanView/MobileScannerView each keep.
 const xpInput: React.CSSProperties = xpInputBase({ fontSize: 13, height: 'auto', padding: '6px 8px', width: '100%', boxSizing: 'border-box' });
 
 const isUUID = (s: string) =>
@@ -263,21 +265,19 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
     if (woLoading) return <XPLoading label="Loading work order..." />;
 
     return (
-        <div className="ui-scale-exempt" style={{ fontFamily: XP_FONT, background: MOBILE_BG, minHeight: 'var(--app-vh)', padding: 10 }}>
+        <div className="ui-scale-exempt terras-touch" style={{ background: 'var(--terras-mobile-ground, #f2f5fb)', minHeight: 'var(--app-vh)', padding: 10 }}>
             <div style={{ maxWidth: 520, margin: '0 auto' }}>
-                <MobileScreenBar
-                    icon="bi-qr-code-scan"
-                    title="Scanner"
-                    right={<MobileButton compact icon="bi-x-lg" onClick={onClose}>Close</MobileButton>}
-                />
+                <ScreenHeader title="Scanner" onBack={onClose} />
 
-                {error && <MobileNotice tone="red" strong>{error}</MobileNotice>}
+                {error && <Callout tone="red" style={{ marginBottom: 10 }}><b>{error}</b></Callout>}
 
-                <MobilePanel icon="bi-camera-fill" title="Scan" style={{ marginBottom: 10 }}>
+                <MobileCaption><i className="bi bi-camera-fill" aria-hidden="true" /> Scan</MobileCaption>
+                <MobileList style={{ padding: 12, marginBottom: 10 }}>
                     <div id="scan-dispatch-reader" style={{ width: '100%' }} />
-                </MobilePanel>
+                </MobileList>
 
-                <MobilePanel icon="bi-keyboard-fill" title="Or type a code" style={{ marginBottom: 10 }}>
+                <MobileCaption><i className="bi bi-keyboard-fill" aria-hidden="true" /> Or type a code</MobileCaption>
+                <MobileList style={{ padding: 12, marginBottom: 10 }}>
                     {/* Also the USB-wedge path: a keyboard-emulating scanner types
                         the code here and submits with Enter. */}
                     <input
@@ -289,24 +289,26 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
                         onChange={e => setManualCode(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') { route(manualCode); setManualCode(''); } }}
                     />
-                    <MobileButton
-                        tone="launch"
-                        icon="bi-arrow-return-left"
+                    <Button
+                        tone="primary"
+                        size="touch"
+                        icon={<i className="bi bi-arrow-return-left" aria-hidden="true" />}
                         onClick={() => { route(manualCode); setManualCode(''); }}
                         style={{ marginTop: 8 }}
                     >
                         Open
-                    </MobileButton>
-                </MobilePanel>
+                    </Button>
+                </MobileList>
 
-                <MobilePanel icon="bi-info-circle" title="This scanner opens" tone="grey">
-                    <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#555', lineHeight: 1.7 }}>
+                <MobileCaption><i className="bi bi-info-circle" aria-hidden="true" /> This scanner opens</MobileCaption>
+                <MobileList style={{ padding: 12 }}>
+                    <div style={{ fontSize: 13, color: 'var(--terras-mobile-text-2)', lineHeight: 1.7 }}>
                         <div><strong>Kartu Kerja QR</strong> — log production on a work order</div>
                         <div><strong>PL-</strong> pick list — pick cartons onto an order</div>
                         <div><strong>PU-</strong> carton label — pick it, or identify it</div>
                         <div><strong>PCK-</strong> packing order — log cartons packed</div>
                     </div>
-                </MobilePanel>
+                </MobileList>
             </div>
         </div>
     );
