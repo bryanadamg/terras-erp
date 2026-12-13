@@ -2,8 +2,11 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
-import { StatusChip, xpFont as XP_FONT } from '../shared/xpTheme';
-import { MOBILE_BG, MobilePanel, MobileScreenBar, MobileButton, MobileNotice } from './mobileTheme';
+import { StatusChip } from '../shared/xpTheme';
+import { ScreenHeader } from './MobileShell';
+import { Button } from '@bryanadamg/terras-ui/components/Button';
+import { Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { MobileCaption, MobileList } from '@bryanadamg/terras-ui/components/MobileList';
 import MobileWOLogForm from './MobileWOLogForm';
 
 interface MobileScannerViewProps {
@@ -19,9 +22,9 @@ interface MobileScannerViewProps {
     onClose: () => void;
 }
 
-const xpInset: React.CSSProperties = {
-    border: '2px solid', borderColor: '#808080 #dfdfdf #dfdfdf #808080',
-    background: '#ffffff', borderRadius: 0,
+const readerInset: React.CSSProperties = {
+    border: '1px solid var(--terras-mobile-row-rule)',
+    background: '#ffffff', borderRadius: 6,
 };
 
 const isUUID = (s: string) =>
@@ -188,61 +191,62 @@ export default function MobileScannerView({
     };
 
     return (
-        <div style={{ background: MOBILE_BG, padding: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 10 }}>
 
-            {/* Terminal header — the same window bar every other screen wears.
-                The Back action routes to the shared scanner: the only way to reach
-                a pick or packing code once this screen owns the camera. */}
-            <MobileScreenBar
-                icon="bi-qr-code-scan"
+            {/* Terminal header — the shell's one band. The Back action routes to
+                the shared scanner: the only way to reach a pick or packing code
+                once this screen owns the camera. */}
+            <ScreenHeader
                 title="Operator Scan Terminal"
-                meta={`ID: ${terminalId.current}`}
-                right={<MobileButton compact icon="bi-arrow-left" onClick={onClose}>Back</MobileButton>}
+                subtitle={`ID: ${terminalId.current}`}
+                onBack={onClose}
             />
 
             {scannedWO && scannedWOParentMO ? (
                 <>
                     {/* WO identity panel */}
-                    <MobilePanel
-                        icon="bi-clipboard-check-fill"
-                        title="Work Order Step"
-                        right={
-                            <MobileButton compact icon="bi-arrow-repeat" onClick={handleReset}>Reset</MobileButton>
-                        }
-                        bodyStyle={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}
-                    >
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontFamily: XP_FONT, fontSize: 16, fontWeight: 'bold', color: '#000080', lineHeight: 1.2 }}>{scannedWO.name}</div>
-                            <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#555', marginTop: 2 }}>
-                                {scannedWOParentMO.code} — {scannedWOParentMO.item_name || ''}
-                                {scannedWO.work_center_name && <span style={{ marginLeft: 6 }}>| {scannedWO.work_center_name}</span>}
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
-                                <StatusChip status={scannedWO.status} />
-                                {woTarget > 0 && <span style={{ fontFamily: XP_FONT, fontSize: 11, color: '#555' }}>Target: {woTarget} | Done: {woDone.toFixed(2)}</span>}
-                            </div>
-                            <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#555', marginTop: 2 }}>
-                                MO: {(scannedWOParentMO.qty_completed_total ?? 0).toFixed(2)} / {scannedWOParentMO.qty ?? 0}
-                                {' · '}sisa WO <strong style={{ color: '#b46a00' }}>{Math.max(0, woTarget - woDone).toFixed(2)}</strong>
-                            </div>
-                            {woTarget > 0 && (
-                                <div style={{ marginTop: 6 }}>
-                                    <div style={{ border: '1px solid #7f9db9', height: 12, background: '#fff', position: 'relative', overflow: 'hidden' }}>
-                                        <div style={{
-                                            height: '100%', width: `${woPct}%`,
-                                            background: woPct >= 100
-                                                ? 'repeating-linear-gradient(45deg, #2e7d32, #2e7d32 4px, #4caf50 4px, #4caf50 8px)'
-                                                : 'repeating-linear-gradient(45deg, #000080, #000080 4px, #1565c0 4px, #1565c0 8px)',
-                                            transition: 'width 0.2s',
-                                        }} />
-                                        <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, fontWeight: 'bold', color: woPct > 50 ? '#fff' : '#000080', textShadow: woPct > 50 ? '0 0 3px rgba(0,0,0,0.8)' : 'none' }}>
-                                            {woDone.toFixed(2)} / {woTarget} ({woPct}%)
-                                        </span>
-                                    </div>
+                    <div>
+                        <MobileCaption
+                            right={
+                                <Button size="sm" icon={<i className="bi bi-arrow-repeat" aria-hidden="true" />} onClick={handleReset}>Reset</Button>
+                            }
+                        >
+                            <i className="bi bi-clipboard-check-fill" aria-hidden="true" /> Work Order Step
+                        </MobileCaption>
+                        <MobileList style={{ padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--terras-mobile-text)', lineHeight: 1.2 }}>{scannedWO.name}</div>
+                                <div style={{ fontSize: 12, color: 'var(--terras-mobile-text-2)', marginTop: 2 }}>
+                                    {scannedWOParentMO.code} — {scannedWOParentMO.item_name || ''}
+                                    {scannedWO.work_center_name && <span style={{ marginLeft: 6 }}>| {scannedWO.work_center_name}</span>}
                                 </div>
-                            )}
-                        </div>
-                    </MobilePanel>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                                    <StatusChip status={scannedWO.status} />
+                                    {woTarget > 0 && <span style={{ fontSize: 12, color: 'var(--terras-mobile-text-2)' }}>Target: {woTarget} | Done: {woDone.toFixed(2)}</span>}
+                                </div>
+                                <div style={{ fontSize: 12, color: 'var(--terras-mobile-text-2)', marginTop: 2 }}>
+                                    MO: {(scannedWOParentMO.qty_completed_total ?? 0).toFixed(2)} / {scannedWOParentMO.qty ?? 0}
+                                    {' · '}sisa WO <strong style={{ color: '#b46a00' }}>{Math.max(0, woTarget - woDone).toFixed(2)}</strong>
+                                </div>
+                                {woTarget > 0 && (
+                                    <div style={{ marginTop: 6 }}>
+                                        <div style={{ border: '1px solid #7f9db9', height: 12, background: '#fff', position: 'relative', overflow: 'hidden' }}>
+                                            <div style={{
+                                                height: '100%', width: `${woPct}%`,
+                                                background: woPct >= 100
+                                                    ? 'repeating-linear-gradient(45deg, #2e7d32, #2e7d32 4px, #4caf50 4px, #4caf50 8px)'
+                                                    : 'repeating-linear-gradient(45deg, #000080, #000080 4px, #1565c0 4px, #1565c0 8px)',
+                                                transition: 'width 0.2s',
+                                            }} />
+                                            <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, fontWeight: 'bold', color: woPct > 50 ? '#fff' : '#000080', textShadow: woPct > 50 ? '0 0 3px rgba(0,0,0,0.8)' : 'none' }}>
+                                                {woDone.toFixed(2)} / {woTarget} ({woPct}%)
+                                            </span>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </MobileList>
+                    </div>
 
                     {/* The log itself — same rules as the desktop log (useWOLogForm). Keyed
                         on the WO so a new scan starts a clean form. */}
@@ -252,19 +256,22 @@ export default function MobileScannerView({
             ) : (
                 <>
                     {/* Scanner idle view */}
-                    <MobilePanel icon="bi-camera-fill" title="Ready to Scan">
-                        <div style={{ ...xpInset, overflow: 'hidden' }}>
-                            <div id="mobile-reader" style={{ width: '100%' }} />
-                        </div>
-                        <div style={{ textAlign: 'center', fontFamily: XP_FONT, fontSize: 11, color: '#666', marginTop: 6 }}>
-                            Point camera at a Work Order QR code (Kartu Kerja)
-                        </div>
-                    </MobilePanel>
+                    <div>
+                        <MobileCaption><i className="bi bi-camera-fill" aria-hidden="true" /> Ready to Scan</MobileCaption>
+                        <MobileList style={{ padding: 12 }}>
+                            <div style={{ ...readerInset, overflow: 'hidden' }}>
+                                <div id="mobile-reader" style={{ width: '100%' }} />
+                            </div>
+                            <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--terras-mobile-text-3)', marginTop: 6 }}>
+                                Point camera at a Work Order QR code (Kartu Kerja)
+                            </div>
+                        </MobileList>
+                    </div>
 
                     {error && (
-                        <MobileNotice tone="red" style={{ borderLeftWidth: 4, marginBottom: 0 }}>
-                            <i className="bi bi-exclamation-triangle-fill" style={{ marginRight: 5 }}></i>{error}
-                        </MobileNotice>
+                        <Callout tone="red" icon={<i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />}>
+                            {error}
+                        </Callout>
                     )}
                 </>
             )}

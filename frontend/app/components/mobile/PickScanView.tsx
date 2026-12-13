@@ -2,20 +2,24 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
-import { StatusChip, xpFont as XP_FONT } from '../shared/xpTheme';
+import { StatusChip } from '../shared/xpTheme';
 import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
-import { MOBILE_BG, MobilePanel, MobileScreenBar, MobileButton, MobileNotice } from './mobileTheme';
+import { ScreenHeader } from './MobileShell';
+import { Button } from '@bryanadamg/terras-ui/components/Button';
+import { Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
+import { MobileCaption, MobileList, MobileRow } from '@bryanadamg/terras-ui/components/MobileList';
 import { LotChips } from '../shared/LotChips';
 import { API_BASE } from '../shared/apiBase';
 import { useScannerFocus } from '@bryanadamg/terras-ui/scanner';
 
 const xpInput: React.CSSProperties = xpInputBase({ fontSize: 13, height: 'auto', padding: '6px 8px', width: '100%', boxSizing: 'border-box' });
 
-// Heading for a second group INSIDE a panel — a panel's own heading is its blue
-// title bar; this is the tier below it.
+// Heading for a second group INSIDE a card — a card's own heading is its
+// caption; this is the tier below it.
 const subLabel: React.CSSProperties = {
-    fontFamily: XP_FONT, fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase',
-    letterSpacing: 0.5, color: '#555', borderBottom: '1px solid #c0bdb5',
+    fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase',
+    letterSpacing: 0.5, color: 'var(--terras-mobile-text-2)', borderBottom: '1px solid var(--terras-mobile-row-rule)',
     paddingBottom: 3, marginBottom: 6, marginTop: 12,
 };
 
@@ -222,32 +226,27 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
     const reset = () => { setPl(null); setUnit(null); setError(null); setFlash(null); setManualCode(''); };
 
     return (
-        <div style={{ fontFamily: XP_FONT, background: MOBILE_BG, minHeight: 'var(--app-vh)', padding: 10 }}>
-            <MobileScreenBar
-                icon="bi-upc-scan"
-                title="Pick Scanner"
-                right={<MobileButton compact icon="bi-arrow-left" onClick={onClose}>Back</MobileButton>}
-            />
+        <div className="terras-touch" style={{ background: 'var(--terras-mobile-ground, #f2f5fb)', minHeight: 'var(--app-vh)', padding: 10 }}>
+            <ScreenHeader title="Pick Scanner" onBack={onClose} />
 
             {error && (
-                <MobileNotice tone="red" strong>{error}</MobileNotice>
+                <Callout tone="red" style={{ marginBottom: 10 }}><b>{error}</b></Callout>
             )}
             {!error && flash && (
-                <MobileNotice tone="green" strong>Picked {flash}</MobileNotice>
+                <Callout tone="green" style={{ marginBottom: 10 }}><b>Picked {flash}</b></Callout>
             )}
 
             {pl && (
-                <MobilePanel
-                    icon="bi-list-check"
-                    title={pl.code}
-                    right={<StatusChip status={pl.status} />}
-                    style={{ marginBottom: 10 }}
-                >
-                    <div style={{ fontSize: 12, color: '#333' }}>
+                <>
+                <MobileCaption right={<StatusChip status={pl.status} />}>
+                    <i className="bi bi-list-check" aria-hidden="true" /> {pl.code}
+                </MobileCaption>
+                <MobileList style={{ padding: 12 }}>
+                    <div style={{ fontSize: 13, color: 'var(--terras-mobile-text)' }}>
                         {pl.sales_order_code || '—'} · {pl.customer_name || '—'}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-                        <div style={{ flex: 1, height: 14, background: '#e6e4dc', border: '1px solid #aca899' }}>
+                        <div style={{ flex: 1, height: 14, background: 'var(--terras-mobile-row-rule)', border: '1px solid var(--terras-mobile-card-border)' }}>
                             <div style={{ width: `${pct}%`, height: '100%', background: done ? '#4caf50' : '#5b8dd6' }} />
                         </div>
                         <span style={{ fontSize: 13, fontWeight: 'bold', whiteSpace: 'nowrap' }}>
@@ -255,12 +254,12 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
                         </span>
                     </div>
                     {done && (
-                        <MobileNotice tone="green" style={{ marginTop: 8, marginBottom: 0 }}>
+                        <Callout tone="green" style={{ marginTop: 8 }}>
                             All cartons scanned. Hand to QC — dispatch and the Surat Jalan are done on the desktop.
-                        </MobileNotice>
+                        </Callout>
                     )}
                     <div style={{ ...subLabel, marginTop: 10 }}>Move scanned cartons to</div>
-                    <select style={xpInput} value={moveTo} onChange={e => setMoveTo(e.target.value)}>
+                    <select className="terras-field" style={xpInput} value={moveTo} onChange={e => setMoveTo(e.target.value)}>
                         <option value="">— leave where they are —</option>
                         {/* A remembered location that no longer exists is shown, not silently dropped. */}
                         {moveTo && locations.length > 0 && !locations.some(l => String(l.id) === moveTo) && (
@@ -270,12 +269,15 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
                             <option key={l.id} value={l.id}>{l.full_path || l.name} ({l.code})</option>
                         ))}
                     </select>
-                    <MobileButton icon="bi-x-lg" onClick={reset} style={{ marginTop: 10 }}>Close list</MobileButton>
-                </MobilePanel>
+                    <Button size="touch" icon={<i className="bi bi-x-lg" aria-hidden="true" />} onClick={reset} style={{ marginTop: 10 }}>Close list</Button>
+                </MobileList>
+                </>
             )}
 
             {unit ? (
-                <MobilePanel icon="bi-box2-fill" title={`Carton ${unit.batch_number}`}>
+                <>
+                <MobileCaption><i className="bi bi-box2-fill" aria-hidden="true" /> {`Carton ${unit.batch_number}`}</MobileCaption>
+                <MobileList style={{ padding: 12 }}>
                     <Row label="Item" value={`${unit.item_name || ''} (${unit.item_code || ''})`} />
                     {/* What is actually in the box: shade/combo off the carton's stock
                         key, size stamped on it at packing. The whole point of the
@@ -286,65 +288,68 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
                     <Row label="Location" value={unit.location_name || '—'} />
                     <Row label="Packing order" value={unit.packing_order_code || '—'} />
                     <Row label="Quality" value={unit.quality_status} />
-                    <div style={{ fontSize: 11, color: '#666', marginTop: 8 }}>
+                    <div style={{ fontSize: 12, color: 'var(--terras-mobile-text-3)', marginTop: 8 }}>
                         Scan a pick list first to pick this carton onto an order.
                     </div>
-                    <MobileButton icon="bi-upc-scan" onClick={reset} style={{ marginTop: 10 }}>Scan another</MobileButton>
-                </MobilePanel>
+                    <Button size="touch" icon={<i className="bi bi-upc-scan" aria-hidden="true" />} onClick={reset} style={{ marginTop: 10 }}>Scan another</Button>
+                </MobileList>
+                </>
             ) : (
                 <>
-                    <MobilePanel
-                        icon="bi-camera-fill"
-                        title={pl ? 'Scan cartons' : 'Scan'}
-                        style={{ marginBottom: 10, opacity: busy ? 0.6 : 1 }}
-                    >
+                    <MobileCaption><i className="bi bi-camera-fill" aria-hidden="true" /> {pl ? 'Scan cartons' : 'Scan'}</MobileCaption>
+                    <MobileList style={{ padding: 12, opacity: busy ? 0.6 : 1 }}>
                         <div id="pick-reader" style={{ width: '100%' }} />
-                    </MobilePanel>
-                    <MobilePanel icon="bi-keyboard-fill" title="Or type a code" style={{ marginBottom: 10 }}>
+                    </MobileList>
+                    <MobileCaption><i className="bi bi-keyboard-fill" aria-hidden="true" /> Or type a code</MobileCaption>
+                    <MobileList style={{ padding: 12 }}>
                         {/* Also the USB-wedge path: a keyboard-emulating scanner types
                             the code here and submits with Enter. */}
                         <input
                             ref={codeRef}
-                            autoFocus
-                            style={xpInput}
+                            autoFocus className="terras-field" style={xpInput}
                             placeholder={pl ? 'PU-20260802-0001' : 'PL-00001 or PU-20260802-0001'}
                             value={manualCode}
                             onChange={e => setManualCode(e.target.value)}
                             onKeyDown={e => { if (e.key === 'Enter') { resolveCode(manualCode); setManualCode(''); } }}
                         />
-                        <MobileButton
-                            tone="launch"
-                            icon="bi-arrow-return-left"
+                        <Button
+                            tone="primary"
+                            size="touch"
+                            icon={<i className="bi bi-arrow-return-left" aria-hidden="true" />}
                             onClick={() => { resolveCode(manualCode); setManualCode(''); }}
                             style={{ marginTop: 8 }}
                         >
                             {pl ? 'Pick' : 'Open'}
-                        </MobileButton>
-                    </MobilePanel>
+                        </Button>
+                    </MobileList>
                 </>
             )}
 
             {pl && cartons.length > 0 && (
-                <MobilePanel
-                    icon="bi-box-seam"
-                    title={`Pending (${pending.length})`}
-                    tone={pending.length === 0 ? 'green' : 'blue'}
-                    right={<span style={{ fontFamily: XP_FONT, fontSize: 11 }}>{picked.length}/{cartons.length} scanned</span>}
-                >
+                <>
+                    <MobileCaption right={<span>{picked.length}/{cartons.length} scanned</span>}>
+                        <i className="bi bi-box-seam" aria-hidden="true" /> {`Pending (${pending.length})`}
+                    </MobileCaption>
                     {pending.length === 0
-                        ? <div style={{ fontSize: 12, color: '#888', fontStyle: 'italic' }}>Nothing left to scan.</div>
-                        : pending.map((l: any) => (
-                            <CartonRow key={l.id} line={l} />
-                        ))}
+                        ? <EmptyState message="Nothing left to scan." />
+                        : (
+                            <MobileList>
+                                {pending.map((l: any) => (
+                                    <CartonRow key={l.id} line={l} />
+                                ))}
+                            </MobileList>
+                        )}
                     {picked.length > 0 && (
                         <>
-                            <div style={subLabel}>Scanned ({picked.length})</div>
-                            {picked.map((l: any) => (
-                                <CartonRow key={l.id} line={l} done />
-                            ))}
+                            <MobileCaption>{`Scanned (${picked.length})`}</MobileCaption>
+                            <MobileList>
+                                {picked.map((l: any) => (
+                                    <CartonRow key={l.id} line={l} done />
+                                ))}
+                            </MobileList>
                         </>
                     )}
-                </MobilePanel>
+                </>
             )}
         </div>
     );
@@ -352,31 +357,27 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
 
 function CartonRow({ line, done }: { line: any; done?: boolean }) {
     return (
-        <div style={{
-            display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8,
-            padding: '5px 6px', marginBottom: 3, fontSize: 12,
-            background: done ? '#eef7ee' : '#fff',
-            border: `1px solid ${done ? '#b6d7b6' : '#ddd9d0'}`,
-        }}>
-            <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 'bold', color: done ? '#0a3e0a' : '#00309c', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <MobileRow
+            style={done ? { background: '#eef7ee' } : undefined}
+            title={
+                <span style={{ color: done ? '#0a3e0a' : '#00309c' }}>
                     {done ? '✓ ' : ''}{line.batch_number || 'bulk line'}
-                </div>
-                <div style={{ fontSize: 11, color: '#777', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {line.item_code || ''}{line.picked_by ? ` · ${line.picked_by}` : ''}
-                </div>
-            </div>
-            <div style={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>
-                {num(line.qty_picked).toLocaleString()} {line.item_uom || ''}
-            </div>
-        </div>
+                </span>
+            }
+            meta={`${line.item_code || ''}${line.picked_by ? ` · ${line.picked_by}` : ''}`}
+            trail={
+                <b style={{ whiteSpace: 'nowrap' }}>
+                    {num(line.qty_picked).toLocaleString()} {line.item_uom || ''}
+                </b>
+            }
+        />
     );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
     return (
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12, padding: '2px 0' }}>
-            <span style={{ color: '#555' }}>{label}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13, padding: '2px 0' }}>
+            <span style={{ color: 'var(--terras-mobile-text-2)' }}>{label}</span>
             <span style={{ fontWeight: 'bold', textAlign: 'right' }}>{value}</span>
         </div>
     );

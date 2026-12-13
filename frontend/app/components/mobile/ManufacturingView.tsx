@@ -1,18 +1,22 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { Fragment, useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '../shared/Toast';
-import { STATUS_COLORS, StatusChip, CodeChip, xpFont as XP_FONT, statusColor, familyColor } from '../shared/xpTheme';
+import { STATUS_COLORS, StatusChip, CodeChip, statusColor, familyColor } from '../shared/xpTheme';
+import { SearchField } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import { MobileList, MobileRow, MobileCaption } from '@bryanadamg/terras-ui/components/MobileList';
+import { Button } from '@bryanadamg/terras-ui/components/Button';
+import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
+import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
+import { Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { StatTile, StatGrid } from '@bryanadamg/terras-ui/components/StatTile';
+import { Input, Select } from '@bryanadamg/terras-ui/components/Field';
 import { API_BASE } from '../shared/apiBase';
 import { useData } from '../../context/DataContext';
 import { useDebouncedCommit } from '../../context/usePaginatedList';
 import { useTimezone } from '../../context/TimezoneContext';
-import {
-    MOBILE_BG, MobilePanel, MobileToolbar, MobileSearchField, MobileFilterBar,
-    MobileButton, MobileEmpty, mobileCard as xpPanel,
-} from './mobileTheme';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'IN_PROGRESS'] as const;
 type StatusFilter = typeof STATUS_TABS[number];
@@ -154,37 +158,39 @@ export default function MobileManufacturingView({
     };
 
     return (
-        <div style={{ background: MOBILE_BG, padding: 10 }}>
-            <MobilePanel
-                icon="bi-gear-fill"
-                title="Manufacturing Orders"
-                pad={0}
+        <div>
+            <MobileCaption
+                style={{ marginTop: 4 }}
                 right={
-                    <MobileButton compact tone="neutral" icon="bi-qr-code-scan" onClick={() => router.push('/scanner')}>
+                    <Button size="sm" icon={<i className="bi bi-qr-code-scan" aria-hidden="true" />} onClick={() => router.push('/scanner')}>
                         Scan MO
-                    </MobileButton>
+                    </Button>
                 }
             >
-                {/* Toolbar: the same search field and segmented status filter the
-                    desktop list views use, one size up for a finger. */}
-                <MobileToolbar>
-                    <MobileSearchField value={search} onChange={setSearch} placeholder="Search MO code or item..." />
-                    <ToolbarCount right>{filtered.length} MOs</ToolbarCount>
-                </MobileToolbar>
-                <MobileToolbar>
-                    <MobileFilterBar
-                        options={STATUS_TABS.map(tab => ({ value: tab, label: tabLabel[tab], count: counts[tab] }))}
-                        value={filter}
-                        onChange={v => setFilter(v as StatusFilter)}
-                    />
-                </MobileToolbar>
+                <i className="bi bi-gear-fill" aria-hidden="true" style={{ marginRight: 5 }} />Manufacturing Orders
+            </MobileCaption>
+            {/* Toolbar: the same search field and segmented status filter the
+                desktop list views use, one size up for a finger (.terras-touch). */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                    <SearchField value={search} onChange={setSearch} placeholder="Search MO code or item..." style={{ width: '100%' }} />
+                </div>
+                <ToolbarCount>{filtered.length} MOs</ToolbarCount>
+            </div>
+            <div style={{ marginBottom: 10 }}>
+                <FilterChipBar
+                    options={STATUS_TABS.map(tab => ({ value: tab, label: tabLabel[tab], count: counts[tab] }))}
+                    value={filter}
+                    onChange={v => setFilter(v as StatusFilter)}
+                    style={{ width: '100%' }}
+                />
+            </div>
 
-                <div style={{ padding: 8 }}>
             {/* MO List */}
             {filtered.length === 0 ? (
-                <MobileEmpty>No manufacturing orders found</MobileEmpty>
+                <EmptyState message="No manufacturing orders found" />
             ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <MobileList>
                     {filtered.map((mo: any) => {
                         const isExpanded = expandedId === mo.id;
                         const runs = getRuns(mo);
@@ -196,23 +202,17 @@ export default function MobileManufacturingView({
                         const wouldExceed = isAddingRun && (runQtySum + newRunQtyNum) > maxQty;
 
                         return (
-                            <div key={mo.id}>
-                                {/* MO card */}
-                                <div
-                                    style={xpPanel({
-                                        padding: '10px 12px',
-                                        borderLeft: `4px solid ${mo.isOverdue ? familyColor('red') : statusColor(mo.status)}`,
-                                        cursor: 'pointer',
-                                    })}
+                            <Fragment key={mo.id}>
+                                {/* MO row */}
+                                <MobileRow
+                                    chevron={false}
+                                    style={{ borderLeft: `4px solid ${mo.isOverdue ? familyColor('red') : statusColor(mo.status)}` }}
                                     onClick={() => handleToggleExpand(mo.id)}
-                                >
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                                        <div style={{ minWidth: 0 }}>
-                                            {/* Card title on a phone — one step up from the desktop tier-1
-                                                size so it stays readable at arm's length on the floor. */}
-                                            <CodeChip code={mo.code} tone="accent" style={{ display: 'block', fontSize: 15 }} />
-                                            <div style={{ fontFamily: XP_FONT, fontSize: 12, color: '#333', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{mo.item_name || '—'}</div>
-                                            <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#555', marginTop: 1 }}>
+                                    title={<CodeChip code={mo.code} tone="accent" style={{ fontSize: 15 }} />}
+                                    meta={
+                                        <>
+                                            <span style={{ display: 'block', color: 'var(--terras-mobile-text, #0f1c3f)', overflow: 'hidden', textOverflow: 'ellipsis' }}>{mo.item_name || '—'}</span>
+                                            <span style={{ display: 'block', whiteSpace: 'normal', marginTop: 1 }}>
                                                 Qty: {parseFloat(mo.qty)}
                                                 {runs.length > 0 && (
                                                     <span style={{ marginLeft: 8, color: '#1a4a8a' }}>
@@ -220,158 +220,161 @@ export default function MobileManufacturingView({
                                                     </span>
                                                 )}
                                                 {mo.target_end_date && (
-                                                    <span style={{ marginLeft: 8, color: mo.isOverdue ? '#cc0000' : '#555' }}>
+                                                    <span style={{ marginLeft: 8, color: mo.isOverdue ? '#cc0000' : undefined }}>
                                                         {mo.isOverdue && <i className="bi bi-exclamation-triangle-fill" style={{ marginRight: 3 }} />}
                                                         Due: {mo.target_end_date.slice(0, 10)}
                                                     </span>
                                                 )}
-                                            </div>
-                                        </div>
-                                        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                                            </span>
+                                        </>
+                                    }
+                                    trail={
+                                        <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                                             <StatusChip status={mo.status} />
-                                            <span style={{ fontFamily: XP_FONT, fontSize: 10, color: '#888' }}>
+                                            <span style={{ fontSize: 11, color: 'var(--terras-mobile-text-3, #6b7486)' }}>
                                                 {isExpanded ? 'collapse' : 'tap to expand'}
                                             </span>
-                                        </div>
-                                    </div>
-                                </div>
+                                        </span>
+                                    }
+                                />
 
                                 {/* Expanded runs panel */}
                                 {isExpanded && (
-                                    <div style={{ border: '2px solid', borderColor: '#808080 #dfdfdf #dfdfdf #808080', borderTop: 'none', background: '#fff', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    <div style={{ borderTop: '1px solid var(--terras-mobile-row-rule, #eef1f6)', borderBottom: '1px solid var(--terras-mobile-row-rule, #eef1f6)', background: 'var(--terras-mobile-ground, #f2f5fb)', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
 
                                         {/* Runs list */}
                                         {runs.length === 0 ? (
-                                            <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#888', textAlign: 'center', padding: '8px 0' }}>
+                                            <div style={{ fontSize: 12, color: 'var(--terras-mobile-text-3, #6b7486)', textAlign: 'center', padding: '8px 0' }}>
                                                 No runs assigned. Add a run below.
                                             </div>
                                         ) : (
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                                                <div style={{ fontFamily: XP_FONT, fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase', color: '#555', borderBottom: '1px solid #e0ddd5', paddingBottom: 3 }}>
-                                                    Runs ({runs.length})
-                                                </div>
-                                                {runs.map((run: any) => (
-                                                    <div key={run.id} style={xpPanel({ padding: '7px 10px', borderLeft: `3px solid ${STATUS_COLORS[run.status] || STATUS_COLORS.PENDING}` })}>
-                                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                                            <div>
-                                                                <div style={{ fontFamily: XP_FONT, fontSize: 12, fontWeight: 'bold', color: '#333' }}>
+                                            <div>
+                                                <MobileCaption style={{ margin: '0 2px 6px' }}>Runs ({runs.length})</MobileCaption>
+                                                <MobileList>
+                                                    {runs.map((run: any) => (
+                                                        <MobileRow
+                                                            key={run.id}
+                                                            style={{ borderLeft: `3px solid ${STATUS_COLORS[run.status] || STATUS_COLORS.PENDING}` }}
+                                                            title={
+                                                                <>
                                                                     {run.name}
                                                                     {run.work_center_name && (
-                                                                        <span style={{ fontWeight: 'normal', color: '#666', marginLeft: 5 }}>@ {run.work_center_name}</span>
+                                                                        <span style={{ fontWeight: 'normal', color: 'var(--terras-mobile-text-2, #4b5568)', marginLeft: 5 }}>@ {run.work_center_name}</span>
                                                                     )}
-                                                                </div>
-                                                                <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#555' }}>Qty: {parseFloat(run.qty)}</div>
-                                                            </div>
-                                                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                                                                <StatusChip status={run.status} />
-                                                                <div style={{ display: 'flex', gap: 4 }}>
-                                                                    {run.status === 'PENDING' && (
-                                                                        <MobileButton
-                                                                            compact
-                                                                            tone="launch"
-                                                                            disabled={updatingRunId === run.id}
-                                                                            onClick={e => { e.stopPropagation(); handleRunStatus(run.id, 'IN_PROGRESS'); }}
-                                                                        >
-                                                                            Start
-                                                                        </MobileButton>
-                                                                    )}
-                                                                    {run.status === 'IN_PROGRESS' && (
-                                                                        <MobileButton
-                                                                            compact
-                                                                            tone="create"
-                                                                            disabled={updatingRunId === run.id}
-                                                                            onClick={e => { e.stopPropagation(); handleRunStatus(run.id, 'COMPLETED'); }}
-                                                                        >
-                                                                            Done
-                                                                        </MobileButton>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                ))}
+                                                                </>
+                                                            }
+                                                            meta={<>Qty: {parseFloat(run.qty)}</>}
+                                                            trail={
+                                                                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+                                                                    <StatusChip status={run.status} />
+                                                                    <span style={{ display: 'flex', gap: 4 }}>
+                                                                        {run.status === 'PENDING' && (
+                                                                            <Button
+                                                                                size="sm"
+                                                                                tone="primary"
+                                                                                disabled={updatingRunId === run.id}
+                                                                                onClick={e => { e.stopPropagation(); handleRunStatus(run.id, 'IN_PROGRESS'); }}
+                                                                            >
+                                                                                Start
+                                                                            </Button>
+                                                                        )}
+                                                                        {run.status === 'IN_PROGRESS' && (
+                                                                            <Button
+                                                                                size="sm"
+                                                                                tone="success"
+                                                                                disabled={updatingRunId === run.id}
+                                                                                onClick={e => { e.stopPropagation(); handleRunStatus(run.id, 'COMPLETED'); }}
+                                                                            >
+                                                                                Done
+                                                                            </Button>
+                                                                        )}
+                                                                    </span>
+                                                                </span>
+                                                            }
+                                                        />
+                                                    ))}
+                                                </MobileList>
                                             </div>
                                         )}
 
-                                        {/* Qty summary bar */}
-                                        <div style={{ fontFamily: XP_FONT, fontSize: 11, color: '#555', background: '#f5f4ef', padding: '5px 8px', border: '1px solid #e0ddd5' }}>
-                                            Target: {parseFloat(mo.qty)} | Assigned: {runQtySum.toFixed(2)} | Remaining: {remaining.toFixed(2)}
-                                        </div>
+                                        {/* Qty summary */}
+                                        <StatGrid>
+                                            <StatTile value={parseFloat(mo.qty)} label="Target" />
+                                            <StatTile value={runQtySum.toFixed(2)} label="Assigned" />
+                                            <StatTile value={remaining.toFixed(2)} label="Remaining" />
+                                        </StatGrid>
 
                                         {/* Add Run */}
                                         {!isAddingRun ? (
-                                            <MobileButton
-                                                icon="bi-plus-lg"
+                                            <Button
+                                                size="touch"
+                                                icon={<i className="bi bi-plus-lg" aria-hidden="true" />}
                                                 onClick={e => { e.stopPropagation(); handleOpenAddRun(mo); }}
                                                 style={{ width: '100%' }}
                                             >
                                                 Add Run
-                                            </MobileButton>
+                                            </Button>
                                         ) : (
-                                            <div style={{ border: '1px solid #aca899', padding: '8px', background: '#f5f4ee', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                                <div style={{ fontFamily: XP_FONT, fontSize: 10, fontWeight: 'bold', color: '#000080', textTransform: 'uppercase' }}>New Run</div>
+                                            <MobileList style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                                <div style={{ fontSize: 11, fontWeight: 'bold', color: 'var(--terras-mobile-text-2, #4b5568)', textTransform: 'uppercase' }}>New Run</div>
                                                 <div style={{ display: 'flex', gap: 6 }}>
-                                                    <div style={{ flex: 1 }}>
-                                                        <div style={{ fontFamily: XP_FONT, fontSize: 10, marginBottom: 2 }}>Work Center</div>
-                                                        <select
+                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                        <div style={{ fontSize: 11, marginBottom: 2 }}>Work Center</div>
+                                                        <Select
                                                             value={runWcId}
                                                             onChange={e => setRunWcId(e.target.value)}
                                                             onClick={e => e.stopPropagation()}
-                                                            style={{ width: '100%', fontFamily: XP_FONT, fontSize: 12, border: '1px solid #7f9db9', padding: '4px 6px', background: '#fff' }}
+                                                            style={{ width: '100%' }}
                                                         >
                                                             <option value="">— any —</option>
                                                             {workCenters.map((wc: any) => (
                                                                 <option key={wc.id} value={wc.id}>{wc.name}</option>
                                                             ))}
-                                                        </select>
+                                                        </Select>
                                                     </div>
-                                                    <div style={{ flex: 1 }}>
-                                                        <div style={{ fontFamily: XP_FONT, fontSize: 10, marginBottom: 2 }}>Qty</div>
-                                                        <input
+                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                        <div style={{ fontSize: 11, marginBottom: 2 }}>Qty</div>
+                                                        <Input
                                                             type="number"
                                                             value={runQty}
                                                             onChange={e => setRunQty(e.target.value)}
                                                             onClick={e => e.stopPropagation()}
                                                             min="0.0001"
                                                             step="any"
-                                                            style={{ width: '100%', fontFamily: XP_FONT, fontSize: 12, border: '1px solid #7f9db9', padding: '4px 6px' }}
+                                                            style={{ width: '100%' }}
                                                         />
                                                     </div>
                                                 </div>
                                                 {wouldExceed && (
-                                                    <div style={{ fontFamily: XP_FONT, fontSize: 10, color: '#8a3c00', background: '#fff3cd', border: '1px solid #b8860b', padding: '4px 6px' }}>
+                                                    <Callout tone="amber">
                                                         Exceeds target + tolerance ({maxQty.toFixed(2)}). Override allowed.
-                                                    </div>
+                                                    </Callout>
                                                 )}
                                                 <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                                                    <MobileButton
-                                                        compact
+                                                    <Button
+                                                        size="sm"
                                                         onClick={e => { e.stopPropagation(); setAddRunMOId(null); }}
-                                                        style={{ padding: '5px 12px' }}
                                                     >
                                                         Cancel
-                                                    </MobileButton>
-                                                    <MobileButton
-                                                        compact
-                                                        tone="launch"
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        tone="primary"
                                                         disabled={submitting || !runQty || parseFloat(runQty) <= 0}
                                                         onClick={e => { e.stopPropagation(); handleAddRun(mo); }}
-                                                        style={{ padding: '5px 12px' }}
                                                     >
                                                         {submitting ? 'Saving...' : 'Add Run'}
-                                                    </MobileButton>
+                                                    </Button>
                                                 </div>
-                                            </div>
+                                            </MobileList>
                                         )}
                                     </div>
                                 )}
-                            </div>
+                            </Fragment>
                         );
                     })}
-                </div>
+                </MobileList>
             )}
-                </div>
-            </MobilePanel>
         </div>
     );
 }

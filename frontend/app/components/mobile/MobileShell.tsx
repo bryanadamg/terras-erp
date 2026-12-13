@@ -1,25 +1,22 @@
 'use client';
 
+import React from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { MobileShell as Shell } from '@bryanadamg/terras-ui/components/MobileShell';
+import { MobileHeader, type MobileHeaderProps } from '@bryanadamg/terras-ui/components/MobileHeader';
+import { HeaderButton, HeaderSelect } from '@bryanadamg/terras-ui/components/HeaderButton';
+import LogoutButton from '@bryanadamg/terras-ui/components/LogoutButton';
 import { useUser } from '../../context/UserContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { xpFont as XP_FONT, modernFont, BUTTON_RADIUS } from '../shared/xpTheme';
-import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { routeTitle } from '../shared/navConfig';
-import { MOBILE_BG } from './mobileTheme';
 import AppLoadBar from '../shared/AppLoadBar';
 import PixelAvatar from '../shared/PixelAvatar';
 import LiveFeedIndicator from '../shared/LiveFeedIndicator';
 
-// Mobile chrome mirrors the desktop shell, one level down:
-//   blue-gradient window bar (globals.css `--win-header-grad`, the same bar
-//   `.classic-header` paints on the desktop) -> toolbar strip carrying the page
-//   title -> content -> tab bar in the SIDEBAR palette (the tab bar is the
-//   phone's sidebar, so it uses the sidebar's blues, not a grey taskbar).
-// This used to be a navy `#1a1a2e -> #3a3a5e` bar over grey tabs, which belonged
-// to no other screen in the app.
-const HEADER_GRAD  = 'var(--xp-title-blue)';   // shared with desktop chrome; dims while a window is open
+// terras-ui's phone shell: one MobileHeader band per screen, the cool phone
+// ground, a light tab bar in the sidebar palette. `.terras-touch` sizes every
+// classic component inside for a finger (44px fields, 16px input text so iOS
+// doesn't zoom, stretched filter bars).
 const TABS = [
     { id: 'home',       label: 'Home',       icon: 'bi-house-fill',    route: '/dashboard'     },
     { id: 'scan',       label: 'Scan',       icon: 'bi-qr-code-scan',  route: '/scanner'       },
@@ -35,25 +32,24 @@ function getActiveTab(pathname: string): string {
     return '';
 }
 
-// The white-gradient XP button face the desktop header uses (`.classic-header
-// .btn-sm` in globals.css) — inline here because the mobile bar isn't inside
-// `.classic-header`.
-const headerBtn: React.CSSProperties = {
-    background: 'linear-gradient(to bottom, #ffffff 0%, #ebeadb 100%)',
-    border: '1px solid #707070',
-    borderRadius: BUTTON_RADIUS,
-    color: '#00309c',
-    fontFamily: XP_FONT,
-    fontSize: 10,
-    fontWeight: 'bold',
-    height: 24,
-    padding: '0 7px',
-    display: 'flex',
-    alignItems: 'center',
-    gap: 5,
-    cursor: 'pointer',
-    boxShadow: '1px 1px 0 rgba(0,0,0,0.1)',
-};
+type ScreenHeaderSpec = Pick<MobileHeaderProps, 'title' | 'subtitle' | 'onBack' | 'right'>;
+const ScreenHeaderContext = React.createContext<((spec: ScreenHeaderSpec | null) => void) | null>(null);
+
+/**
+ * A screen's own title / back / action. Inside the phone shell it takes over the
+ * shell's one header band (so a scan terminal doesn't stack a second band under
+ * the page title); outside it (the desktop /scanner) it renders that band itself.
+ */
+export function ScreenHeader(props: ScreenHeaderSpec) {
+    const setSpec = React.useContext(ScreenHeaderContext);
+    const { title, subtitle, onBack, right } = props;
+    React.useEffect(() => {
+        if (!setSpec) return;
+        setSpec({ title, subtitle, onBack, right });
+    }, [setSpec, title, subtitle, onBack, right]);
+    React.useEffect(() => () => setSpec?.(null), [setSpec]);
+    return setSpec ? null : <MobileHeader {...props} />;
+}
 
 export default function MobileShell({
     children,
@@ -67,105 +63,59 @@ export default function MobileShell({
     const { currentUser, logout } = useUser();
     const { language, setLanguage, t } = useLanguage();
     const activeTab = getActiveTab(pathname);
+    const [screen, setScreen] = React.useState<ScreenHeaderSpec | null>(null);
 
     const routeKey = !pathname || pathname === '/' ? 'dashboard' : pathname.substring(1).replace(/\//g, '-');
-    const pageTitle = routeTitle(routeKey, t);
 
     const header = (
         <>
-            {/* Window bar — same gradient/chrome as the desktop `.classic-header` */}
-            <div style={{
-                background: HEADER_GRAD,
-                color: '#fff',
-                padding: '4px 6px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 6,
-                minHeight: 34,
-                flexShrink: 0,
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.3)',
-                borderBottom: '1px solid #00309c',
-            }}>
-                <img
-                    className="app-brand-icon"
-                    src="/icons/icon-192.png"
-                    alt={appName || 'Terras ERP'}
-                    data-no-tip
-                    style={{ width: 24, height: 24, borderRadius: 5, flexShrink: 0 }}
-                />
-
-                <span style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                    <select
-                        data-testid="language-select"
-                        value={language}
-                        onChange={e => setLanguage(e.target.value as any)}
-                        style={{
-                            background: '#ffffff', border: '1px solid #7f9db9', borderRadius: 0,
-                            color: '#000', fontFamily: XP_FONT, fontSize: 10, height: 24, padding: '0 2px',
-                        }}
-                    >
-                        <option value="en">EN</option>
-                        <option value="id">ID</option>
-                    </select>
-
-                    <button
-                        data-testid="user-dropdown"
-                        onClick={() => router.push('/settings')}
-                        title="Settings"
-                        style={headerBtn}
-                    >
-                        <PixelAvatar avatarId={currentUser?.avatar_id} seed={currentUser?.username} template={currentUser?.role?.default_avatar_id} size={14} />
-                        <span data-testid="username-display">{currentUser?.username}</span>
-                    </button>
-
-                    <button
-                        data-testid="logout-btn"
-                        onClick={logout}
-                        title="Terminate Session"
-                        style={{
-                            ...headerBtn,
-                            background: '#ff4d4d',
-                            border: '1px solid #800000',
-                            color: '#ffffff',
-                        }}
-                    >
-                        <i className="bi bi-box-arrow-right" aria-hidden="true" />
-                    </button>
-                </span>
-            </div>
-
-            {/* Page-title strip — the desktop's toolbar band under the chrome */}
-            <div style={xpToolbar({ padding: '3px 8px', flexShrink: 0, flexWrap: 'nowrap', justifyContent: 'space-between' })}>
-                <span style={{
-                    fontFamily: XP_FONT, fontSize: 11, fontWeight: 'bold', color: '#333333',
-                    textTransform: 'uppercase', letterSpacing: 0.5,
-                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                }}>
-                    {pageTitle}
-                </span>
-                {/* Compact: this strip is the only spare chrome on a phone, and the
-                    floor is exactly who needs to know the feed died. */}
-                <LiveFeedIndicator compact />
-            </div>
-
+            <MobileHeader
+                title={screen?.title ?? routeTitle(routeKey, t)}
+                subtitle={screen?.subtitle ?? (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <img className="app-brand-icon" src="/icons/icon-192.png" alt="" data-no-tip
+                            style={{ width: 14, height: 14, borderRadius: 3 }} />
+                        {appName || 'Terras ERP'}
+                        {/* The floor is exactly who needs to know the feed died. */}
+                        <LiveFeedIndicator compact />
+                    </span>
+                )}
+                onBack={screen?.onBack}
+                right={screen?.right ?? (
+                    <>
+                        <HeaderSelect data-testid="language-select" value={language}
+                            onChange={e => setLanguage(e.target.value as any)}>
+                            <option value="en">EN</option>
+                            <option value="id">ID</option>
+                        </HeaderSelect>
+                        <HeaderButton data-testid="user-dropdown" onClick={() => router.push('/settings')} title="Settings"
+                            icon={<PixelAvatar avatarId={currentUser?.avatar_id} seed={currentUser?.username} template={currentUser?.role?.default_avatar_id} size={16} />}>
+                            <span data-testid="username-display">{currentUser?.username}</span>
+                        </HeaderButton>
+                        <LogoutButton onClick={logout} icon={<i className="bi bi-box-arrow-right" aria-hidden="true" />} />
+                    </>
+                )}
+            />
             <AppLoadBar />
         </>
     );
 
     return (
-        <Shell
-            header={header}
-            style={{ background: MOBILE_BG }}
-            tabs={TABS.map(tab => ({
-                key: tab.id,
-                label: tab.label,
-                icon: <i className={`bi ${tab.icon}`} style={{ fontSize: 20 }} aria-hidden="true" />,
-                active: activeTab === tab.id,
-                onClick: () => router.push(tab.route),
-            }))}
-        >
-            {children}
-        </Shell>
+        <ScreenHeaderContext.Provider value={setScreen}>
+            <Shell
+                className="terras-touch"
+                header={header}
+                pageKey={pathname}
+                tabs={TABS.map(tab => ({
+                    key: tab.id,
+                    label: tab.label,
+                    icon: <i className={`bi ${tab.icon}`} style={{ fontSize: 20 }} aria-hidden="true" />,
+                    active: activeTab === tab.id,
+                    onClick: () => router.push(tab.route),
+                }))}
+            >
+                {children}
+            </Shell>
+        </ScreenHeaderContext.Provider>
     );
 }

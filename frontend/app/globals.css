@@ -1110,32 +1110,11 @@ table {
    in its chrome.css (`.terras-toast-viewport` / `.terras-toast`), the panel face
    inline on the component. The Bootstrap `.toast` + `.toast-type-*` rules that
    stood here went with the local implementation — nothing renders them now, and
-   a toast is a bevelled panel with a tone stripe rather than the XP tooltip body
+   a toast is a white card with a tone stripe rather than the XP tooltip body
    it used to borrow. */
 
 /* Row checkboxes and the row-disclosure chevron are terras-ui's `.terras-check`
    and `.terras-chev` (terras-ui/chrome), extracted from the rules that stood here. */
-
-/* ── MOBILE SHELL: touch sizing for the shared classic primitives ──────────
-   The phone screens render the same `SearchField` / `FilterChipBar` controls the
-   desktop list views use (see components/mobile/mobileTheme.tsx) so the two read
-   as one product. Only the hit box grows here — colors, borders and gradients
-   stay in the shared TS source. Don't fork the controls to resize them. */
-.mobile-field input {
-  height: 32px !important;
-  font-size: 13px !important;
-  padding: 4px 28px 4px 28px !important;
-}
-.mobile-field > div { width: 100%; }
-.mobile-field i { font-size: 13px !important; left: 8px !important; }
-.mobile-field button { font-size: 15px !important; right: 6px !important; }
-
-.mobile-seg button {
-  flex: 1 1 0 !important;
-  padding: 7px 6px !important;
-  font-size: 12px !important;
-  min-width: 0 !important;
-}
 
 /* ── HOVER SURFACES: clipped-chip popout ───────────────────────────────────
    Both hover layers are body portals (terras-ui's FloatingLayer). The tooltip's
