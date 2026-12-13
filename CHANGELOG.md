@@ -15,6 +15,20 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-13
+
+### Added
+- Material Usage filters by location, showing what is stocked there and what left it in the month, such as the raw material store's outflow for planning purchases
+- Sample request and lab dip lists search by customer name
+
+### Changed
+- Phone screens take the terras-ui phone look: one blue header band per screen (the scan terminals put their own title and back arrow in it), white list cards with tappable rows, stat tiles for key figures, and finger-sized buttons and fields that no longer make iOS zoom in
+- Toasts are white cards with a coloured stripe that can be swiped away, and filter counts read "Pending 32" instead of "Pending (32)"
+
+### Fixed
+- Material Usage by location counts every way stock leaves it, including QC rejects, beam mounts, disposals, packing and picking, and a month that only sees an earlier month's draw returned reads 0 instead of negative
+- On phones, a selected filter chip, primary buttons and coloured panel headers show their colour instead of white text on nothing
+
 ## [1.25.1] - 2026-12-11
 
 ### Fixed
