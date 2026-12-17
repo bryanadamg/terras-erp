@@ -228,3 +228,17 @@ def test_check_returns_a_preview_of_each_sheet(client, auth_headers, tmp_path):
     stock = next(p for p in body["preview"] if p["title"] == "Opening stock")
     assert stock["header"][0] == "Item code" and stock["total"] == 2
     assert [r["n"] for r in stock["rows"]] == [2, 3] and stock["rows"][0]["cells"][0] == f"DIY{tag}"
+
+
+def test_streamed_check_reports_progress_then_the_same_result(client, auth_headers, tmp_path):
+    import json
+    tag = uuid.uuid4().hex[:6].upper()
+    _seed(tag)
+    data = _workbook(tmp_path, tag)
+    plain = _post(client, auth_headers, "check", data).json()
+    res = client.post("/api/data-import/check?stream=true", headers=auth_headers,
+                      files={"file": ("w.xlsx", data, "application/octet-stream")})
+    lines = [json.loads(x.removeprefix("data: ")) for x in res.text.split("\n\n") if x]
+    assert lines[-1]["result"]["sheets"] == plain["sheets"]
+    steps = [x["progress"] for x in lines[:-1]]
+    assert steps and steps[-1]["done"] == steps[-1]["total"] == 4   # 1 supplier + 1 item + 2 stock rows

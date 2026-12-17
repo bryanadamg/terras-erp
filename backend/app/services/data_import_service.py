@@ -21,6 +21,19 @@ class WorkbookUnreadable(ValueError):
     pass
 
 
+class _Ticking(list):
+    """A sheet's rows that report each row the loader walks, so the screen can show
+    how far a check/import has got without the loader knowing about progress."""
+    def __init__(self, rows, tick):
+        super().__init__(rows)
+        self.tick = tick
+
+    def __iter__(self):
+        for r in super().__iter__():
+            self.tick()
+            yield r
+
+
 def _validate(title: str, rows: list[dict]) -> tuple[list[dict], list[dict]]:
     """Checks the loader can't express as a reject: bad enumerations, empty quantities."""
     keep, problems = [], []
@@ -51,27 +64,31 @@ def _validate(title: str, rows: list[dict]) -> tuple[list[dict], list[dict]]:
     return keep, problems
 
 
-async def _run_sheet(db: AsyncSession, title: str, rows: list[dict], *, commit: bool, user_id) -> tuple[dict, list]:
+async def _run_sheet(db: AsyncSession, title: str, rows: list[dict], *, commit: bool, user_id,
+                     tick=None) -> tuple[dict, list]:
     rejects: list[dict] = []
+    walk = (lambda xs: _Ticking(xs, tick)) if tick else (lambda xs: xs)
     common = {"dry_run": not commit, "rollback": False, "rejects": rejects, "user_id": user_id}
     if title == "Suppliers":
-        bundle = {"partners": [dict(r, status="NEW") for r in rows]}
+        bundle = {"partners": walk([dict(r, status="NEW") for r in rows])}
         counts = (await load_masters(db, bundle, only=["partners"], **common))["partners"]
     elif title == "Colours":
-        bundle = {"colors": [dict(r, status="NEW") for r in rows]}
+        bundle = {"colors": walk([dict(r, status="NEW") for r in rows])}
         counts = (await load_masters(db, bundle, only=["colors"], **common))["colors"]
     elif title.startswith("Items"):
-        bundle = {"items": [dict(r, status="NEW", material=None, sizes=[]) for r in rows]}
+        bundle = {"items": walk([dict(r, status="NEW", material=None, sizes=[]) for r in rows])}
         counts = (await load_masters(db, bundle, only=["items"], **common))["items"]
     else:
-        bundle = {"opening_stock": [dict(r, legacy_item=r.get("legacy_item") or r["item_code"]) for r in rows]}
+        bundle = {"opening_stock": walk([dict(r, legacy_item=r.get("legacy_item") or r["item_code"]) for r in rows])}
         counts = (await load_opening_stock(db, bundle, **common))["stock"]
         counts.pop("outside_filter", None)
     row_of = {r.get(SPEC[title].key_field): r["_row"] for r in rows}
     return dict(counts), [{"row": row_of.get(x["key"]), "key": x["key"], "reason": x["reason"]} for x in rejects]
 
 
-async def run_import(db: AsyncSession, data: bytes, sheets: list[str] | None, *, commit: bool, user_id) -> dict:
+async def run_import(db: AsyncSession, data: bytes, sheets: list[str] | None, *, commit: bool, user_id,
+                     progress=None) -> dict:
+    """`progress(done, total, sheet)` is called as rows are walked, if given."""
     rows_by_key, read_problems = read_workbook(data)
     fatal = [p for p in read_problems if p["sheet"] is None]
     if fatal:
@@ -80,6 +97,8 @@ async def run_import(db: AsyncSession, data: bytes, sheets: list[str] | None, *,
     present = [t for t in ORDER
                if rows_by_key[SPEC[t].key] or any(p["sheet"] == t for p in read_problems)]
     chosen = set(sheets) if sheets else set(present)
+    total = sum(len(rows_by_key[SPEC[t].key]) for t in present if t in chosen)
+    done = 0
     report = []
     try:
         for title in present:
@@ -90,7 +109,15 @@ async def run_import(db: AsyncSession, data: bytes, sheets: list[str] | None, *,
                      "selected": title in chosen, "counts": {}, "problems": problems}
             if entry["selected"]:
                 rows, invalid = _validate(title, rows)
-                counts, rejects = await _run_sheet(db, title, rows, commit=commit, user_id=user_id)
+                done += len(invalid)
+                tick = None
+                if progress:
+                    def tick(title=title):
+                        nonlocal done
+                        done += 1
+                        progress(done, total, title)
+                    progress(done, total, title)
+                counts, rejects = await _run_sheet(db, title, rows, commit=commit, user_id=user_id, tick=tick)
                 entry["counts"], entry["problems"] = counts, problems + invalid + rejects
             report.append(entry)
     finally:

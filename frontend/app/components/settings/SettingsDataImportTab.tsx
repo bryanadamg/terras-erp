@@ -14,7 +14,7 @@ import { useToast } from '../shared/Toast';
 import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import WorkbookGrid, { GridColumn, GridSheet } from './WorkbookGrid';
-import { xpBtn, XP_BTN, xpFont } from '../shared/xpTheme';
+import { xpBtn, XP_BTN, xpFont, ProgressBar } from '../shared/xpTheme';
 import { Flag } from './settingsParts';
 import { DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 
@@ -27,6 +27,29 @@ type Preview = { title: string; header: (string | null)[]; rows: { n: number; ce
 const fresh = (s: SheetReport) => s.counts.created ?? s.counts.posted ?? 0;
 const existing = (s: SheetReport) => s.counts.matched ?? s.counts.unchanged ?? 0;
 
+type Progress = { done: number; total: number; sheet: string };
+
+/** The POST's event stream: progress events while it runs, then one result or error event. */
+async function readStream(res: Response, onProgress: (p: Progress) => void): Promise<any> {
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    for (;;) {
+        const { value, done } = await reader.read();
+        buf += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const events = buf.split('\n\n');
+        buf = events.pop() || '';
+        for (const ev of events) {
+            if (!ev.startsWith('data: ')) continue;
+            const msg = JSON.parse(ev.slice(6));
+            if (msg.progress) onProgress(msg.progress);
+            if (msg.error) throw new Error(msg.error);
+            if (msg.result) return msg.result;
+        }
+        if (done) throw new Error('The connection closed before the server finished');
+    }
+}
+
 export default function SettingsDataImportTab() {
     const { authFetch } = useData();
     const { t } = useLanguage();
@@ -37,6 +60,7 @@ export default function SettingsDataImportTab() {
     const [ticked, setTicked] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState<'' | 'check' | 'run'>('');
     const [result, setResult] = useState<'' | 'checked' | 'imported'>('');
+    const [progress, setProgress] = useState<Progress | null>(null);
     const [spec, setSpec] = useState<SheetSpec[]>([]);
     const [preview, setPreview] = useState<Preview[]>([]);
 
@@ -78,15 +102,19 @@ export default function SettingsDataImportTab() {
         const body = new FormData();
         body.append('file', f);
         if (chosen) body.append('sheets', Array.from(chosen).join(','));
-        const res = await authFetch(`${API_BASE}/data-import/${endpoint}`, { method: 'POST', body });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.detail || res.statusText);
+        const res = await authFetch(`${API_BASE}/data-import/${endpoint}?stream=true`, { method: 'POST', body });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || res.statusText);
+        }
+        const data = await readStream(res, setProgress);
         setPreview(data.preview || []);
         return data.sheets || [];
     };
 
     const run = async (endpoint: 'check' | 'run', f: File, chosen?: Set<string>) => {
         setBusy(endpoint);
+        setProgress(null);
         try {
             const report = await post(endpoint, f, chosen);
             setSheets(report);
@@ -97,6 +125,7 @@ export default function SettingsDataImportTab() {
             showToast(e.message || 'Import failed', 'danger');
         } finally {
             setBusy('');
+            setProgress(null);
         }
     };
 
@@ -198,6 +227,19 @@ export default function SettingsDataImportTab() {
                 }
             >
                 <div style={{ color: '#555' }}>{file ? file.name : t('data_import_no_file')}</div>
+                {busy && (
+                    <div style={{ marginTop: 8 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, color: '#333' }}>
+                            <span>
+                                {progress
+                                    ? t(busy === 'run' ? 'data_import_importing' : 'data_import_checking').replace('{sheet}', progress.sheet)
+                                    : t('data_import_uploading')}
+                            </span>
+                            {progress && <span>{t('data_import_progress_rows').replace('{done}', progress.done.toLocaleString()).replace('{total}', progress.total.toLocaleString())}</span>}
+                        </div>
+                        <ProgressBar pct={progress && progress.total ? (progress.done / progress.total) * 100 : 0} tone="blue" hatched height={14} label="inside" />
+                    </div>
+                )}
                 {result && (
                     <div style={{ marginTop: 6 }}>
                         <Flag tone={result === 'imported' ? 'green' : 'blue'} icon={result === 'imported' ? 'bi-check2-circle' : 'bi-eye'}>
