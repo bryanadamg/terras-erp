@@ -215,9 +215,16 @@ export default function SettingsDataImportTab() {
         },
     ];
 
+    const pct = progress && progress.total ? (progress.done / progress.total) * 100 : 0;
+    const progressText = progress
+        ? `${t(busy === 'run' ? 'data_import_importing' : 'data_import_checking').replace('{sheet}', progress.sheet)} ${t('data_import_progress_rows').replace('{done}', progress.done.toLocaleString()).replace('{total}', progress.total.toLocaleString())}`
+        : t('data_import_uploading');
+
     const stepTile = (s: typeof steps[number], i: number) => {
         const done = stepDone[i];
         const on = current === i;
+        // The check (or import) card is what the progress bar measures, so it runs there.
+        const running = (i === 2 && busy === 'check') || (i === 3 && busy === 'run');
         const tone = familyTint(done ? 'green' : on ? 'blue' : 'gray');
         return (
             <div key={i} style={{
@@ -233,9 +240,13 @@ export default function SettingsDataImportTab() {
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div>
                         <div style={{ fontWeight: 'bold', fontSize: 12 }}>{s.title}</div>
-                        <div style={{ color: '#666', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.sub}</div>
+                        <div style={{ color: running ? '#1d4f9c' : '#666', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {running ? progressText : s.sub}
+                        </div>
                     </div>
-                    <div>{s.action}</div>
+                    {running
+                        ? <ProgressBar pct={pct} tone="blue" hatched height={20} label="inside" />
+                        : <div>{s.action}</div>}
                 </div>
             </div>
         );
@@ -275,7 +286,6 @@ export default function SettingsDataImportTab() {
         );
     };
 
-    const pct = progress && progress.total ? (progress.done / progress.total) * 100 : 0;
 
     return (
         <div
@@ -298,20 +308,6 @@ export default function SettingsDataImportTab() {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
                         {steps.map(stepTile)}
                     </div>
-                    {busy && (
-                        <div style={{ marginTop: 12 }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4, color: '#333' }}>
-                                <span>
-                                    <i className={`bi ${busy === 'run' ? 'bi-box-arrow-in-down' : 'bi-search'}`} style={{ marginRight: 4 }} />
-                                    {progress
-                                        ? t(busy === 'run' ? 'data_import_importing' : 'data_import_checking').replace('{sheet}', progress.sheet)
-                                        : t('data_import_uploading')}
-                                </span>
-                                {progress && <span>{t('data_import_progress_rows').replace('{done}', progress.done.toLocaleString()).replace('{total}', progress.total.toLocaleString())}</span>}
-                            </div>
-                            <ProgressBar pct={pct} tone="blue" hatched height={14} label="inside" />
-                        </div>
-                    )}
                 </SettingsPanel>
             </div>
 
