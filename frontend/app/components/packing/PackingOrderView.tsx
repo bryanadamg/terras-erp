@@ -1975,6 +1975,9 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
     const [po, setPo] = useState<any>(initialPo);
     const closed = po.status === 'COMPLETED' || po.status === 'CANCELLED';
     const readOnly = closed || !canPack;
+    // Void a wrong log — any open order, so not tied to `readOnly` (a supervisor
+    // may hold void_log without log).
+    const canVoid = hasPermission('packing_order.void_log') && !closed;
 
     const it = itemById[String(po.item_id)];
     const uom = po.item_uom || it?.uom || '';
@@ -2101,6 +2104,10 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
     const [rejectUsable, setRejectUsable] = useState(false);
     const [rejectUnitIds, setRejectUnitIds] = useState<string[]>([]);
     const [rejecting, setRejecting] = useState(false);
+    // Void of a wrongly entered pack event: reverses its stock and removes it.
+    const [voidComp, setVoidComp] = useState<any>(null);
+    const [voidReason, setVoidReason] = useState('');
+    const [voiding, setVoiding] = useState(false);
 
     const useLotPicker = !!it?.lot_tracked;
     const outputLocName = locationById?.[String(po.output_location_id)]?.name || null;
@@ -2588,6 +2595,7 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
     };
 
     const openReject = (c: any) => {
+        setVoidComp(null);
         setRejectComp(c);
         setRejectReason('');
         setRejectUsable(false);
@@ -2622,6 +2630,33 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
         } catch (e: any) {
             showToast(e.message, 'danger');
         } finally { setRejecting(false); }
+    };
+
+    // Lines logged in the same submission as `c` (one per lot) — voided together.
+    const eventLinesOf = (c: any) => c.event_id
+        ? completions.filter((x: any) => x.event_id === c.event_id)
+        : [c];
+
+    const submitVoid = async () => {
+        if (!voidComp || !voidReason.trim()) return;
+        setVoiding(true);
+        try {
+            const res = await authFetch(`${API_BASE}/packing/${po.id}/completions/${voidComp.id}/void`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: voidReason.trim() }),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.detail || 'Void failed');
+            }
+            setPo(await res.json());
+            setVoidComp(null);
+            showToast('Log voided — its stock is back where it came from', 'success');
+            await onChanged();
+        } catch (e: any) {
+            showToast(e.message, 'danger');
+        } finally { setVoiding(false); }
     };
 
     // xl, not md: the To Pack grid is eight columns wide (count, qty
@@ -3438,7 +3473,7 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
                                             <th style={{ padding: '2px 6px', textAlign: 'left', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)' }}>Operator</th>
                                             <th style={{ padding: '2px 6px', textAlign: 'left', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)' }}>Notes</th>
                                             <th style={{ padding: '2px 6px', textAlign: 'left', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)' }}>Time</th>
-                                            {!readOnly && <th style={{ padding: '2px 6px', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)', width: 26 }} />}
+                                            {(!readOnly || canVoid) && <th style={{ padding: '2px 6px', borderBottom: '1px solid var(--terras-table-line, #d6d3ce)', width: 26 }} />}
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -3468,12 +3503,18 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
                                                 <td style={{ padding: '2px 6px', color: '#555' }}>{c.operator || '—'}</td>
                                                 <td style={{ padding: '2px 6px', color: '#555' }}>{c.notes || '—'}</td>
                                                 <td style={{ padding: '2px 6px', color: '#555' }}>{c.completed_at ? tzDateTime(c.completed_at) : '—'}</td>
-                                                {!readOnly && (
-                                                    <td style={{ padding: '2px 4px', textAlign: 'right' }}>
-                                                        {!c.rejected && goodUnitsOf(c.id).length > 0 && (
+                                                {(!readOnly || canVoid) && (
+                                                    <td style={{ padding: '2px 4px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                                        {!readOnly && !c.rejected && goodUnitsOf(c.id).length > 0 && (
                                                             <XPActionButton tone="warning" icon="bi-slash-circle"
                                                                 title="QC reject cartons from this pack event"
                                                                 onClick={() => openReject(c)}
+                                                            />
+                                                        )}
+                                                        {canVoid && c.event_id && (
+                                                            <XPActionButton tone="danger" icon="bi-arrow-counterclockwise"
+                                                                title="Void — a wrong entry: put its stock back and remove it"
+                                                                onClick={() => { setRejectComp(null); setVoidReason(''); setVoidComp(c); }}
                                                             />
                                                         )}
                                                     </td>
@@ -3485,6 +3526,44 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
                             </div>
                         </LegendPanel>
                     )}
+
+                    {voidComp && (() => {
+                        const lines = eventLinesOf(voidComp);
+                        const qty = lines.reduce((t: number, c: any) => t + num(c.qty), 0);
+                        const cartons = lines.reduce((t: number, c: any) => t + (c.package_count || 0), 0);
+                        return (
+                            <LegendPanel tone="red" title={`Void Entry — ${qty.toFixed(2)} ${uom} ${voidComp.completed_at ? `on ${tzDateTime(voidComp.completed_at)}` : ''}`}>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10, padding: '0 8px 8px' }}>
+                                    <div style={{ color: '#555' }}>
+                                        The drawn stock goes back to its lot{lines.length > 1 ? 's' : ''} and
+                                        the <strong>{cartons}</strong> {po.package_label.toLowerCase()}(s) it made are removed
+                                        {lines.length > 1 ? <>, along with the other <strong>{lines.length - 1}</strong> lot line(s) logged with it</> : null}.
+                                        {' '}Log the right figure afterwards.
+                                    </div>
+                                    <input
+                                        type="text"
+                                        style={{ ...xpInput, width: '100%' }}
+                                        value={voidReason}
+                                        autoFocus
+                                        onChange={e => setVoidReason(e.target.value)}
+                                        placeholder="Reason (required) — wrong qty, wrong lot, logged twice..."
+                                    />
+                                    <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end' }}>
+                                        <button type="button" className={XP_BTN} style={xpBtn()} onClick={() => setVoidComp(null)}>Cancel</button>
+                                        <button
+                                            type="button"
+                                            className={XP_BTN}
+                                            style={{ ...xpBtn({ ...BTN_TONES.danger }), opacity: voiding || !voidReason.trim() ? 0.6 : 1 }}
+                                            disabled={voiding || !voidReason.trim()}
+                                            onClick={submitVoid}
+                                        >
+                                            {voiding ? 'Voiding...' : 'Void Entry'}
+                                        </button>
+                                    </div>
+                                </div>
+                            </LegendPanel>
+                        );
+                    })()}
 
                     {/* QC reject of a logged pack event — modeless panel, same shape as
                         the lot reject on the Lot Management page. */}

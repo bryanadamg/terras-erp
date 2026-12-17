@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, cast, String, nulls_last, and_, or_, inspect as sa_inspect
+from sqlalchemy import select, func, cast, String, nulls_last, and_, or_, delete, inspect as sa_inspect
 from sqlalchemy.orm import selectinload, aliased
 from typing import Optional
 from datetime import datetime
@@ -10,13 +10,15 @@ from app.db.session import get_async_db
 from app.schemas import (
     PackingOrderCreate, PackingOrderUpdate, PackingOrderResponse, PackingOrderListResponse,
     PackingCompletionCreate, PackedUnitResponse, PackingCompletionLotPayload,
-    PackingCompletionReject,
+    PackingCompletionReject, PackingCompletionVoid,
 )
 from app.models.packing import (
     PackingOrder, PackingOrderMaterial, PackingCompletion, PackingCompletionMaterial,
 )
-from app.models.batch import Batch
+from app.models.batch import Batch, BatchConsumption
 from app.models.item import Item
+from app.models.stock_ledger import StockLedger
+from app.models.pick_list import PickList, PickListLine
 from app.models.color import Color
 from app.models.location import Location
 from app.models.attribute import AttributeValue
@@ -1157,6 +1159,9 @@ async def add_packing_completion(
     # One conversion for the whole event: base-UOM qty per alt selling unit.
     alt_base_factor = packing_service.order_base_per_alt(po)
 
+    # Shared by every completion and stock row this submission writes, so the
+    # whole event can be voided as a unit (see void_packing_event).
+    event_id = uuid.uuid4()
     completions: list[PackingCompletion] = []
     all_mats: list[PackingCompletionMaterial] = []
     box_breakdown: list[float] = []
@@ -1250,7 +1255,7 @@ async def add_packing_completion(
                 db, item_id=po.item_id, location_id=po.source_location_id,
                 qty_change=excess, reference_type=stock_service.MEASURE_VAR,
                 reference_id=po.code, attribute_value_ids=[str(a) for a in attr_ids],
-                color_id=color_id, batch_id=batch_id,
+                color_id=color_id, batch_id=batch_id, packing_event_id=event_id,
             )
             measure_gains.append((batch_id, excess))
 
@@ -1273,6 +1278,7 @@ async def add_packing_completion(
             operator=payload.operator or current_user.username,
             notes=payload.notes,
             completed_at=datetime.utcnow(),
+            event_id=event_id,
             # Loose scrap off this draw. `qty` stays the GOOD qty, so qty_packed
             # and the SO fulfilment recompute never count material that went to
             # the defect store. `package_count_rejected` stays 0 — nothing was
@@ -1333,7 +1339,7 @@ async def add_packing_completion(
                     db, item_id=po.item_id, location_id=po.source_location_id,
                     qty_change=-float(piece.qty), reference_type="PACKING",
                     reference_id=po.code, attribute_value_ids=str_attr_ids,
-                    color_id=color_id, batch_id=batch_id,
+                    color_id=color_id, batch_id=batch_id, packing_event_id=event_id,
                 )
                 box_groups.setdefault(piece.box_index, []).append({
                     "qty": piece.qty, "weight_kg": piece.weight_kg, "alt_qty": piece.alt_qty,
@@ -1351,6 +1357,7 @@ async def add_packing_completion(
                     color_id=color_id,
                     username=completion.operator,
                     source_batch_id=batch_id,
+                    packing_event_id=event_id,
                 )
             except ValueError as e:
                 raise HTTPException(status_code=400, detail=str(e))
@@ -1373,6 +1380,7 @@ async def add_packing_completion(
                 attribute_value_ids=[str(a) for a in attr_ids],
                 color_id=color_id,
                 batch_id=batch_id,
+                packing_event_id=event_id,
             )
 
     # Mint one carton per original box entry, in the order the packer typed
@@ -1390,13 +1398,14 @@ async def add_packing_completion(
                 attribute_value_ids=[str(a) for a in pieces[-1]["attr_ids"]],
                 color_id=pieces[-1]["color_id"],
                 username=closing.operator,
+                packing_event_id=event_id,
             )
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         box_breakdown.append(total_qty)
 
     try:
-        await packing_service.consume_packaging_materials(db, po, all_mats)
+        await packing_service.consume_packaging_materials(db, po, all_mats, packing_event_id=event_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1574,6 +1583,152 @@ async def reject_packing_completion(
         + (" [usable]" if payload.usable else "")
         + (f" → {loc_name}" if loc_name else "")
         + (f": {comp.reject_reason}" if comp.reject_reason else ""),
+    )
+    await kpi_service.invalidate_and_broadcast(db, {"type": "PACKING_UPDATE", "id": str(po_id)}, {"type": "STOCK_UPDATE"})
+
+    po = await _load(db, po_id)
+    units = await _packed_units_for(db, [po.id])
+    return await _response(db, po, units.get(str(po.id), []))
+
+
+@router.post("/{po_id}/completions/{completion_id}/void", response_model=PackingOrderResponse)
+async def void_packing_event(
+    po_id: uuid.UUID,
+    completion_id: uuid.UUID,
+    payload: PackingCompletionVoid,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission('packing_order.void_log')),
+):
+    """Undo a wrongly entered pack event, so the packer can log the right one.
+
+    The whole submission goes — every lot line it wrote shares `event_id`, and a
+    box that straddled two lots is one carton across them, so a single line can't
+    be taken back on its own. Every stock row the event posted (bulk drawn,
+    cartons minted, scrap moved, packaging consumed, weighing variance) gets its
+    exact opposite, tagged with the same event. The event's log lines, cartons and
+    their genealogy pegs are then deleted: a voided log never happened, so no
+    packed, fulfilment or per-packer figure has to learn to skip it. The ledger
+    keeps both legs and the audit log keeps what was voided and why.
+
+    Refused once the order is closed, and while any of its cartons has moved on —
+    picked, shipped, transferred, split or QC-rejected since — since undoing the
+    log would leave that later movement pointing at stock that no longer exists.
+    """
+    reason = (payload.reason or "").strip()
+    if not reason:
+        raise HTTPException(status_code=400, detail="A reason is required to void a log")
+    po = await _load(db, po_id)
+    if not po:
+        raise HTTPException(status_code=404, detail="Packing order not found")
+    if po.status in ("COMPLETED", "CANCELLED"):
+        raise HTTPException(
+            status_code=400, detail=f"{po.code} is {po.status} — a closed order's logs can't be voided",
+        )
+    comp = next((c for c in (po.completions or []) if str(c.id) == str(completion_id)), None)
+    if not comp:
+        raise HTTPException(status_code=404, detail="Log not found on this packing order")
+    if not comp.event_id:
+        raise HTTPException(
+            status_code=400,
+            detail="This log was posted before voiding existed, so its stock movements can't be traced — "
+                   "correct it by QC reject or stock adjustment instead",
+        )
+    event = [c for c in po.completions if c.event_id == comp.event_id]
+    comp_ids = [c.id for c in event]
+
+    rows = (await db.execute(
+        select(StockLedger).options(selectinload(StockLedger.attribute_values))
+        .filter(StockLedger.packing_event_id == comp.event_id)
+        .order_by(StockLedger.created_at.desc())
+    )).scalars().all()
+    cartons = (await db.execute(
+        select(Batch).filter(Batch.packing_completion_id.in_(comp_ids))
+    )).scalars().all()
+    carton_ids = [b.id for b in cartons]
+
+    if carton_ids:
+        moved = (await db.execute(
+            select(Batch.batch_number, StockLedger.reference_type, StockLedger.reference_id)
+            .join(Batch, Batch.id == StockLedger.batch_id)
+            .filter(StockLedger.batch_id.in_(carton_ids),
+                    or_(StockLedger.packing_event_id.is_(None),
+                        StockLedger.packing_event_id != comp.event_id))
+            .order_by(StockLedger.created_at).limit(1)
+        )).first()
+        if moved:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{po.package_label or 'Carton'} {moved[0]} has been moved or used since this log "
+                       f"({moved[1]} {moved[2]}) — undo that first",
+            )
+        picked = (await db.execute(
+            select(Batch.batch_number, PickList.code)
+            .join(PickListLine, PickListLine.batch_id == Batch.id)
+            .join(PickList, PickList.id == PickListLine.pick_list_id)
+            .filter(Batch.id.in_(carton_ids)).limit(1)
+        )).first()
+        if picked:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{po.package_label or 'Carton'} {picked[0]} is on pick list {picked[1]} — take it off first",
+            )
+
+    note = f"Void pack event: {reason}"[:500]
+    for r in rows:
+        # no_spill: take back exactly what this row put down, never from other lots.
+        await stock_service.add_stock_entry(
+            db, item_id=r.item_id, location_id=r.location_id, qty_change=-float(r.qty_change),
+            reference_type="Pack Void", reference_id=po.code,
+            attribute_value_ids=[str(v.id) for v in r.attribute_values], batch_id=r.batch_id,
+            color_id=r.color_id,
+            cones_change=-(r.qty_cones_change or 0), boxes_change=-(r.qty_boxes_change or 0),
+            drums_change=-(r.qty_drums_change or 0),
+            notes=note, no_spill=True, packing_event_id=comp.event_id,
+        )
+    await db.flush()
+
+    qty = sum(float(c.qty or 0) for c in event)
+    scrap = sum(float(c.qty_rejected or 0) for c in event)
+    lots = sorted({c.source_batch_number for c in event if c.source_batch_number})
+    carton_nos = [b.batch_number for b in sorted(cartons, key=lambda b: b.package_no or 0)]
+
+    if carton_ids:
+        await db.execute(delete(BatchConsumption).where(BatchConsumption.output_batch_id.in_(carton_ids)))
+        # The cartons' balance rows are at 0 now; the ledger keeps their history.
+        await db.execute(delete(StockBalance).where(
+            StockBalance.batch_key.in_([str(i) for i in carton_ids]),
+            StockBalance.qty == 0,
+        ))
+    await db.execute(delete(PackingCompletionMaterial).where(PackingCompletionMaterial.completion_id.in_(comp_ids)))
+    if carton_ids:
+        await db.execute(delete(Batch).where(Batch.id.in_(carton_ids)))
+    await db.execute(delete(PackingCompletion).where(PackingCompletion.id.in_(comp_ids)))
+    await db.flush()
+
+    # Packed progress just dropped: DELIVERED falls back the same way it rose.
+    po = await _load(db, po_id)
+    was = po.status
+    if po.status == "DELIVERED" and not await packing_service.is_fulfilled(db, po):
+        po.status = "IN_PROGRESS"
+        po.actual_end_date = None
+    await db.commit()
+
+    if po.sales_order_id:
+        if await so_fulfilment_service.recompute_so_status(db, po.sales_order_id):
+            await db.commit()
+            await manager.broadcast({"type": "SALES_ORDER_UPDATE", "id": str(po.sales_order_id)})
+
+    label = (po.package_label or "Carton").lower()
+    await audit_service.log_activity(
+        db, user_id=current_user.id, action="VOID", entity_type="PackingOrder", entity_id=str(po_id),
+        details=(
+            f"Voided pack event on {po.code}: {qty:g} in {len(carton_nos)} {label}(s)"
+            + (f" [{', '.join(carton_nos)}]" if carton_nos else "")
+            + (f" from lot {', '.join(lots)}" if lots else "")
+            + (f", scrap {scrap:g}" if scrap > 0 else "")
+            + f"; {len(rows)} stock movement(s) reversed: {reason}"
+        ),
+        changes={"status": [was, po.status]} if was != po.status else None,
     )
     await kpi_service.invalidate_and_broadcast(db, {"type": "PACKING_UPDATE", "id": str(po_id)}, {"type": "STOCK_UPDATE"})
 

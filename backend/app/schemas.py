@@ -3833,6 +3833,8 @@ class PackingCompletionResponse(BaseModel):
     operator_full_name: str | None = None
     notes: str | None = None
     completed_at: datetime
+    # Shared by every lot line one pack-screen submission wrote; voided together.
+    event_id: UUID | None = None
     # QC reject — same split as MOCompletionResponse
     rejected: bool = False
     qty_rejected: float = 0
@@ -3844,6 +3846,10 @@ class PackingCompletionResponse(BaseModel):
     materials: list[PackingCompletionMaterialResponse] = []
     class Config:
         from_attributes = True
+
+class PackingCompletionVoid(BaseModel):
+    """Undo a wrongly entered pack event. The reason is required, as for MO logs."""
+    reason: str
 
 class PackingCompletionReject(BaseModel):
     """QC-reject cartons off one pack event. Omit `packed_unit_ids` to reject the
