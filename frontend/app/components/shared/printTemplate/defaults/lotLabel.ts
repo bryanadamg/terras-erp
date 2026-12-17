@@ -28,7 +28,7 @@ export const LOT_LABEL_DEFAULT: PrintLayout = {
                 { field: 'lotlabel.item_name', label: 'Artikel', span: 3, bold: true },
                 { field: 'lotlabel.item_code', label: 'Kode', span: 3, fontSize: 10, mono: true },
                 { field: 'lotlabel.size', label: 'Size', span: 3, bold: true, hideWhenEmpty: true },
-                { field: 'lotlabel.size_reason', label: 'Ganti size', span: 3, fontSize: 9, hideWhenEmpty: true },
+                { field: 'lotlabel.size_reason', label: 'Ganti size', span: 3, fontSize: 9, hideWhenEmpty: true, since: '2026-12-17' },
                 { field: 'lotlabel.color', label: 'Warna', span: 1, hideWhenEmpty: true },
                 { field: 'lotlabel.color_code', label: 'Kode Warna', span: 1, bold: true, hideWhenEmpty: true },
                 { field: 'lotlabel.combo', label: 'Combo', span: 3, bold: true, hideWhenEmpty: true },

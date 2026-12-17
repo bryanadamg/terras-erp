@@ -59,6 +59,9 @@ export interface FieldSpec {
     prefixBold?: boolean;
     /** `qr` fields only: draw the 2px box around the code. Default true. */
     qrFrame?: boolean;
+    /** Built-in defaults only, in a grid `stack`: the day this was added (YYYY-MM-DD).
+     *  A saved layout gets it stacked under the field before it (layoutMerge). */
+    since?: string;
 }
 
 /**
@@ -114,6 +117,9 @@ export interface KeyValueRow {
     mono?: boolean;
     /** `__text` rows only: the literal value printed (footer notes, fixed terms). */
     text?: string;
+    /** Built-in defaults only: the day this was added (YYYY-MM-DD). A saved layout
+     *  gets it after the row before it, when it still has that row (layoutMerge). */
+    since?: string;
 }
 
 /** A column inside a `table` band. */
