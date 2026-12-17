@@ -857,6 +857,7 @@ class LocationCreate(BaseModel):
 
 class LocationUpdate(BaseModel):
     name: str | None = None
+    code: str | None = None              # sub-locations' codes follow the new prefix
     parent_id: UUID | None = None        # explicit null = move to top level
     is_quarantine: bool | None = None
 
