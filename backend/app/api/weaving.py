@@ -809,13 +809,13 @@ async def export_weaving_monitor(
             loom = [m["group_name"], m["code"], m["name"], m["loom_status"], m["mounted_pcs"], round(m["mounted_kg"], 2)]
             for r in m["active_runs"] or [None]:
                 if r is None:
-                    yield loom + [None] * 19
+                    yield loom + [None] * 20
                     continue
                 colour = " ".join(x for x in (r["color_code"], r["color_name"]) if x) or r["color_label"] or r["labdip_variant_code"]
                 yield loom + [
                     r["mo_code"], r["wo_code"], r["item_code"], r["item_name"],
                     r["combo_label"], r["size_label"], colour,
-                    "Paused" if r["is_paused"] else "Running", r["start_date"], r["lines"],
+                    "Paused" if r["is_paused"] else "Running", r["paused_reason"], r["start_date"], r["lines"],
                     r["efficiency_pct"], r["target_efficiency_pct"], r["actual_kg"], r["target_qty"],
                     r["actual_daily_rate_kg"], r["elapsed_working_days"], r["wo_target_end_date"],
                     "Not achievable" if r["reality_unreachable"] else r["reality_completion_date"],
@@ -827,7 +827,7 @@ async def export_weaving_monitor(
         [
             "Group", "Machine", "Machine Name", "Loom Status", "Warp Beams", "Warp kg",
             "MO", "WO", "Item Code", "Item Name", "Combo", "Size", "Colour",
-            "Run", "Started", "Lines", "Efficiency %", "Target %", "Actual kg", "Target kg",
+            "Run", "Pause Note", "Started", "Lines", "Efficiency %", "Target %", "Actual kg", "Target kg",
             "kg/day", "Working Days", "WO Due", "Projected Completion", "Days Late",
         ],
         _rows(),

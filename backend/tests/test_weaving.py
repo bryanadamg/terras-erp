@@ -356,6 +356,7 @@ def test_monitor_export_is_one_row_per_run_narrowed_like_the_screen(user_factory
         assert res.status_code == 200, res.text
         rows = list(load_workbook(io.BytesIO(res.content)).active.iter_rows(values_only=True))
         h = rows[0]
+        assert "Pause Note" in h
         return [(r[h.index("Machine")], r[h.index("Run")]) for r in rows[1:]]
 
     assert sorted(machines()) == [(f"WVX-A-{tag}", "Running"), (f"WVX-B-{tag}", None)]
