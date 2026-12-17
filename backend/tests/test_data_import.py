@@ -205,3 +205,40 @@ def test_finished_goods_carry_their_weight_per_unit(client, async_db_session, au
             select(Item.code, Item.weight_per_unit, Item.weight_unit).filter(Item.code.like(f"DF%{tag}")))).all()
         return {c: (w, u) for c, w, u in rows}
     assert client.portal.call(weights) == {f"DFA{tag}": (12.5, "g/y"), f"DFB{tag}": (8.0, "g/y")}
+
+
+def test_template_reads_back_clean_and_explains_every_column(client, auth_headers):
+    import io
+    from openpyxl import load_workbook
+    from app.legacy.workbook import SHEETS, read_workbook
+    res = client.get("/api/data-import/template", headers=auth_headers)
+    assert res.status_code == 200
+    wb = load_workbook(io.BytesIO(res.content))
+    assert wb.sheetnames == ["Guide"] + [s.title for s in SHEETS]
+    rows, problems = read_workbook(res.content)
+    assert problems == [] and not any(rows.values())
+    spec = client.get("/api/data-import/spec", headers=auth_headers).json()["sheets"]
+    assert all(c["note"] for s in spec for c in s["columns"])
+
+
+def test_check_returns_a_preview_of_each_sheet(client, auth_headers, tmp_path):
+    tag = uuid.uuid4().hex[:6].upper()
+    _seed(tag)
+    body = _post(client, auth_headers, "check", _workbook(tmp_path, tag)).json()
+    stock = next(p for p in body["preview"] if p["title"] == "Opening stock")
+    assert stock["header"][0] == "Item code" and stock["total"] == 2
+    assert [r["n"] for r in stock["rows"]] == [2, 3] and stock["rows"][0]["cells"][0] == f"DIY{tag}"
+
+
+def test_streamed_check_reports_progress_then_the_same_result(client, auth_headers, tmp_path):
+    import json
+    tag = uuid.uuid4().hex[:6].upper()
+    _seed(tag)
+    data = _workbook(tmp_path, tag)
+    plain = _post(client, auth_headers, "check", data).json()
+    res = client.post("/api/data-import/check?stream=true", headers=auth_headers,
+                      files={"file": ("w.xlsx", data, "application/octet-stream")})
+    lines = [json.loads(x.removeprefix("data: ")) for x in res.text.split("\n\n") if x]
+    assert lines[-1]["result"]["sheets"] == plain["sheets"]
+    steps = [x["progress"] for x in lines[:-1]]
+    assert steps and steps[-1]["done"] == steps[-1]["total"] == 4   # 1 supplier + 1 item + 2 stock rows
