@@ -24,11 +24,12 @@ export function useOperatorNames(enabled = true): string[] {
     return names;
 }
 
-export default function TunerPicker({ names, value, onChange, style }: {
+export default function TunerPicker({ names, value, onChange, style, placeholder }: {
     names: string[];
     value: string;
     onChange: (name: string) => void;
     style?: React.CSSProperties;
+    placeholder?: string;
 }) {
     const { t } = useLanguage();
     const [term, setTerm] = useState('');
@@ -48,7 +49,7 @@ export default function TunerPicker({ names, value, onChange, style }: {
                 onChange={onChange}
                 // '' arrives on close; keep the last term so a typed pick stays listed.
                 onSearch={s => { if (s) setTerm(s); }}
-                placeholder={t('tuning_who')}
+                placeholder={placeholder ?? t('tuning_who')}
                 size="sm"
             />
         </span>

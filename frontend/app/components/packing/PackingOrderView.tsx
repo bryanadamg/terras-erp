@@ -43,6 +43,7 @@ import { basePerAlt, altToBase, baseToAlt, orderBasePerAlt, formatAlt, lengthPer
 import { API_BASE } from '../shared/apiBase';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import ColumnsButton from '../shared/ColumnsButton';
+import TunerPicker, { useOperatorNames } from '../manufacturing/machineMonitor/TunerPicker';
 const PackingCardPrintModal = dynamic(() => import('./PackingCardPrintModal'), { ssr: false });
 const PackedUnitLabelPrintModal = dynamic(() => import('./PackedUnitLabelPrintModal'), { ssr: false });
 
@@ -2086,6 +2087,7 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
     const [scrapQty, setScrapQty] = useState<string>('');
     const [scrapReason, setScrapReason] = useState<string>('');
     const [operator, setOperator] = useState('');
+    const operatorNames = useOperatorNames(canPack);
     // Seeded from the order's machine so the common case is one click of nothing;
     // an override here rides on this event only and never rewrites the order.
     const [workCenterId, setWorkCenterId] = useState<string>(String(initialPo.work_center_id || ''));
@@ -3370,8 +3372,12 @@ function PackingOrderDetail({ po: initialPo, colourText, itemById, locationById,
                                 </div>
                                 <div style={{ flex: 1 }}>
                                     <label style={xpFormLabel}>Operator</label>
-                                    <input type="text" style={{ ...xpInput, width: '100%' }} value={operator}
-                                        onChange={e => setOperator(e.target.value)} placeholder="Name (optional)" />
+                                    {/* Who packed it, when that is not the logged-in account —
+                                        the per-packer output report credits this name. Operator
+                                        accounts are offered so the name matches one; a floor
+                                        worker with no login can still be typed. */}
+                                    <TunerPicker names={operatorNames} value={operator} onChange={setOperator}
+                                        placeholder="Packer (optional)" style={{ width: '100%' }} />
                                 </div>
                                 <div style={{ flex: 2 }}>
                                     <label style={xpFormLabel}>Notes</label>
