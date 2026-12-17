@@ -1,4 +1,4 @@
-"""One-sheet .xlsx download — bold header (frozen), rows, optional bold footer.
+""".xlsx download — bold header (frozen), rows, optional bold footer, optional extra sheets.
 
 Shared by every "Export Excel" button so the files look the same everywhere.
 """
@@ -18,14 +18,31 @@ def xlsx_response(
     rows: Iterable[list],
     filename: str,
     footer: Optional[list] = None,
+    extra_sheets: Optional[list[tuple[str, list, Iterable[list]]]] = None,
 ) -> Response:
     """`filename` is a stem — sanitized and stamped with the export time here, so a
-    caller-supplied name can't break out of the Content-Disposition header."""
+    caller-supplied name can't break out of the Content-Disposition header.
+    `extra_sheets` adds (name, header, rows) sheets after the first."""
     from openpyxl import Workbook
-    from openpyxl.styles import Font
 
     wb = Workbook()
-    ws = wb.active
+    _fill_sheet(wb.active, sheet, header, rows, footer)
+    for name, hdr, body in extra_sheets or []:
+        _fill_sheet(wb.create_sheet(), name, hdr, body, None)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    stem = re.sub(r"[^\w.-]+", "_", filename).strip("_") or "export"
+    return Response(
+        content=buf.getvalue(),
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{stem}_{datetime.now():%Y%m%d-%H%M}.xlsx"'},
+    )
+
+
+def _fill_sheet(ws, sheet: str, header: list, rows: Iterable[list], footer: Optional[list]) -> None:
+    from openpyxl.styles import Font
+
     # Excel forbids []:*?/\ in sheet names and caps them at 31 chars.
     ws.title = re.sub(r"[\[\]:*?/\\]", "-", sheet)[:31] or "Sheet1"
     ws.append(header)
@@ -44,15 +61,6 @@ def xlsx_response(
     for cell in ws[1]:
         cell.font = Font(bold=True)
     ws.freeze_panes = "A2"
-
-    buf = io.BytesIO()
-    wb.save(buf)
-    stem = re.sub(r"[^\w.-]+", "_", filename).strip("_") or "export"
-    return Response(
-        content=buf.getvalue(),
-        media_type=XLSX_MEDIA_TYPE,
-        headers={"Content-Disposition": f'attachment; filename="{stem}_{datetime.now():%Y%m%d-%H%M}.xlsx"'},
-    )
 
 
 def zone_or_400(tz: str):

@@ -119,12 +119,43 @@ def test_only_the_ticked_sheets_run(client, async_db_session, auth_headers, tmp_
     assert _count(client, async_db_session, Item, code=f"DIY{tag}") == 0
 
 
-def test_colours_are_refused_for_now(client, auth_headers, tmp_path):
+def test_colours_import_with_their_variant(client, async_db_session, auth_headers, tmp_path):
+    """The Colours sheet links each shade to the `Colors` variant value it is
+    produced as; an unknown variant name is reported against its row."""
+    from app.models.attribute import Attribute, AttributeValue
+    from app.models.color import Color
     tag = uuid.uuid4().hex[:6].upper()
     _seed(tag)
-    colours = _sheet(_post(client, auth_headers, "check", _workbook(tmp_path, tag, with_colours=True)).json(), "Colours")
-    assert colours["selected"] is False
-    assert colours["problems"] == [{"row": None, "key": None, "reason": "Colours import is not available yet"}]
+
+    async def seed_variant():
+        attr = (await async_db_session.execute(
+            select(Attribute).filter(Attribute.system_role == "color"))).scalars().first()
+        if attr is None:
+            attr = Attribute(name=f"Colors {tag}", system_role="color")
+            async_db_session.add(attr)
+            await async_db_session.flush()
+        av = AttributeValue(attribute_id=attr.id, value=f"Merah {tag}")
+        async_db_session.add(av)
+        await async_db_session.flush()
+        return av.id
+    av_id = client.portal.call(seed_variant)
+
+    from app.legacy.workbook import write_workbook
+    path = tmp_path / "c.xlsx"
+    write_workbook({"colors": [
+        {"code": f"DIC{tag}", "name": f"DIC{tag}", "variant": f"merah {tag}", "legacy_code": "LD"},
+        {"code": f"DIX{tag}", "name": f"DIX{tag}", "variant": "No Such Shade", "legacy_code": None},
+    ]}, str(path))
+    body = _post(client, auth_headers, "run", path.read_bytes()).json()
+    colours = _sheet(body, "Colours")
+    assert colours["selected"] is True
+    assert colours["counts"]["created"] == 1
+    assert [(p["row"], p["key"]) for p in colours["problems"]] == [(3, f"DIX{tag}")]
+
+    async def linked():
+        return (await async_db_session.execute(
+            select(Color.variant_attribute_value_id).filter(Color.code == f"DIC{tag}"))).scalar()
+    assert client.portal.call(linked) == av_id
 
 
 def test_non_xlsx_is_400(client, auth_headers):
@@ -136,3 +167,41 @@ def test_needs_the_data_import_permission(user_factory, client, tmp_path):
     _, headers = user_factory(["item.view"], "no-import")
     tag = uuid.uuid4().hex[:6].upper()
     assert _post(client, headers, "check", _workbook(tmp_path, tag)).status_code == 403
+
+
+def test_finished_goods_carry_their_weight_per_unit(client, async_db_session, auth_headers, tmp_path):
+    """Weight/unit and its unit (g/y by default) land on the item, like the form."""
+    from sqlalchemy.orm import Session
+    from app.db.session import engine
+    from app.models.category import Category
+    from app.models.item import Item
+    from app.legacy.workbook import write_workbook
+    tag = uuid.uuid4().hex[:6].upper()
+    with Session(engine) as s:
+        root = s.query(Category).filter_by(name="Finished Goods", parent_id=None).first()
+        if root is None:
+            root = Category(name="Finished Goods")
+            s.add(root)
+            s.flush()
+        s.add(Category(name=f"DF{tag}", parent_id=root.id))
+        s.commit()
+    cat = f"Finished Goods > DF{tag}"
+
+    def fg(code, **w):
+        return {"code": code, "name": code, "uom": "yard", "category": cat, "lot_tracked": False,
+                "variant_type": None, "legacy_codes": [], **w}
+    path = tmp_path / "fg.xlsx"
+    write_workbook({"items": [
+        fg(f"DFA{tag}", weight_per_unit=12.5, weight_unit="G/Y"),
+        fg(f"DFB{tag}", weight_per_unit=8),
+        fg(f"DFC{tag}", weight_per_unit=3, weight_unit="kg"),
+    ]}, str(path))
+    sheet = _sheet(_post(client, auth_headers, "run", path.read_bytes()).json(), "Items - finished goods")
+    assert sheet["counts"]["created"] == 2
+    assert [(p["row"], "Weight unit" in p["reason"]) for p in sheet["problems"]] == [(4, True)]
+
+    async def weights():
+        rows = (await async_db_session.execute(
+            select(Item.code, Item.weight_per_unit, Item.weight_unit).filter(Item.code.like(f"DF%{tag}")))).all()
+        return {c: (w, u) for c, w, u in rows}
+    assert client.portal.call(weights) == {f"DFA{tag}": (12.5, "g/y"), f"DFB{tag}": (8.0, "g/y")}

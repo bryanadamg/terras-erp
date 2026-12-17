@@ -338,6 +338,10 @@ class PackingCompletion(Base):
     operator: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     completed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # One submission of the pack screen: every completion (one per lot) it wrote
+    # shares this id, and so does every stock row it posted, so the event can be
+    # voided as a unit. Null on events logged before voiding existed.
+    event_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
 
     # QC reject — same split as MOCompletion: `rejected` drops the log out of
     # packed progress, `qty_rejected` is the durable scrap record that survives

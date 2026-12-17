@@ -568,13 +568,11 @@ async def packing_output_report(
     the machine report. Columns match it (`qty_good` / `qty_rejected` / `reject_pct`)
     so the same UI renders both, with carton counts alongside the base qty.
 
-    `group_by=operator` re-grains the same events onto the person who logged them,
-    which is what a per-head output figure is read off. It groups on
-    `PackingCompletion.operator_user_id` — the authenticated account — and only
-    falls back to the typed `operator` text for logs written before operators had
-    their own accounts, because free text splits one packer across every spelling
-    of their name. Each row carries a per-day breakdown, since output is read a
-    day at a time.
+    `group_by=operator` re-grains the same events onto the person who packed them,
+    which is what a per-head output figure is read off — the Operator typed on the
+    pack screen when it names someone else, else the logged-in account (see
+    `_packing_operator_report`). Each row carries a per-day breakdown, since output
+    is read a day at a time.
 
     Date filters apply to the **pack events**, not the order header, so an order
     that ran across the window boundary reports only what it packed inside it.
@@ -588,13 +586,15 @@ async def packing_output_report(
         conds.append(PackingCompletion.completed_at <= end_date)
     if statuses:
         conds.append(PackingOrder.status.in_(statuses))
-    if operator_user_id:
-        conds.append(PackingCompletion.operator_user_id == operator_user_id)
     if item:
         conds.append(PackingOrder.item_id.in_(_items_matching(item)))
 
     if (group_by or "").lower() == "operator":
-        return await _packing_operator_report(db, conds, start_date, end_date, statuses)
+        # Narrowed after attribution: the packer is not always the logged-in account.
+        return await _packing_operator_report(db, conds, start_date, end_date, statuses,
+                                              only_user_id=operator_user_id)
+    if operator_user_id:
+        conds.append(PackingCompletion.operator_user_id == operator_user_id)
 
     qty_good = func.sum(case((PackingCompletion.rejected == False, PackingCompletion.qty), else_=0))  # noqa: E712
     cartons_good = func.sum(case((PackingCompletion.rejected == False, PackingCompletion.package_count), else_=0))  # noqa: E712
@@ -731,6 +731,7 @@ async def _packing_operator_report(
     start_date: Optional[datetime],
     end_date: Optional[datetime],
     statuses: list[str],
+    only_user_id: Optional[uuid.UUID] = None,
 ) -> dict:
     """Packing output re-grained onto the packer, for the per-head output figure.
 
@@ -739,11 +740,15 @@ async def _packing_operator_report(
     per-item split and the reject log, and the window is a shift or a month of
     pack events, not the whole table.
 
-    Identity is `operator_user_id`. A log with none (written before packers had
-    their own accounts) falls back to its typed name under a `name:` key and is
-    flagged `has_account=False`, so a supervisor sees which output is not
-    attributable to a person and fixes it at the source, rather than having it
-    silently folded into someone else's total.
+    The packer is the Operator typed on the pack screen when it names someone
+    other than the logged-in account — a clerk or supervisor often logs for the
+    floor ("erva" typed while logged in as admin), and crediting the account put
+    the packer's output under the clerk's name. A typed name is matched to an
+    account (username or full name, case-insensitive) when one exists, so the same
+    packer logging for herself and logged for by a clerk lands in one row. A log
+    with no typed name, or one naming the account itself, is the account's.
+    A name with no account stays under a `name:` key flagged `has_account=False`,
+    so a supervisor sees which output is only as good as what was typed.
     """
     rows_raw = (await db.execute(
         select(
@@ -798,13 +803,26 @@ async def _packing_operator_report(
         if yards is not None:
             b["yards_good"] = (b["yards_good"] or 0.0) + yards
 
+    accounts: dict[str, tuple] = {}
+    for uid, uname, full in (await db.execute(select(User.id, User.username, User.full_name))).all():
+        for n in (uname, full):
+            if n and n.strip():
+                accounts.setdefault(n.strip().lower(), (uid, uname, full))
+
     ops: dict[str, dict] = {}
     for r in rows_raw:
-        if r.user_id:
-            key = str(r.user_id)
-            name = r.full_name or r.username or r.operator_text or "(unknown)"
+        typed = (r.operator_text or "").strip()
+        own = {(n or "").strip().lower() for n in (r.username, r.full_name)} - {""}
+        user_id, username, full_name = r.user_id, r.username, r.full_name
+        if typed and typed.lower() not in own:
+            # Logged for someone else: the typed packer, via their account if any.
+            user_id, username, full_name = accounts.get(typed.lower(), (None, None, None))
+        if only_user_id and str(user_id) != str(only_user_id):
+            continue
+        if user_id:
+            key = str(user_id)
+            name = full_name or username or typed or "(unknown)"
         else:
-            typed = (r.operator_text or "").strip()
             key = f"name:{typed.lower()}"
             name = typed or "(unattributed)"
 
@@ -812,13 +830,13 @@ async def _packing_operator_report(
         if op_row is None:
             op_row = ops[key] = {
                 "operator_key": key,
-                "operator_user_id": str(r.user_id) if r.user_id else None,
+                "operator_user_id": str(user_id) if user_id else None,
                 "operator_name": name,
-                "username": r.username,
+                "username": username,
                 # False = the log names a person the report cannot peg to an
                 # account. Surfaced rather than hidden: that output is only as
                 # trustworthy as what someone typed into a text box.
-                "has_account": bool(r.user_id),
+                "has_account": bool(user_id),
                 "orders": {}, "items": {}, "days": {}, "rejects": [],
                 "first_log": None, "last_log": None,
                 **_bucket({}),

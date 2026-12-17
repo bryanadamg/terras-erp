@@ -143,8 +143,9 @@ export const RESOURCE_ACTIONS: Record<string, PermissionMatrixAction[]> = {
     location: [CREATE, EDIT, DELETE, A('export', 'Export Excel'), VIEW],
     stock_ledger: [A('print', 'Print'), A('export', 'Export Excel'), VIEW],
 
-    // log = record packed cartons on the floor; edit = the order's settings + close.
-    packing_order: [CREATE, EDIT, DELETE, A('log', 'Log Packing'), A('print_card', 'Print Kartu Packing'), A('print_label', 'Print Carton Labels'), A('export', 'Export Excel'), VIEW],
+    // log = record packed cartons on the floor; edit = the order's settings;
+    // close = close / reopen a closed order.
+    packing_order: [CREATE, EDIT, A('close', 'Close Order'), DELETE, A('log', 'Log Packing'), A('void_log', 'Void Log'), A('print_card', 'Print Kartu Packing'), A('print_label', 'Print Carton Labels'), A('export', 'Export Excel'), VIEW],
     // scan is the picker's grant: confirm cartons without owning the list.
     pick_list: [CREATE, EDIT, DELETE, A('scan', 'Scan Cartons'), A('print', 'Print Kartu Picking'), A('export', 'Export Excel'), VIEW],
     // verify is the four-eyes deck check — give it to a different role from the

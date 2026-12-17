@@ -111,10 +111,24 @@ export default function LocationsView({
     if (!r) return;
     const cur = byId.get(r.id);
     const name = r.value.trim();
-    if (!name || !cur || name === cur.name) return;
-    const res = onUpdateLocation ? await onUpdateLocation(r.id, { name }) : null;
-    if (res && res.ok) showToast('Renamed', 'success');
-    else if (res && res.status === 400) showToast('Cannot rename system stores', 'warning');
+    if (!name || !cur) return;
+    // A zone/bin code is `<parent code>-<name>`: re-derive it so renaming the bin
+    // renames its code too (its bins follow server-side). Re-saving the same name
+    // fixes a code left stale by an earlier rename. A hand-set code is left alone.
+    const parent = cur.parent_id ? byId.get(cur.parent_id) : null;
+    let code: string | undefined;
+    if (parent && cur.code.startsWith(`${parent.code}-`)) {
+      const base = `${parent.code}-${name}`.replace(/\s+/g, '-');
+      code = base;
+      for (let n = 1; code !== cur.code && codeSet.has(code); n++) code = `${base}-${n}`;
+    }
+    if (name === cur.name && (!code || code === cur.code)) return;
+    const res = onUpdateLocation ? await onUpdateLocation(r.id, code && code !== cur.code ? { name, code } : { name }) : null;
+    if (res && res.ok) showToast(code && code !== cur.code ? `Renamed — code now ${code}` : 'Renamed', 'success');
+    else if (res && res.status === 400) {
+      const detail = await res.json().then((d: any) => d?.detail).catch(() => null);
+      showToast(detail || 'Cannot rename system stores', 'warning');
+    }
   };
 
   const handleDelete = async (loc: any) => {

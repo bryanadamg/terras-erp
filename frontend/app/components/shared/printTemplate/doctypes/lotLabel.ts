@@ -31,6 +31,7 @@ export const LOTLABEL_FIELDS: FieldDef[] = [
     { key: 'lotlabel.item_name', label: 'Artikel', kind: 'text', group: 'Identity' },
     { key: 'lotlabel.item_code', label: 'Kode (item code)', kind: 'text', mono: true, group: 'Identity' },
     { key: 'lotlabel.size', label: 'Size / Ukuran', kind: 'text', group: 'Identity' },
+    { key: 'lotlabel.size_reason', label: 'Size change reason (Change Size)', kind: 'text', group: 'Identity' },
     { key: 'lotlabel.color', label: 'Warna', kind: 'text', group: 'Identity' },
     { key: 'lotlabel.color_code', label: 'Kode Warna (colour code)', kind: 'text', group: 'Identity' },
     { key: 'lotlabel.combo', label: 'Combo', kind: 'text', group: 'Identity' },
@@ -58,6 +59,7 @@ export function resolveLotLabelField(key: string, ctx: PrintContext): ResolvedFi
         case 'lotlabel.item_name': return txt(lot.item_name);
         case 'lotlabel.item_code': return txt(lot.item_code);
         case 'lotlabel.size': return txt(lotSizeText(lot));
+        case 'lotlabel.size_reason': return txt(lot.size_change_reason);
         case 'lotlabel.color': return txt(lotShade(lot).name);
         case 'lotlabel.color_code': return txt(lotShade(lot).code);
         case 'lotlabel.combo': return txt(lotComboLabel(lot));

@@ -57,5 +57,6 @@ def test_export_xlsx_is_the_filtered_set(client, auth_headers):
     ws = load_workbook(io.BytesIO(r.content)).active
     rows = list(ws.iter_rows(values_only=True))
     assert rows[0][0] == "Item Code"
-    assert sorted(row[11] for row in rows[1:3]) == [1.5, 2]
-    assert rows[-1][0] == "Total kg" and rows[-1][11] == 3.5
+    q = rows[0].index("Qty")
+    assert sorted(row[q] for row in rows[1:3]) == [1.5, 2]
+    assert rows[-1][0] == "Total kg" and rows[-1][q] == 3.5

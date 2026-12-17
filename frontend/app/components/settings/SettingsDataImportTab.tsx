@@ -86,8 +86,8 @@ export default function SettingsDataImportTab() {
         return next;
     });
 
-    // A sheet the server refuses outright (Colours, for now) reports itself unselected
-    // with a row-less problem; it can't be ticked.
+    // A sheet the server refuses outright reports itself unselected with a row-less
+    // problem; it can't be ticked.
     const blocked = (s: SheetReport) => !s.selected && s.problems.some(p => p.row === null && p.key === null);
 
     return (

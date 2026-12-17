@@ -50,7 +50,9 @@ const BANDS: Band[] = [
             ...row(2, 'COLOR CODE', f('carton.color_code', VAL)),
             ...row(3, 'COLOR', f('carton.color_name', VAL)),
             ...row(4, 'COMBO', f('carton.combo', VAL)),
-            ...row(5, 'SIZE', f('carton.size', VAL)),
+            // A hand-changed size prints its reason beneath ("L jadi XL"), so the
+            // sticker explains why it disagrees with the order.
+            ...row(5, 'SIZE', [f('carton.size', VAL), f('carton.size_reason', { fontSize: 9, color: '#333', hideWhenEmpty: true, since: '2026-12-17' })]),
             ...row(6, 'CONTENT', [f('carton.content', VAL), f('carton.ket_stock', { fontSize: 10, hideWhenEmpty: true })]),
             ...row(7, 'PO. NO', [f('carton.po_ref', VAL), f('carton.so_code', { fontSize: 9, color: '#333', hideWhenEmpty: true })]),
             ...row(8, 'LOT. NO', f('carton.lot', VAL)),

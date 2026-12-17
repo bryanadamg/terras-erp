@@ -172,3 +172,47 @@ def test_per_packer_output_is_restated_in_yards_through_the_orders_g_y(client, a
 def test_generic_export_only_takes_an_export_grant(client, auth_headers):
     body = {"grant": "admin.access", "sheet": "X", "filename": "x", "header": ["A"], "rows": [["1"]]}
     assert client.post("/api/export/xlsx", json=body, headers=auth_headers).status_code == 422
+
+
+def test_per_packer_output_credits_the_typed_packer_not_the_clerk(user_factory, client, auth_headers, async_db_session):
+    """A clerk logging for the floor types the packer's name: the output is the
+    packer's (her own account when one matches), not the clerk's."""
+    import uuid
+    from app.models.item import Item
+    from app.models.packing import PackingCompletion, PackingOrder
+
+    tag = str(uuid.uuid4())[:8]
+    clerk, _ = user_factory(["packing_order.log"], f"clerk-{tag}")
+    packer, _ = user_factory(["packing_order.log"], f"sisca-{tag}")
+
+    async def _seed():
+        it = Item(code=f"PT-{tag}", name="Tape", uom="kg")
+        async_db_session.add(it)
+        await async_db_session.flush()
+        po = PackingOrder(code=f"PT-{tag}", item_id=it.id, qty_target=10)
+        async_db_session.add(po)
+        await async_db_session.flush()
+        async_db_session.add_all([
+            # Typed a floor worker with no login, while logged in as the clerk.
+            PackingCompletion(packing_order_id=po.id, qty=4, package_count=1,
+                              operator_user_id=clerk.id, operator=f"Erva {tag}"),
+            # Typed a packer who has an account — lands on her account.
+            PackingCompletion(packing_order_id=po.id, qty=2, package_count=1,
+                              operator_user_id=clerk.id, operator=f"SISCA-{tag}"),
+            PackingCompletion(packing_order_id=po.id, qty=3, package_count=1,
+                              operator_user_id=packer.id, operator=packer.username),
+            # The clerk's own log, untyped name defaulting to the account.
+            PackingCompletion(packing_order_id=po.id, qty=1, package_count=1,
+                              operator_user_id=clerk.id, operator=clerk.username),
+        ])
+        await async_db_session.flush()
+    client.portal.call(_seed)
+
+    res = client.get(f"/api/reports/packing-output?group_by=operator&item=PT-{tag}", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    rows = {r["operator_name"]: r for r in res.json()["rows"]}
+    assert rows[f"Erva {tag}"]["qty_good"] == 4 and rows[f"Erva {tag}"]["has_account"] is False
+    packer_row = next(r for r in rows.values() if r["operator_user_id"] == str(packer.id))
+    assert packer_row["qty_good"] == 5
+    clerk_row = next(r for r in rows.values() if r["operator_user_id"] == str(clerk.id))
+    assert clerk_row["qty_good"] == 1

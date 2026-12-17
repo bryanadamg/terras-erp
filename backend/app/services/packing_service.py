@@ -1226,6 +1226,7 @@ async def mint_packed_units(
     color_id,
     username: Optional[str] = None,
     source_batch_id=None,
+    packing_event_id=None,
 ) -> list[tuple[Batch, float]]:
     """Consume bulk FG and mint one carton per `(qty, net_weight_kg)` entry.
 
@@ -1295,6 +1296,7 @@ async def mint_packed_units(
             attribute_value_ids=attribute_value_ids,
             color_id=color_id,
             batch_id=source_batch_id,
+            packing_event_id=packing_event_id,
         )
         await stock_service.add_stock_entry(
             db,
@@ -1306,6 +1308,7 @@ async def mint_packed_units(
             attribute_value_ids=attribute_value_ids,
             color_id=color_id,
             batch_id=pu.id,
+            packing_event_id=packing_event_id,
         )
 
         if source_batch_id:
@@ -1328,6 +1331,7 @@ async def mint_merged_packed_unit(
     attribute_value_ids: list[str],
     color_id,
     username: Optional[str] = None,
+    packing_event_id=None,
 ) -> tuple[Batch, float]:
     """Mint ONE physical carton from pieces drawn off one or more source lots.
 
@@ -1392,6 +1396,7 @@ async def mint_merged_packed_unit(
         attribute_value_ids=attribute_value_ids,
         color_id=color_id,
         batch_id=pu.id,
+        packing_event_id=packing_event_id,
     )
 
     for p in pieces:
@@ -1411,6 +1416,7 @@ async def consume_packaging_materials(
     po: PackingOrder,
     materials: list,
     default_location_id=None,
+    packing_event_id=None,
 ) -> None:
     """Deduct free-entry packaging material (carton, poly bag, label) from stock.
 
@@ -1430,6 +1436,7 @@ async def consume_packaging_materials(
             reference_type="PACKING_MATERIAL",
             reference_id=po.code,
             batch_id=m.batch_id,
+            packing_event_id=packing_event_id,
         )
 
 

@@ -318,6 +318,11 @@ export default function WeavingMonitorView() {
                             title={`${t('paused_days_excluded')}: ${run.paused_working_days ?? 0}`}
                             tint
                         />
+                        {run.paused_reason && (
+                            <div style={{ fontSize: 10, color: '#555', fontStyle: 'italic', marginTop: 2 }}>
+                                <i className="bi bi-chat-left-text me-1" />{run.paused_reason}
+                            </div>
+                        )}
                     </div>
                 )}
                 <div style={{ marginBottom: 4 }}><RunVariant run={run} /></div>

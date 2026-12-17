@@ -44,6 +44,7 @@ export const CARTON_FIELDS: FieldDef[] = [
     { key: 'carton.color_name', label: 'Color (variant name)', kind: 'text', group: 'Carton' },
     { key: 'carton.combo', label: 'Combo', kind: 'text', group: 'Carton' },
     { key: 'carton.size', label: 'Size', kind: 'text', group: 'Carton' },
+    { key: 'carton.size_reason', label: 'Size change reason (Change Size)', kind: 'text', group: 'Carton' },
     { key: 'carton.number', label: 'Carton number (PU-)', kind: 'text', mono: true, group: 'Carton' },
     { key: 'carton.number_tilde', label: 'Carton number "~PU-…"', kind: 'text', group: 'Carton' },
     { key: 'carton.package_line', label: 'Order code + package no', kind: 'text', group: 'Carton' },
@@ -81,6 +82,7 @@ export function resolveCartonLabelField(key: string, ctx: PrintContext): Resolve
         case 'carton.color_name': return txt(d.colorName);
         case 'carton.combo': return txt(d.combo);
         case 'carton.size': return txt(d.size);
+        case 'carton.size_reason': return txt(d.sizeReason);
         case 'carton.number': return txt(d.unitNumber);
         case 'carton.number_tilde': return d.unitNumber ? { text: `~${d.unitNumber}`, empty: false } : txt('');
         case 'carton.package_line': return txt(d.packageLine);
@@ -204,6 +206,7 @@ export function buildCartonLabelContext({
             colorName,
             combo: lotComboLabel(u) || '',
             size: lotSizeText(u) || '',
+            sizeReason: u.size_change_reason || '',
             unitNumber: u.batch_number || '',
             packageLine: `${o.code || ''} · ${(o.package_label || 'Carton').toUpperCase()} #${u.package_no ?? '—'}`,
             packedDate: u.created_at ? dmy(u.created_at) : '',

@@ -1066,9 +1066,14 @@ export default function WorkOrderListView({
                                                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, cursor: 'pointer' }}
                                                             >
                                                                 <StatusChip status={wo.status || 'PENDING'} />
-                                                                {hasStaging && (
-                                                                    <i className={`bi ${wo.staging_status === 'STAGED' ? 'bi-box-seam-fill' : 'bi-box-seam'}`}
-                                                                        title={stagingLabel}
+                                                                {/* Staged/partial read as a labelled chip so they
+                                                                    stand out from the row; not-staged stays a faint icon. */}
+                                                                {hasStaging && (wo.staging_status === 'STAGED' || wo.staging_status === 'PARTIAL') ? (
+                                                                    <StatusChip status={wo.staging_status}
+                                                                        label={wo.staging_status === 'STAGED' ? 'Staged' : 'Partial'}
+                                                                        title={stagingLabel} style={{ flexShrink: 0 }} />
+                                                                ) : hasStaging && (
+                                                                    <i className="bi bi-box-seam" title={stagingLabel}
                                                                         style={{ fontSize: 12, color: stagingColor, flexShrink: 0 }} />
                                                                 )}
                                                             </div>

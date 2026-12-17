@@ -356,7 +356,17 @@ def test_monitor_export_is_one_row_per_run_narrowed_like_the_screen(user_factory
         assert res.status_code == 200, res.text
         rows = list(load_workbook(io.BytesIO(res.content)).active.iter_rows(values_only=True))
         h = rows[0]
+        assert "Pause Note" in h
         return [(r[h.index("Machine")], r[h.index("Run")]) for r in rows[1:]]
 
     assert sorted(machines()) == [(f"WVX-A-{tag}", "Running"), (f"WVX-B-{tag}", None)]
     assert machines(running_only="true") == [(f"WVX-A-{tag}", "Running")]
+
+
+def test_paused_reason_reads_the_open_pause_note():
+    """The paused badge shows the note typed on the open pause, not an old one."""
+    from app.api.weaving import _paused_reason
+    old = SimpleNamespace(paused_on=date(2026, 3, 2), resumed_on=date(2026, 3, 3), reason="old")
+    open_ = SimpleNamespace(paused_on=date(2026, 3, 9), resumed_on=None, reason="Waiting for warp")
+    assert _paused_reason([old, open_]) == "Waiting for warp"
+    assert _paused_reason([old]) is None

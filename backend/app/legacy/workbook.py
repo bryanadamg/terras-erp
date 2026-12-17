@@ -41,9 +41,15 @@ SHEETS = [
                ("Qty", "qty"), ("Unit", "uom"), ("Size", "size"), ("Size measurement", "size_measurement"),
                ("Colour", "color_code"), ("Legacy item", "legacy_item"), ("Legacy ref", "ref")),
               ("Item code", "Location code", "Qty"), "ref"),
-    SheetSpec("Colours", "colors", (("Code", "code"), ("Name", "name"), ("Legacy code", "legacy_code")),
+    # Color variant: the product `Colors` variant value the shade is produced as
+    # (Color.variant_attribute_value_id), named as it reads under Item Attributes.
+    SheetSpec("Colours", "colors", (("Code", "code"), ("Name", "name"), ("Color variant", "variant"),
+                                    ("Legacy code", "legacy_code")),
               ("Code", "Name"), "code"),
-    SheetSpec("Items - finished goods", "items_fg", _ITEM_COLUMNS, ("Code", "Name", "Unit", "Category"), "code"),
+    # Weight/unit + its unit (g/y, gsm, ...): what the item form's Weight section holds.
+    SheetSpec("Items - finished goods", "items_fg",
+              _ITEM_COLUMNS + (("Weight/unit", "weight_per_unit"), ("Weight unit", "weight_unit")),
+              ("Code", "Name", "Unit", "Category"), "code"),
 ]
 
 RAW_CATEGORIES = ("Raw Material", "Chemical", "Dye")
@@ -150,6 +156,11 @@ def read_workbook(data: bytes) -> tuple[dict[str, list[dict]], list[dict]]:
                     r["size_measurement"] = float(raw["size_measurement"]) if r["size_measurement"] else None
                 except (TypeError, ValueError):
                     bad = bad or "Size measurement must be a number"
+            if not bad and r.get("weight_per_unit"):
+                try:
+                    r["weight_per_unit"] = float(raw["weight_per_unit"])
+                except (TypeError, ValueError):
+                    bad = "Weight/unit must be a number"
             if not bad and spec.key == "opening_stock":
                 if key in seen:
                     bad = f"Legacy ref {key} is used twice in this sheet"

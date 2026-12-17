@@ -471,9 +471,11 @@ def seed_rbac(db):
             # Packing Order — `log` is the floor half (record packed cartons, reject
             # a completion); `edit` is the order's own settings and closing it.
             ("packing_order.create", "Create Packing Orders"),
-            ("packing_order.edit", "Edit/Close Packing Orders"),
+            ("packing_order.edit", "Edit Packing Orders"),
+            ("packing_order.close", "Close Packing Orders"),
             ("packing_order.delete", "Delete Packing Orders"),
             ("packing_order.log", "Log Packed Cartons"),
+            ("packing_order.void_log", "Void Packing Logs"),
             ("packing_order.print_card", "Print Kartu Packing"),
             ("packing_order.print_label", "Print Carton Labels"),
             ("packing_order.view", "View Packing Orders"),

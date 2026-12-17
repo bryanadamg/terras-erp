@@ -13,9 +13,10 @@
 // grouping of the machine report: a PackingCompletion has no work centre to peg to.
 // That source has two grains of its own:
 //   packing        — per packing order
-//   operator       — per packer, from `PackingCompletion.operator_user_id` (the
-//                    account that logged it, not the typed name), expanding to a
-//                    per-day breakdown: the per-head output figure.
+//   operator       — per packer: the Operator typed on the pack screen when it
+//                    names someone other than the logged-in account (matched to
+//                    their account when one exists), else that account; expanding
+//                    to a per-day breakdown: the per-head output figure.
 // and a third source (`/reports/beam-prep-output`):
 //   prep           — per drawing-in / tying-in operator, ends split by type, read
 //                    off the prep record stamped on every beam mount (paid per end).

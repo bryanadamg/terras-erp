@@ -31,6 +31,7 @@ from app.models.production_run import ProductionRun
 from app.models.sales import SalesOrder
 from app.models.color import Color
 from app.models.stock_balance import StockBalance
+from app.models.stock_ledger import StockLedger
 from app.models.work_order import WorkOrder
 from app.api.auth import get_current_user, require_permission
 from app.api.batches import _resolve_batch_variants
@@ -391,6 +392,18 @@ async def list_quarantine_stock(
     all_batches = [b for (_, b, _, _) in rows if b is not None] + [b for (b, _, _, _, _) in history]
     await _resolve_batch_variants(db, all_batches)
 
+    # When each lot first landed in the hold area — its first stock-in at any
+    # quarantine bin, so a move between hold bins doesn't restart the clock.
+    entered: dict = {}
+    lot_ids = [b.id for b in all_batches]
+    if lot_ids:
+        entered = dict((await db.execute(
+            select(StockLedger.batch_id, func.min(StockLedger.created_at))
+            .filter(StockLedger.batch_id.in_(lot_ids), StockLedger.location_id.in_(loc_ids),
+                    StockLedger.qty_change > 0)
+            .group_by(StockLedger.batch_id)
+        )).all())
+
     groups: dict[str, QuarantineGroupResponse] = {}
 
     def _group(batch, item) -> QuarantineGroupResponse:
@@ -464,6 +477,7 @@ async def list_quarantine_stock(
             released=released,
             packed=batch is not None and batch.id in packed_qty,
             created_at=batch.created_at if batch is not None else None,
+            entered_at=entered.get(batch.id) if batch is not None else None,
             bom_size_snapshot=batch.bom_size_snapshot if batch is not None else None,
             variant_attributes=getattr(batch, "variant_attributes", None) if batch is not None else None,
             color_code=grp.color_code, color_name=grp.color_name, color_hex=grp.color_hex,
@@ -497,6 +511,7 @@ async def list_quarantine_stock(
             released=quarantine_service.is_pass(batch.quarantine_status),
             packed=True,
             created_at=batch.created_at,
+            entered_at=entered.get(batch.id),
             bom_size_snapshot=batch.bom_size_snapshot,
             variant_attributes=getattr(batch, "variant_attributes", None),
             color_code=grp.color_code, color_name=grp.color_name, color_hex=grp.color_hex,

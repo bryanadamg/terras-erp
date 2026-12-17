@@ -159,6 +159,9 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
     // runs at once and a shared flag would open the editor on every one of them.
     const [overrideVal, setOverrideVal] = useState('');
     const [overrideRunId, setOverrideRunId] = useState<string | null>(null);
+    // Run whose Pause button opened the note strip, and the note being typed.
+    const [pausingRunId, setPausingRunId] = useState<string | null>(null);
+    const [pauseNote, setPauseNote] = useState('');
 
     const [targetVal, setTargetVal] = useState('');
     const [targetRunId, setTargetRunId] = useState<string | null>(null);
@@ -496,9 +499,9 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
         const res = await authFetch(`${apiBase}/weaving-runs/${runId}/pause`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ reason: null }),
+            body: JSON.stringify({ reason: pauseNote.trim() || null }),
         });
-        if (res.ok) load();
+        if (res.ok) { setPausingRunId(null); setPauseNote(''); load(); }
         else showToast((await res.json().catch(() => null))?.detail || t('pause_failed'), 'danger');
     };
     const resumeRun = async (runId: string) => {
@@ -737,6 +740,11 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
                         tint
                     />
                 )}
+                {run.is_paused && run.paused_reason && (
+                    <span className="small" style={{ fontStyle: 'italic' }}>
+                        <i className="bi bi-chat-left-text me-1" />{run.paused_reason}
+                    </span>
+                )}
                 {canStop && (
                     <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
                         {/* Park vs close. Pause keeps the run and its earned efficiency
@@ -744,10 +752,28 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
                         {run.is_paused ? (
                             <XPActionButton tone="primary" icon="bi-play-fill" label={t('resume_run')} onClick={() => resumeRun(run.id)} />
                         ) : (
-                            <XPActionButton tone="warning" icon="bi-pause-fill" label={t('pause_run')} onClick={() => pauseRun(run.id)} />
+                            <XPActionButton tone="warning" icon="bi-pause-fill" label={t('pause_run')} onClick={() => { setPauseNote(''); setPausingRunId(run.id); }} />
                         )}
                         <XPActionButton tone="danger" icon="bi-stop-fill" label={t('stop_run')} onClick={() => stopRun(run.id)} />
                     </span>
+                )}
+                {/* Pause asks for a note first: "why did this WO slip" is answered
+                    by what the floor types here, shown on the paused badge. */}
+                {canStop && pausingRunId === run.id && !run.is_paused && (
+                    <div style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span className="small" style={{ whiteSpace: 'nowrap' }}>{t('pause_note')}</span>
+                        <input
+                            {...inputProps}
+                            style={{ ...(inputProps.style || {}), flex: 1 }}
+                            autoFocus
+                            value={pauseNote}
+                            placeholder={t('pause_note_placeholder')}
+                            onChange={e => setPauseNote(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') pauseRun(run.id); if (e.key === 'Escape') setPausingRunId(null); }}
+                        />
+                        <XPActionButton tone="warning" icon="bi-pause-fill" label={t('pause_run')} onClick={() => pauseRun(run.id)} />
+                        <XPActionButton tone="neutral" icon="bi-x" onClick={() => setPausingRunId(null)} />
+                    </div>
                 )}
             </div>
         );

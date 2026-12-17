@@ -452,8 +452,12 @@ async def update_shipment(
     shp = await _load(db, shp_id)
     if not shp:
         raise HTTPException(status_code=404, detail="Shipment not found")
-    if shp.status not in EDITABLE:
-        # Editing after the check would invalidate the very thing that was checked.
+    # The load (its pick lists) freezes once verified: editing it after the check
+    # would invalidate the very thing that was checked. The transport facts typed
+    # on the Surat Jalan — date, vehicle, driver, carrier, notes — are not part of
+    # that check, and the note is often printed after the truck has been
+    # dispatched, so they stay editable until the shipment is cancelled.
+    if shp.status == "CANCELLED" or (payload.pick_list_ids is not None and shp.status not in EDITABLE):
         raise HTTPException(
             status_code=400,
             detail=f"Cannot edit a {shp.status} shipment — reopen it first" if shp.status == "VERIFIED"

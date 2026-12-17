@@ -38,6 +38,9 @@ class Batch(Base):
         UUID(as_uuid=True), ForeignKey("bom_sizes.id", ondelete="SET NULL"), nullable=True
     )
     bom_size_snapshot: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    # Why the lot's size was last changed by hand ("L jadi XL") — printed under the
+    # size on its label, so the sticker explains why it disagrees with the order.
+    size_change_reason: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # PackedUnit fields: set when the batch represents a physical packed carton.
     # `packing_order_id` is the discriminator, exactly as `source_wo_id`+`ends`
     # discriminate a warp beam. Carton qty is never stored here — it lives in the

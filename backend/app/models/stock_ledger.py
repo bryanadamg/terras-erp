@@ -52,6 +52,11 @@ class StockLedger(Base):
         UUID(as_uuid=True), ForeignKey("mo_completions.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
+    # The pack event (PackingCompletion.event_id) that wrote this row. Voiding the
+    # event posts the opposite of exactly these rows. No FK: a voided event's
+    # completions are deleted, and the trail (original + reversal) stays tagged.
+    packing_event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True, index=True)
+
     batch_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("batches.id", ondelete="SET NULL"), nullable=True, index=True
     )

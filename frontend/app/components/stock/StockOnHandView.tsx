@@ -119,6 +119,8 @@ export default function StockOnHandView({ locations, attributes, categories, ite
     const NEW_LOT = '__new__';
     const [newLotId, setNewLotId] = useState('');
     const [newLots, setNewLots] = useState<any[]>([]);
+    // Supplier's lot number, stamped on the lot minted for this entry.
+    const [newVendorLot, setNewVendorLot] = useState('');
     const [newQty, setNewQty] = useState('');
     const [newCones, setNewCones] = useState('');
     const [newBoxes, setNewBoxes] = useState('');
@@ -346,7 +348,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
     }, [newItem, attributes]);
 
     const openNew = () => {
-        setNewItemCode(''); setNewItem(null); setNewLocId(''); setNewAttrIds([]); setNewLotId(''); setNewLot(null); setNewLotSearch('');
+        setNewItemCode(''); setNewItem(null); setNewLocId(''); setNewAttrIds([]); setNewLotId(''); setNewLot(null); setNewLotSearch(''); setNewVendorLot('');
         setNewQty(''); setNewCones(''); setNewBoxes(''); setNewDrums('');
         setNewReason(NEW_REASONS[0]); setNewNote('');
         setNewOpen(true);
@@ -392,11 +394,12 @@ export default function StockOnHandView({ locations, attributes, categories, ite
         setSavingNew(true);
         try {
             let batchId: string | null = newLotId && newLotId !== NEW_LOT ? newLotId : null;
-            if (newLotId === NEW_LOT) {
+            // A supplier lot typed with "no lot" picked still needs a lot to live on.
+            if (newLotId === NEW_LOT || (!newLotId && newVendorLot.trim())) {
                 const lr = await authFetch(`${apiBase}/batches`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ item_id: newItem?.id }),
+                    body: JSON.stringify({ item_id: newItem?.id, vendor_lot: newVendorLot.trim() || null }),
                 });
                 if (!lr.ok) {
                     const err = await lr.json().catch(() => ({}));
@@ -1156,6 +1159,18 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                             disabled={!newItem}
                             placeholder="— no lot —"
                             size="sm"
+                        />
+                    </div>
+                    <div style={{ marginBottom: 8 }}>
+                        {/* An existing lot already carries its supplier lot (shown in the
+                            picker label); a new one takes it from here. */}
+                        <FieldLabel hint={newLotId && newLotId !== NEW_LOT ? 'Set on the picked lot' : 'Optional — creates a new lot'}>Supplier lot</FieldLabel>
+                        <input
+                            style={{ ...xpInput, width: '100%' }}
+                            value={newLotId && newLotId !== NEW_LOT ? (newLot?.vendor_lot || '') : newVendorLot}
+                            onChange={e => setNewVendorLot(e.target.value)}
+                            disabled={!newItem || (!!newLotId && newLotId !== NEW_LOT)}
+                            placeholder="Supplier's lot number"
                         />
                     </div>
                     <div style={{ marginBottom: 8 }}>

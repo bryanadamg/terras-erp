@@ -156,3 +156,26 @@ def test_print_and_cancel_are_their_own_grants(picked_list, picker, user_factory
     res = client.post(f"{url}/cancel", headers=canceller)
     assert res.status_code == 200, res.text
     assert res.json()["status"] == "CANCELLED"
+
+
+def test_transport_details_stay_editable_after_verify(picked_list, picker, checker, user_factory, client):
+    """The Surat Jalan is often printed after the check (or after dispatch), so its
+    date and vehicle can still be filled in; the load itself stays frozen."""
+    _, picker_headers = picker
+    _, checker_headers = checker
+    _, printer = user_factory(["shipment.view", "shipment.print"], "late-printer")
+    shp = _stage(client, picker_headers, picked_list)
+    url = f"/api/shipments/{shp['id']}"
+    assert client.post(f"{url}/verify", json={}, headers=checker_headers).status_code == 200
+
+    res = client.put(url, json={"vehicle_plate": "B 9751 CCB", "delivery_date": "2026-12-08T00:00:00"},
+                     headers=printer)
+    assert res.status_code == 200, res.text
+    assert res.json()["vehicle_plate"] == "B 9751 CCB"
+    assert res.json()["status"] == "VERIFIED"
+    res = client.put(url, json={"pick_list_ids": []}, headers=picker_headers)
+    assert res.status_code == 400, res.text
+
+    _, canceller = user_factory(["shipment.cancel"], "late-canceller")
+    assert client.post(f"{url}/cancel", headers=canceller).status_code == 200
+    assert client.put(url, json={"vehicle_plate": "X"}, headers=printer).status_code == 400

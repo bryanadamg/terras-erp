@@ -857,6 +857,7 @@ class LocationCreate(BaseModel):
 
 class LocationUpdate(BaseModel):
     name: str | None = None
+    code: str | None = None              # sub-locations' codes follow the new prefix
     parent_id: UUID | None = None        # explicit null = move to top level
     is_quarantine: bool | None = None
 
@@ -3390,6 +3391,9 @@ class BackupScheduleResponse(BaseModel):
 class BatchCreate(BaseModel):
     item_id: UUID
     notes: Optional[str] = None
+    # Supplier's own lot number, for stock booked in by hand rather than through a
+    # goods receipt (opening balance, found stock). Non-unique, like a GR's.
+    vendor_lot: Optional[str] = None
     # Optional opening stock for the new lot. qty > 0 requires a location — a lot
     # with a quantity but nowhere to sit would write a balance row nothing reads.
     qty: Optional[float] = None
@@ -3422,6 +3426,7 @@ class BatchResponse(BaseModel):
     # the human label {size_name, label, target_measurement, ...} for lot displays.
     bom_size_id: Optional[UUID] = None
     bom_size_snapshot: Optional[dict] = None
+    size_change_reason: Optional[str] = None  # why the size was last changed by hand
     # PackedUnit fields — non-null only on a carton. Carried so a caller that
     # splits one (pick-list suggestion modal) can render the new box without a
     # second round trip.
@@ -3784,6 +3789,8 @@ class PackedUnitResponse(BaseModel):
     gross_weight_kg: float | None = None
     # The packer's free-text note for this carton, printed on its label.
     notes: str | None = None
+    # Why the carton's size was last changed by hand, printed under its size.
+    size_change_reason: str | None = None
     location_id: UUID | None = None
     location_name: str | None = None
     packing_order_id: UUID | None = None
@@ -3833,6 +3840,8 @@ class PackingCompletionResponse(BaseModel):
     operator_full_name: str | None = None
     notes: str | None = None
     completed_at: datetime
+    # Shared by every lot line one pack-screen submission wrote; voided together.
+    event_id: UUID | None = None
     # QC reject — same split as MOCompletionResponse
     rejected: bool = False
     qty_rejected: float = 0
@@ -3844,6 +3853,10 @@ class PackingCompletionResponse(BaseModel):
     materials: list[PackingCompletionMaterialResponse] = []
     class Config:
         from_attributes = True
+
+class PackingCompletionVoid(BaseModel):
+    """Undo a wrongly entered pack event. The reason is required, as for MO logs."""
+    reason: str
 
 class PackingCompletionReject(BaseModel):
     """QC-reject cartons off one pack event. Omit `packed_unit_ids` to reject the
@@ -4487,6 +4500,8 @@ class QuarantineLotResponse(BaseModel):
     qty_packed: float | None = None
     last_packed_at: datetime | None = None
     created_at: datetime | None = None
+    # First stock-in at a quarantine bin — the "in quarantine since" date.
+    entered_at: datetime | None = None
     # Variant identity, same shape as BatchResponse/LotChips everywhere else:
     # size lives on the lot itself, combo/colour on the producing MO's attribute
     # values (color_code/name/hex + labdip_variant_code mirror the group's own,

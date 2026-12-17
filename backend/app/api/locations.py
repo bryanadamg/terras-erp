@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.location import Location
@@ -57,6 +58,16 @@ def _retype_subtree(db: Session, loc: Location, loc_type: str) -> None:
     nxt = _TYPE_BY_DEPTH[min(_TYPE_BY_DEPTH.index(loc_type) + 1, 2)]
     for kid in _children(db, loc.id):
         _retype_subtree(db, kid, nxt)
+
+
+def _recode_subtree(db: Session, loc: Location, old: str, new: str) -> None:
+    """Sub-location codes are built as `<parent code>-<name>`; carry a parent's new
+    code down so a renamed zone's bins don't keep the old prefix."""
+    for kid in _children(db, loc.id):
+        if kid.code.startswith(old + "-"):
+            kid_old = kid.code
+            kid.code = new + kid.code[len(old):]
+            _recode_subtree(db, kid, kid_old, kid.code)
 
 
 def _compute_full_path(loc_id, id_to_name: dict, id_to_parent: dict) -> str:
@@ -129,6 +140,19 @@ def update_location(location_id: str, payload: LocationUpdate, db: Session = Dep
         if loc.system_code:
             raise HTTPException(status_code=400, detail="System stores cannot be renamed")
         loc.name = data["name"]
+    code = (data.get("code") or "").strip()
+    if code and code != loc.code:
+        if loc.system_code:
+            raise HTTPException(status_code=400, detail="System stores cannot be renamed")
+        if db.query(Location).filter(Location.code == code, Location.id != loc.id).first():
+            raise HTTPException(status_code=400, detail="Location code already exists")
+        old_code, loc.code = loc.code, code
+        _recode_subtree(db, loc, old_code, code)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(status_code=400, detail="A sub-location's new code already exists")
     if "parent_id" in data:
         if loc.system_code:
             raise HTTPException(status_code=400, detail="System stores cannot be moved")

@@ -107,6 +107,7 @@ async def move_unlotted_reject(
     color_id=None,
     reference_type: str = "QC_REJECT",
     batch_id=None,
+    packing_event_id=None,
 ) -> bool:
     """Loose scrap: two-sided transfer out of the good bin into the defect store.
 
@@ -134,6 +135,7 @@ async def move_unlotted_reject(
         db, item_id=item_id, location_id=from_location_id, qty_change=-float(qty),
         reference_type=reference_type, reference_id=reference_id,
         attribute_value_ids=ids, color_id=color_id, batch_id=batch_id,
+        packing_event_id=packing_event_id,
     )
     if not to_location_id or str(to_location_id) == str(from_location_id):
         return False
@@ -141,6 +143,7 @@ async def move_unlotted_reject(
         db, item_id=item_id, location_id=to_location_id, qty_change=float(qty),
         reference_type=reference_type, reference_id=reference_id,
         attribute_value_ids=ids, color_id=color_id, batch_id=batch_id,
+        packing_event_id=packing_event_id,
     )
     return True
 

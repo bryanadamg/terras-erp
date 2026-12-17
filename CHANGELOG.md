@@ -15,6 +15,27 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-18
+
+### Added
+- The Weaving Monitor asks for a note when a run is paused, shows it on the paused badge in the monitor and on the loom card, and carries it in the Excel export
+- A wrong packing log can be voided while the order is open, putting its drawn stock, scrap and packaging back and removing its cartons, under a new Void Log permission
+- Packing orders have their own Close Order permission on the Roles page, granted to every role that could already edit them
+- Data Import takes a Colours sheet, with a Color variant column linking each shade to its Colors variant value, and its finished goods sheet takes Weight/unit and Weight unit columns
+- New Stock Entry and the Lots page's New Lot take a supplier lot number, stamped on the lot they create
+- A lot's Change Size reason is kept on the lot and printed under its size on the carton label and the lot label, including carton labels customised before the field existed
+- The Lots list shows a lot's remaining qty in its alt unit too (a carton's pieces), on screen and in the Excel export
+- Quarantine Packing shows the date each lot entered quarantine and how many days it has been there
+- The Stock On Hand Excel export gains a Size column and a Summary sheet totalling each item by size and colour
+
+### Changed
+- A staged or partly staged work order shows a labelled Staged / Partial chip beside its status instead of a faint box icon
+
+### Fixed
+- Surat Jalan date, vehicle, driver, carrier and notes can still be filled in after the shipment is verified or dispatched; only its pick lists stay frozen
+- Per-packer production output credits the operator typed on the pack screen when someone else logged it, instead of the logged-in account, and the pack form suggests operator names
+- Renaming a zone or bin renames its code too, and a renamed zone's bins take its new code prefix
+
 ## [1.26.0] - 2026-12-13
 
 ### Added
