@@ -825,18 +825,27 @@ async def update_packing_order(
     po_id: uuid.UUID,
     payload: PackingOrderUpdate,
     db: AsyncSession = Depends(get_async_db),
-    current_user: User = Depends(require_any_permission('packing_order.edit', 'packing_order.log')),
+    current_user: User = Depends(require_any_permission(
+        'packing_order.edit', 'packing_order.log', 'packing_order.close')),
 ):
-    # A packer (log only) may save the floor setup the pack screen asks for —
-    # sampled weight, locations, machine. Everything else, closing included, is
-    # the order owner's edit right.
-    if not user_has_permission(current_user, 'packing_order.edit'):
-        extra = set(payload.model_dump(exclude_none=True)) - PACKER_FIELDS
-        if extra:
-            raise HTTPException(status_code=403, detail="Missing permission: packing_order.edit")
     po = await _load(db, po_id)
     if not po:
         raise HTTPException(status_code=404, detail="Packing order not found")
+    # Closing an order, and reopening a closed one, is its own grant
+    # (packing_order.close) — a supervisor may close without editing the order.
+    # A packer (log only) may save the floor setup the pack screen asks for —
+    # sampled weight, locations, machine. Everything else is the edit right.
+    closing = payload.status == "COMPLETED" or (
+        po.status == "COMPLETED" and payload.status is not None and payload.status != "COMPLETED")
+    if closing and not user_has_permission(current_user, 'packing_order.close'):
+        raise HTTPException(status_code=403, detail="Missing permission: packing_order.close")
+    if not user_has_permission(current_user, 'packing_order.edit'):
+        allowed = set(PACKER_FIELDS) if user_has_permission(current_user, 'packing_order.log') else set()
+        if closing:
+            allowed.add("status")
+        extra = set(payload.model_dump(exclude_none=True)) - allowed
+        if extra:
+            raise HTTPException(status_code=403, detail="Missing permission: packing_order.edit")
     # DELIVERED is derived from packed qty (below), never stated by a caller.
     if payload.status is not None and payload.status not in PUT_STATUSES:
         raise HTTPException(status_code=400, detail=f"Status must be one of {', '.join(PUT_STATUSES)}")

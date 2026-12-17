@@ -280,6 +280,8 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
     const { hasPermission } = useUser();
     const canCreate = hasPermission('packing_order.create');
     const canEdit = hasPermission('packing_order.edit');
+    // Closing, and reopening a closed order, is its own grant.
+    const canClose = hasPermission('packing_order.close');
     const canDelete = hasPermission('packing_order.delete');
     // Packing cartons, rejecting them and the pack screen's setup all post under `log`;
     // edit alone opens the order read-only.
@@ -890,7 +892,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                                                 />
                                             </span>
                                         )}
-                                        {canEdit && !closed && (
+                                        {canClose && !closed && (
                                             <span style={{ marginRight: 2 }}>
                                                 <XPActionButton
                                                     tone="primary"
@@ -926,7 +928,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
                             { key: 'card', label: 'Print Packing Card', icon: 'bi-printer', hidden: !canPrintCard, onClick: () => { menuClose(); setPrintCard(po); } },
                             { key: 'labels', label: 'Print Carton Labels', icon: 'bi-tags', hidden: !canPrintLabel || !(po.packed_units || []).length, onClick: () => { menuClose(); setPrintLabels({ order: po, units: po.packed_units || [] }); } },
                             { key: 'cancel', label: 'Cancel Order', icon: 'bi-x-octagon', danger: true, hidden: !canEdit || closed, onClick: () => { menuClose(); setOrderStatus(po, 'CANCELLED'); } },
-                            { key: 'reopen', label: 'Reopen Order', icon: 'bi-unlock', hidden: !canEdit || !closed, onClick: () => { menuClose(); setOrderStatus(po, 'IN_PROGRESS'); } },
+                            { key: 'reopen', label: 'Reopen Order', icon: 'bi-unlock', hidden: !closed || !(po.status === 'COMPLETED' ? canClose : canEdit), onClick: () => { menuClose(); setOrderStatus(po, 'IN_PROGRESS'); } },
                             { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !(canDelete && !(po.completions || []).length), onClick: () => { menuClose(); deleteOrder(po); } },
                         ]}
                     />
