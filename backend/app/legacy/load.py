@@ -183,7 +183,8 @@ class Run:
             # Plain insert, same fields item_service.create_item sets for a non-combo item;
             # create_item commits, which would break the dry run and per-phase transactions.
             self.db.add(Item(code=it["code"], name=it["name"][:255], uom=it["uom"], category_id=cats[it["category"]],
-                             lot_tracked=it["lot_tracked"], variant_type=it["variant_type"], active=True))
+                             lot_tracked=it["lot_tracked"], variant_type=it["variant_type"], active=True,
+                             weight_per_unit=it.get("weight_per_unit"), weight_unit=it.get("weight_unit")))
             self.report["items"]["created"] += 1
         await self.db.flush()
 

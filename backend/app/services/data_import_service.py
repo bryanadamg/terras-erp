@@ -13,6 +13,8 @@ from app.legacy.workbook import SHEETS, read_workbook
 # Colours before stock: an opening-stock row may name a colour the sheet creates.
 ORDER = ["Suppliers", "Colours", "Items - raw", "Items - finished goods", "Opening stock"]
 SPEC = {s.title: s for s in SHEETS}
+# The item form's Weight unit choices (InventoryView), keyed case-insensitively.
+WEIGHT_UNITS = {u.lower(): u for u in ("g/y", "gsm", "g/m²", "oz/yd²")}
 
 
 class WorkbookUnreadable(ValueError):
@@ -32,6 +34,14 @@ def _validate(title: str, rows: list[dict]) -> tuple[list[dict], list[dict]]:
             r["variant_type"] = (r.get("variant_type") or "").lower() or None
             if r["variant_type"] not in (None, "color", "combo"):
                 bad = "Variant type must be empty, color or combo"
+            elif r.get("weight_per_unit") is not None and not r["weight_per_unit"] > 0:
+                bad = "Weight/unit must be more than 0"
+            elif r.get("weight_unit") and r["weight_unit"].lower() not in WEIGHT_UNITS:
+                bad = "Weight unit must be one of " + ", ".join(WEIGHT_UNITS.values())
+            elif r.get("weight_unit"):
+                r["weight_unit"] = WEIGHT_UNITS[r["weight_unit"].lower()]
+            elif r.get("weight_per_unit"):
+                r["weight_unit"] = "g/y"   # the item form's default
         elif title == "Opening stock" and not r["qty"] > 0:
             bad = "Qty must be more than 0"
         if bad:
