@@ -382,11 +382,12 @@ async def pause_weaving_run(
             status_code=422, detail=f"Only a running run can be paused (it is {run.status})",
         )
 
+    reason = (payload.reason or "").strip() or None
     run.status = "PAUSED"
     db.add(WeavingRunPause(
         run_id=run.id,
         paused_on=date.today(),
-        reason=(payload.reason or None),
+        reason=reason,
         paused_by=current_user.username,
     ))
     await db.commit()
@@ -394,8 +395,8 @@ async def pause_weaving_run(
 
     await audit_service.log_activity(
         db, current_user.id, "UPDATE", "WeavingRun", str(run.id),
-        details=f"Paused weaving run{f': {payload.reason}' if payload.reason else ''}",
-        changes={"status": ["RUNNING", "PAUSED"], **({"reason": [None, payload.reason]} if payload.reason else {})},
+        details=f"Paused weaving run{f': {reason}' if reason else ''}",
+        changes={"status": ["RUNNING", "PAUSED"], **({"reason": [None, reason]} if reason else {})},
     )
     await manager.broadcast({"type": "WEAVING_RUN_UPDATE", "action": "pause", "work_center_id": str(run.work_center_id)})
     return run
@@ -545,6 +546,11 @@ def _paused_since(pauses) -> Optional[date]:
     return next((p.paused_on for p in (pauses or []) if p.resumed_on is None), None)
 
 
+def _paused_reason(pauses) -> Optional[str]:
+    """The note typed when the run was parked, shown beside "paused since"."""
+    return next((p.reason for p in (pauses or []) if p.resumed_on is None), None)
+
+
 def _run_card(run: WeavingRun, metrics: dict, projection: Optional[dict],
               pauses=None) -> dict:
     """One run as the grid and the modal both read it.
@@ -575,6 +581,7 @@ def _run_card(run: WeavingRun, metrics: dict, projection: Optional[dict],
             "paused_working_days", "is_paused",
         )},
         "paused_on": paused_on,
+        "paused_reason": _paused_reason(pauses),
         # The three dates + the warning, straight on the card.
         "wo_target_end_date": proj.get("wo_target_end_date"),
         "target_completion_date": proj.get("target_completion_date"),
@@ -919,6 +926,7 @@ async def _run_payload(db: AsyncSession, run: WeavingRun, weekdays, holidays, to
         "actual_qty_override": float(run.actual_qty_override) if run.actual_qty_override is not None else None,
         "notes": run.notes,
         "paused_on": _paused_since(pauses),
+        "paused_reason": _paused_reason(pauses),
         # Full interval history: the modal answers "which days, and why" for a slip.
         "pause_history": [
             {
