@@ -758,9 +758,12 @@ export default function WorkOrderPanel({
                                                 style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: canLog(wo) ? 'pointer' : 'default', justifySelf: 'start' }}
                                             >
                                                 <StatusChip status={wo.status || 'PENDING'} />
-                                                {hasStaging && (
-                                                    <i className={`bi ${wo.staging_status === 'STAGED' ? 'bi-box-seam-fill' : 'bi-box-seam'}`}
-                                                        title={stagingLabel}
+                                                {hasStaging && (wo.staging_status === 'STAGED' || wo.staging_status === 'PARTIAL') ? (
+                                                    <StatusChip status={wo.staging_status}
+                                                        label={wo.staging_status === 'STAGED' ? 'Staged' : 'Partial'}
+                                                        title={stagingLabel} style={{ flexShrink: 0 }} />
+                                                ) : hasStaging && (
+                                                    <i className="bi bi-box-seam" title={stagingLabel}
                                                         style={{ fontSize: 12, color: stagingColor, flexShrink: 0 }} />
                                                 )}
                                             </div>
