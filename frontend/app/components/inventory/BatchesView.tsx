@@ -34,7 +34,7 @@ import { PrintChip } from '../manufacturing/WorkOrderPanel';
 import { lotSizeText, lotComboLabel, lotColorLabel, type LotVariantAttr } from '../shared/LotChips';
 import { isRejectGrade } from '../shared/rejectDisplay';
 import { useUser } from '../../context/UserContext';
-import { basePerAlt, altToBase } from '../shared/altUnit';
+import { basePerAlt, altToBase, formatAlt } from '../shared/altUnit';
 import { ExpanderCell, lvZebra, lvThead, lvTh, TableEmpty, EMPTY_DASH, ResizableTable } from '../shared/listViewTheme';
 import { SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { Tabs, TabDef } from '../shared/Tabs';
@@ -904,9 +904,16 @@ export default function BatchesView({ items, locations, categories, workCenters,
 
   // Remaining — value with the green (or gray, if depleted) status dot pinned to
   // the far right so every row's dot aligns in a column.
+  // The lot's counted alt figure (a carton's pieces, a hand-made lot's count) — only
+  // while stock is left: a dispatched carton's count no longer sits anywhere.
+  const remainingAlt = (b: Batch) =>
+    b.alt_qty != null && b.alt_unit && !isDepleted(b) ? formatAlt(Number(b.alt_qty), b.alt_unit) : '';
   const remainingCell = (b: Batch) => (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-      <span>{b.remaining != null ? Number(b.remaining).toFixed(2) : '—'}</span>
+      <span>
+        {b.remaining != null ? Number(b.remaining).toFixed(2) : '—'}
+        {remainingAlt(b) && <span style={{ color: '#666', fontSize: '0.9em' }}> · {remainingAlt(b)}</span>}
+      </span>
       <span style={{
         display: 'inline-block', width: 7, height: 7, borderRadius: '50%', flexShrink: 0,
         background: isDepleted(b) ? '#b8b8b8' : '#3a9b3a',
@@ -1045,7 +1052,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
               meta={focalMeta}
               title={b.batch_number}
               subtitle={batchItemCode(b)}
-              tag={b.remaining != null ? `${Number(b.remaining).toFixed(2)} remaining` : undefined}
+              tag={b.remaining != null ? `${Number(b.remaining).toFixed(2)}${remainingAlt(b) ? ` · ${remainingAlt(b)}` : ""} remaining` : undefined}
             />
 
             {/* Descendants: what this lot became, hop by hop */}
@@ -1185,6 +1192,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
                 { label: 'Sales Order', value: b => b.sales_order_code },
                 { label: 'Location', value: b => (b.location_path || []).join(' / ') || b.location_name },
                 { label: 'Remaining', value: b => b.remaining },
+                { label: 'Remaining (alt unit)', value: b => remainingAlt(b) || null },
                 { label: 'Notes', value: b => b.notes },
                 { label: 'Created', value: b => xlsDateTime(b.created_at) },
                 { label: 'Created By', value: b => b.created_by },
