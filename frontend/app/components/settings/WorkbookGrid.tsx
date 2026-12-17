@@ -24,7 +24,7 @@ const LINE = '#d4d4d4';
 const HEAD_BG = '#f0f0f0';
 const REQUIRED_BG = '#fff2cc';
 const BAD_BG = '#fde8e8';
-const EMPTY_ROWS = 8;
+const EMPTY_ROWS = 40;  // the scroll pane clips what the panel has no room for
 
 const letter = (i: number): string => (i >= 26 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
 
@@ -57,13 +57,13 @@ export default function WorkbookGrid({ sheets, showProblemColumn, active: shown,
     const problemCount = (s: GridSheet) => (s.problems ? s.problems.size : 0) + (s.sheetProblem ? 1 : 0);
 
     return (
-        <div style={{ border: `1px solid #a0a0a0`, fontFamily: xpFont, fontSize: 11, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ border: `1px solid #a0a0a0`, fontFamily: xpFont, fontSize: 11, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
             {sheet.sheetProblem && (
                 <div style={{ background: BAD_BG, color: '#b42318', padding: '4px 8px', borderBottom: `1px solid ${LINE}` }}>
                     <i className="bi bi-exclamation-triangle" style={{ marginRight: 4 }} />{sheet.sheetProblem}
                 </div>
             )}
-            <div style={{ overflow: 'auto', maxHeight: 420, background: '#fff' }}>
+            <div style={{ overflow: 'auto', flex: 1, minHeight: 200, background: '#fff' }}>
                 <table style={{ borderCollapse: 'collapse', tableLayout: 'auto' }}>
                     <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
                         <tr>
