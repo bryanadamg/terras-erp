@@ -180,6 +180,37 @@ def _problem(sheet, row, key, reason):
     return {"sheet": sheet, "row": row, "key": key, "reason": reason}
 
 
+PREVIEW_ROWS = 500
+
+
+def preview_workbook(data: bytes) -> list[dict]:
+    """The known sheets as uploaded, for the screen's spreadsheet view: header row,
+    then up to PREVIEW_ROWS non-empty rows keyed by their Excel row number."""
+    try:
+        wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception:
+        return []
+    titles = {t.strip().lower(): t for t in wb.sheetnames}
+    out = []
+    for spec in SHEETS:
+        if spec.title.lower() not in titles:
+            continue
+        it = wb[titles[spec.title.lower()]].iter_rows(values_only=True)
+        header = [_text(v) for v in next(it, ())]
+        rows, total = [], 0
+        for n, values in enumerate(it, start=2):
+            cells = [_text(v) for v in values]
+            if not any(cells):
+                continue
+            total += 1
+            if len(rows) < PREVIEW_ROWS:
+                rows.append({"n": n, "cells": cells})
+        while header and header[-1] is None:
+            header.pop()
+        out.append({"title": spec.title, "header": header, "rows": rows, "total": total})
+    return out
+
+
 def read_workbook(data: bytes) -> tuple[dict[str, list[dict]], list[dict]]:
     """Uploaded workbook -> ({sheet key: [row dicts with _row]}, problems). Unknown
     sheets are ignored; a row with a problem is left out and reported instead."""

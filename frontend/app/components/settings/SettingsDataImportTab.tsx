@@ -6,22 +6,23 @@
 // what each sheet would do — this tab only uploads, lists sheets and shows the
 // report. Import is insert-only and safe to repeat (see services/data_import_service).
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../shared/Toast';
 import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
+import WorkbookGrid, { GridColumn, GridSheet } from './WorkbookGrid';
 import { xpBtn, XP_BTN, xpFont } from '../shared/xpTheme';
-import { lvTh, lvThead, lvTdRuled } from '../shared/listViewTheme';
 import { Flag } from './settingsParts';
 import { DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 type Problem = { row: number | null; key: string | null; reason: string };
 type SheetReport = { title: string; rows: number; selected: boolean; counts: Record<string, number>; problems: Problem[] };
+type SheetSpec = { title: string; columns: GridColumn[] };
+type Preview = { title: string; header: (string | null)[]; rows: { n: number; cells: (string | null)[] }[]; total: number };
 
-const PROBLEM_CAP = 200;
 // Stock reports posted/unchanged; master sheets report created/matched.
 const fresh = (s: SheetReport) => s.counts.created ?? s.counts.posted ?? 0;
 const existing = (s: SheetReport) => s.counts.matched ?? s.counts.unchanged ?? 0;
@@ -36,6 +37,13 @@ export default function SettingsDataImportTab() {
     const [ticked, setTicked] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState<'' | 'check' | 'run'>('');
     const [result, setResult] = useState<'' | 'checked' | 'imported'>('');
+    const [spec, setSpec] = useState<SheetSpec[]>([]);
+    const [preview, setPreview] = useState<Preview[]>([]);
+
+    useEffect(() => {
+        authFetch(`${API_BASE}/data-import/spec`).then(r => (r.ok ? r.json() : { sheets: [] }))
+            .then(d => setSpec(d.sheets || [])).catch(() => {});
+    }, [authFetch]);
 
     const downloadTemplate = async () => {
         try {
@@ -47,6 +55,25 @@ export default function SettingsDataImportTab() {
         }
     };
 
+    // Before a workbook: the template's empty layout. After a check: the workbook
+    // as uploaded, each refused row tinted with its reasons.
+    const grid: GridSheet[] = useMemo(() => {
+        const cols = new Map(spec.map(s => [s.title, s.columns]));
+        if (!preview.length) {
+            return spec.map(s => ({ title: s.title, header: s.columns.map(c => c.header), rows: [], total: 0, columns: s.columns }));
+        }
+        const report = new Map(sheets.map(s => [s.title, s]));
+        return preview.map(p => {
+            const problems = new Map<number, string[]>();
+            const loose: string[] = [];
+            for (const x of report.get(p.title)?.problems || []) {
+                if (x.row == null) loose.push(x.key ? `${x.key}: ${x.reason}` : x.reason);
+                else problems.set(x.row, [...(problems.get(x.row) || []), x.reason]);
+            }
+            return { ...p, columns: cols.get(p.title), problems, sheetProblem: loose.join('; ') || undefined };
+        });
+    }, [spec, preview, sheets]);
+
     const post = async (endpoint: 'check' | 'run', f: File, chosen?: Set<string>): Promise<SheetReport[]> => {
         const body = new FormData();
         body.append('file', f);
@@ -54,6 +81,7 @@ export default function SettingsDataImportTab() {
         const res = await authFetch(`${API_BASE}/data-import/${endpoint}`, { method: 'POST', body });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.detail || res.statusText);
+        setPreview(data.preview || []);
         return data.sheets || [];
     };
 
@@ -78,6 +106,7 @@ export default function SettingsDataImportTab() {
         if (!f) return;
         setFile(f);
         setSheets([]);
+        setPreview([]);
         run('check', f);
     };
 
@@ -96,6 +125,45 @@ export default function SettingsDataImportTab() {
         if (next.has(title)) next.delete(title); else next.add(title);
         return next;
     });
+
+    const [activeSheet, setActiveSheet] = useState(0);
+    const gridIndex = (title: string) => Math.max(0, grid.findIndex(g => g.title === title));
+
+    // One card per sheet: tick it to import, click it to open it in the grid below.
+    const sheetCard = (s: SheetReport) => {
+        const on = grid[activeSheet]?.title === s.title;
+        const n = { new: fresh(s), have: existing(s), bad: s.problems.length };
+        const total = Math.max(1, n.new + n.have + n.bad);
+        const bar = (v: number, color: string) => v > 0 && <span style={{ width: `${(v / total) * 100}%`, background: color }} />;
+        return (
+            <div key={s.title} onClick={() => setActiveSheet(gridIndex(s.title))} style={{
+                border: `1px solid ${on ? '#1e6b3a' : '#c8c8c8'}`, boxShadow: on ? '0 0 0 1px #1e6b3a' : undefined,
+                background: '#fff', borderRadius: 3, padding: '6px 8px', cursor: 'pointer', opacity: blocked(s) ? 0.6 : 1,
+            }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input type="checkbox" checked={ticked.has(s.title)} disabled={blocked(s) || !!busy}
+                        onClick={e => e.stopPropagation()} onChange={() => toggle(s.title)} />
+                    <i className="bi bi-file-earmark-spreadsheet" style={{ color: '#1e6b3a' }} />
+                    <b style={{ flex: 1 }}>{s.title}</b>
+                    <span style={{ color: '#666' }}>{t('data_import_rows_n').replace('{n}', s.rows.toLocaleString())}</span>
+                </div>
+                {s.selected && !blocked(s) && (
+                    <div style={{ display: 'flex', height: 4, margin: '6px 0', background: '#eee', borderRadius: 2, overflow: 'hidden' }}>
+                        {bar(n.new, '#2e7d32')}{bar(n.have, '#9e9e9e')}{bar(n.bad, '#b42318')}
+                    </div>
+                )}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: s.selected ? 0 : 6 }}>
+                    {blocked(s) ? <Flag tone="red" icon="bi-x-octagon">{s.problems[0]?.reason}</Flag> : s.selected ? (<>
+                        <Flag tone="green" icon="bi-plus-circle">{n.new.toLocaleString()} {t(result === 'imported' ? 'data_import_added' : 'data_import_new')}</Flag>
+                        <Flag tone="gray" icon="bi-check2">{n.have.toLocaleString()} {t('data_import_existing')}</Flag>
+                        <Flag tone={n.bad ? 'red' : 'green'} icon={n.bad ? 'bi-exclamation-triangle' : 'bi-check2-circle'}>
+                            {n.bad ? `${n.bad.toLocaleString()} ${t('data_import_problems')}` : t('data_import_no_problems')}
+                        </Flag>
+                    </>) : <Flag tone="gray">{t('data_import_not_chosen')}</Flag>}
+                </div>
+            </div>
+        );
+    };
 
     // A sheet the server refuses outright reports itself unselected with a row-less
     // problem; it can't be ticked.
@@ -139,67 +207,18 @@ export default function SettingsDataImportTab() {
                 )}
             </DetailSection>
 
-            {sheets.length > 0 && (
-                <DetailSection title={t('data_import_sheets')}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead style={lvThead()}>
-                            <tr>
-                                <th style={{ ...lvTh(), width: 28 }} />
-                                <th style={lvTh()}>{t('data_import_sheet')}</th>
-                                <th style={{ ...lvTh(), textAlign: 'right' }}>{t('data_import_rows')}</th>
-                                <th style={{ ...lvTh(), textAlign: 'right' }}>{t(result === 'imported' ? 'data_import_added' : 'data_import_new')}</th>
-                                <th style={{ ...lvTh(), textAlign: 'right' }}>{t('data_import_existing')}</th>
-                                <th style={{ ...lvTh(), textAlign: 'right' }}>{t('data_import_problems')}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {sheets.map(s => (
-                                <tr key={s.title} style={{ opacity: blocked(s) ? 0.55 : 1 }}>
-                                    <td style={lvTdRuled()}>
-                                        <input type="checkbox" checked={ticked.has(s.title)} disabled={blocked(s) || !!busy}
-                                            onChange={() => toggle(s.title)} />
-                                    </td>
-                                    <td style={lvTdRuled()}>{s.title}</td>
-                                    <td style={lvTdRuled({ textAlign: 'right' })}>{s.rows}</td>
-                                    <td style={lvTdRuled({ textAlign: 'right' })}>{s.selected ? fresh(s) : '—'}</td>
-                                    <td style={lvTdRuled({ textAlign: 'right' })}>{s.selected ? existing(s) : '—'}</td>
-                                    <td style={lvTdRuled({ textAlign: 'right', color: s.problems.length ? '#b54708' : undefined })}>
-                                        {blocked(s) ? s.problems[0]?.reason : s.problems.length}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </DetailSection>
-            )}
-
-            {sheets.filter(s => !blocked(s) && s.problems.length > 0).map(s => (
-                <DetailSection key={s.title} title={`${s.title} — ${t('data_import_problems')} (${s.problems.length})`}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                        <thead style={lvThead()}>
-                            <tr>
-                                <th style={{ ...lvTh(), width: 60 }}>{t('data_import_row')}</th>
-                                <th style={{ ...lvTh(), width: 220 }}>{t('data_import_key')}</th>
-                                <th style={lvTh()}>{t('data_import_reason')}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {s.problems.slice(0, PROBLEM_CAP).map((p, i) => (
-                                <tr key={i}>
-                                    <td style={lvTdRuled()}>{p.row ?? '—'}</td>
-                                    <td style={lvTdRuled()}>{p.key ?? '—'}</td>
-                                    <td style={lvTdRuled()}>{p.reason}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                    {s.problems.length > PROBLEM_CAP && (
-                        <div style={{ marginTop: 4, color: '#777' }}>
-                            {t('data_import_more').replace('{n}', String(s.problems.length - PROBLEM_CAP))}
+            {grid.length > 0 && (
+                <DetailSection title={t(preview.length ? 'data_import_preview' : 'data_import_expected')}>
+                    {!preview.length && <div style={{ color: '#555', marginBottom: 6 }}>{t('data_import_template_hint')}</div>}
+                    {sheets.length > 0 && (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8, marginBottom: 10 }}>
+                            {sheets.map(sheetCard)}
                         </div>
                     )}
+                    <WorkbookGrid key={file?.name || 'template'} sheets={grid} showProblemColumn={preview.length > 0}
+                        active={activeSheet} onActive={setActiveSheet} />
                 </DetailSection>
-            ))}
+            )}
         </div>
     );
 }

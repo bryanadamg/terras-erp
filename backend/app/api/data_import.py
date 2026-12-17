@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.auth import require_permission
 from app.db.session import get_async_db
 from app.models.auth import User
-from app.legacy.workbook import spec_json, write_workbook
+from app.legacy.workbook import preview_workbook, spec_json, write_workbook
 from app.services import data_import_service
 from app.services.xlsx_service import XLSX_MEDIA_TYPE
 
@@ -22,9 +22,11 @@ async def _handle(file: UploadFile, sheets: str | None, db: AsyncSession, user: 
         raise HTTPException(status_code=400, detail="The workbook is larger than 25 MB")
     chosen = [s.strip() for s in sheets.split(",") if s.strip()] if sheets else None
     try:
-        return await data_import_service.run_import(db, data, chosen, commit=commit, user_id=user.id)
+        report = await data_import_service.run_import(db, data, chosen, commit=commit, user_id=user.id)
     except data_import_service.WorkbookUnreadable as e:
         raise HTTPException(status_code=400, detail=str(e))
+    report["preview"] = preview_workbook(data)
+    return report
 
 
 @router.get("/data-import/spec")

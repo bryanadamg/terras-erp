@@ -220,3 +220,11 @@ def test_template_reads_back_clean_and_explains_every_column(client, auth_header
     spec = client.get("/api/data-import/spec", headers=auth_headers).json()["sheets"]
     assert all(c["note"] for s in spec for c in s["columns"])
 
+
+def test_check_returns_a_preview_of_each_sheet(client, auth_headers, tmp_path):
+    tag = uuid.uuid4().hex[:6].upper()
+    _seed(tag)
+    body = _post(client, auth_headers, "check", _workbook(tmp_path, tag)).json()
+    stock = next(p for p in body["preview"] if p["title"] == "Opening stock")
+    assert stock["header"][0] == "Item code" and stock["total"] == 2
+    assert [r["n"] for r in stock["rows"]] == [2, 3] and stock["rows"][0]["cells"][0] == f"DIY{tag}"
