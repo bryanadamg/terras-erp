@@ -3390,6 +3390,9 @@ class BackupScheduleResponse(BaseModel):
 class BatchCreate(BaseModel):
     item_id: UUID
     notes: Optional[str] = None
+    # Supplier's own lot number, for stock booked in by hand rather than through a
+    # goods receipt (opening balance, found stock). Non-unique, like a GR's.
+    vendor_lot: Optional[str] = None
     # Optional opening stock for the new lot. qty > 0 requires a location — a lot
     # with a quantity but nowhere to sit would write a balance row nothing reads.
     qty: Optional[float] = None

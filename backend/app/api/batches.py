@@ -470,6 +470,7 @@ async def create_batch(
     batch = Batch(
         batch_number=batch_number,
         item_id=payload.item_id,
+        vendor_lot=(payload.vendor_lot or "").strip() or None,
         notes=payload.notes,
         ends=payload.ends,
         bom_size_snapshot=size_snapshot,

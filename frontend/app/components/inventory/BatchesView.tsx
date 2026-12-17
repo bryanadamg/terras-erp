@@ -251,6 +251,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createItemId, setCreateItemId] = useState('');
   const [createNotes, setCreateNotes] = useState('');
+  const [createVendorLot, setCreateVendorLot] = useState('');
   const [createQty, setCreateQty] = useState('');
   const [createLocId, setCreateLocId] = useState('');
   const [createEnds, setCreateEnds] = useState('');
@@ -548,6 +549,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
         body: JSON.stringify({
           item_id: createItemId,
           notes: createNotes || null,
+          vendor_lot: createVendorLot.trim() || null,
           qty: hasQty ? qty : null,
           location_id: hasQty ? createLocId : null,
           ends,
@@ -563,6 +565,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
         setIsCreateOpen(false);
         setCreateItemId('');
         setCreateNotes('');
+        setCreateVendorLot('');
         setCreateQty('');
         setCreateLocId('');
         setCreateEnds('');
@@ -1432,6 +1435,15 @@ export default function BatchesView({ items, locations, categories, workCenters,
                 style={{ width: '100%' }}
               />
             </div>
+          </div>
+          <div className="mb-3">
+            <label style={{ fontFamily: xpFont, fontSize: 11 }}>Supplier lot (optional)</label>
+            <input
+              style={{ ...xpInput, width: '100%' }}
+              value={createVendorLot}
+              onChange={e => setCreateVendorLot(e.target.value)}
+              placeholder="Supplier's lot number"
+            />
           </div>
           <div className="mb-3">
             <label style={{ fontFamily: xpFont, fontSize: 11 }}>Notes (optional)</label>
