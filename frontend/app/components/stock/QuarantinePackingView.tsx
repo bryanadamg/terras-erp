@@ -80,6 +80,8 @@ type Lot = {
     qty_packed: number | null;
     last_packed_at: string | null;
     created_at: string | null;
+    // First stock-in at a quarantine bin — "in quarantine since".
+    entered_at: string | null;
     bom_size_snapshot?: { size_name?: string | null; label?: string | null } | null;
     variant_attributes?: LotVariantAttr[] | null;
     color_code: string | null;
@@ -559,7 +561,7 @@ export default function QuarantinePackingView() {
     };
 
     const COL_COUNT = 11;
-    const LOT_COL_COUNT = 9;   // 8 data columns + the select checkbox
+    const LOT_COL_COUNT = 10;   // 9 data columns + the select checkbox
 
     // ── Decided-day banding ───────────────────────────────────────────────────
     // 'en-CA' + 2-digit gives an ISO-ish "2026-08-09", so the key sorts lexically
@@ -569,6 +571,13 @@ export default function QuarantinePackingView() {
         tzCustom(iso, { year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA'), [tzCustom]);
     const dayLabel = useCallback((iso: string) =>
         tzCustom(iso, { day: 'numeric', month: 'short', year: 'numeric' }), [tzCustom]);
+
+    // Whole calendar days in the display timezone, so a lot in since last night reads 1.
+    const daysSince = (iso: string) => {
+        const [y, m, d] = dayKey(iso).split('-').map(Number);
+        const [ty, tm, td] = dayKey(new Date().toISOString()).split('-').map(Number);
+        return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000);
+    };
 
     const lotSections = useCallback((g: Group) => {
         const awaiting: Lot[] = [];
@@ -724,6 +733,7 @@ export default function QuarantinePackingView() {
                         <th style={{ ...lotTh, width: 100 }}>WO</th>
                         <th style={{ ...lotTh, width: 110, textAlign: 'right' }}>Qty</th>
                         <th style={{ ...lotTh, width: 170 }}>Location</th>
+                        <th style={{ ...lotTh, width: 130 }}>In quarantine</th>
                         <th style={{ ...lotTh, width: 130 }}>Status</th>
                         <th style={{ ...lotTh, width: 190 }}>Decided</th>
                         <th style={{ ...lotTh, width: 200 }}>Note</th>
@@ -851,6 +861,19 @@ export default function QuarantinePackingView() {
                                 )}
                             </td>
                             <td style={{ ...lotTd, ...dim }}>{locPath(l.location_id) || l.location_name || '—'}</td>
+                            <td style={{ ...lotTd, whiteSpace: 'nowrap', ...dim }}>
+                                {l.entered_at ? (() => {
+                                    const days = daysSince(l.entered_at);
+                                    return (
+                                        <span title={`Entered quarantine ${dayLabel(l.entered_at)} ${tzTime(l.entered_at)}`}>
+                                            {dayLabel(l.entered_at)}{' '}
+                                            <span style={{ color: days >= 7 && !l.packed ? '#b8860b' : '#999', fontSize: 10, fontWeight: days >= 7 && !l.packed ? 'bold' : undefined }}>
+                                                · {days} day{days === 1 ? '' : 's'}
+                                            </span>
+                                        </span>
+                                    );
+                                })() : '—'}
+                            </td>
                             <td style={{ ...lotTd, ...dim }}>
                                 {l.quarantine_status
                                     ? <StatusChip status={l.quarantine_status.replace(/\s+/g, '_')} label={l.quarantine_status} />

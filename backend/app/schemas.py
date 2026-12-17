@@ -4499,6 +4499,8 @@ class QuarantineLotResponse(BaseModel):
     qty_packed: float | None = None
     last_packed_at: datetime | None = None
     created_at: datetime | None = None
+    # First stock-in at a quarantine bin — the "in quarantine since" date.
+    entered_at: datetime | None = None
     # Variant identity, same shape as BatchResponse/LotChips everywhere else:
     # size lives on the lot itself, combo/colour on the producing MO's attribute
     # values (color_code/name/hex + labdip_variant_code mirror the group's own,

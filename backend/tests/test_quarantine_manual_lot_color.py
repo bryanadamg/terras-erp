@@ -43,3 +43,18 @@ def test_manual_lot_color_in_quarantine(client, auth_headers):
     assert all(g["mo_id"] is None and g["lot_count"] == 1 for g in groups)
     by_code = {c["code"]: c["id"] for c in colors}
     assert all(g["color_id"] == by_code[g["color_code"]] for g in groups)
+
+
+def test_quarantine_lot_carries_the_date_it_entered_the_hold_area(client, auth_headers):
+    suffix = uuid.uuid4().hex[:6].upper()
+    _seed_quarantine_location("QMAN-LOC")
+    locs = {l["code"]: l["id"] for l in client.get("/api/locations", headers=auth_headers).json()}
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    item = client.post("/api/items", json={"code": f"QENT-{suffix}", "name": "QEnt", "uom": "kg"}, headers=auth_headers).json()
+    r = client.post("/api/batches", json={"item_id": item["id"], "qty": 3, "location_id": locs["QMAN-LOC"]},
+                    headers=auth_headers)
+    assert r.status_code == 200, r.text
+
+    r = client.get("/api/quarantine", params={"search": item["code"]}, headers=auth_headers)
+    lot = r.json()["items"][0]["lots"][0]
+    assert lot["entered_at"] is not None
