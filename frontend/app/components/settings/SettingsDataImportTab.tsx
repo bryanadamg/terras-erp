@@ -12,6 +12,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useToast } from '../shared/Toast';
 import { API_BASE } from '../shared/apiBase';
+import { saveResponse } from '../shared/download';
 import { xpBtn, XP_BTN, xpFont } from '../shared/xpTheme';
 import { lvTh, lvThead, lvTdRuled } from '../shared/listViewTheme';
 import { Flag } from './settingsParts';
@@ -35,6 +36,16 @@ export default function SettingsDataImportTab() {
     const [ticked, setTicked] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState<'' | 'check' | 'run'>('');
     const [result, setResult] = useState<'' | 'checked' | 'imported'>('');
+
+    const downloadTemplate = async () => {
+        try {
+            const res = await authFetch(`${API_BASE}/data-import/template`);
+            if (!res.ok) throw new Error(res.statusText);
+            await saveResponse(res, 'terras-data-import-template.xlsx');
+        } catch (e: any) {
+            showToast(e.message || 'Download failed', 'danger');
+        }
+    };
 
     const post = async (endpoint: 'check' | 'run', f: File, chosen?: Set<string>): Promise<SheetReport[]> => {
         const body = new FormData();
@@ -98,6 +109,9 @@ export default function SettingsDataImportTab() {
                 title={t('data_import_workbook')}
                 right={
                     <span style={{ display: 'flex', gap: 4 }}>
+                        <button type="button" className={XP_BTN} style={xpBtn({ padding: '1px 8px' })} onClick={downloadTemplate}>
+                            <i className="bi bi-file-earmark-excel" style={{ marginRight: 4 }} />{t('data_import_template')}
+                        </button>
                         <label style={xpBtn({ padding: '1px 8px', marginBottom: 0 })}>
                             <i className="bi bi-file-earmark-arrow-up" style={{ marginRight: 4 }} />{t('data_import_choose_file')}
                             <input type="file" accept=".xlsx" hidden onChange={onPick} disabled={!!busy} />

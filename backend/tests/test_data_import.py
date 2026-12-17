@@ -205,3 +205,18 @@ def test_finished_goods_carry_their_weight_per_unit(client, async_db_session, au
             select(Item.code, Item.weight_per_unit, Item.weight_unit).filter(Item.code.like(f"DF%{tag}")))).all()
         return {c: (w, u) for c, w, u in rows}
     assert client.portal.call(weights) == {f"DFA{tag}": (12.5, "g/y"), f"DFB{tag}": (8.0, "g/y")}
+
+
+def test_template_reads_back_clean_and_explains_every_column(client, auth_headers):
+    import io
+    from openpyxl import load_workbook
+    from app.legacy.workbook import SHEETS, read_workbook
+    res = client.get("/api/data-import/template", headers=auth_headers)
+    assert res.status_code == 200
+    wb = load_workbook(io.BytesIO(res.content))
+    assert wb.sheetnames == ["Guide"] + [s.title for s in SHEETS]
+    rows, problems = read_workbook(res.content)
+    assert problems == [] and not any(rows.values())
+    spec = client.get("/api/data-import/spec", headers=auth_headers).json()["sheets"]
+    assert all(c["note"] for s in spec for c in s["columns"])
+

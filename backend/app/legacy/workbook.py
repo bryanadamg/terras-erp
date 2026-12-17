@@ -15,7 +15,8 @@ import sys
 from dataclasses import dataclass
 
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font
+from openpyxl.comments import Comment
+from openpyxl.styles import Font, PatternFill
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,46 @@ SHEETS = [
               ("Code", "Name", "Unit", "Category"), "code"),
 ]
 
+# What to type in each column: the template's Guide sheet, the header-cell comments
+# and the Data Import screen's tooltips. (sheet, header) wins over header alone.
+NOTES = {
+    "Code": "Unique code. A code that already exists is left unchanged.",
+    "Name": "Display name.",
+    ("Suppliers", "Name"): "Partner name. A name that already exists is left unchanged.",
+    "Type": "SUPPLIER or CUSTOMER. Empty means SUPPLIER.",
+    "Address": "Optional.", "Phone": "Optional.", "Fax": "Optional.", "Email": "Optional.",
+    "Contact": "Contact person name. Optional.",
+    "Unit": "Unit code as on the Units page, e.g. kg, m, pcs.",
+    ("Opening stock", "Unit"): "For reference only: Qty is read in the item's own unit.",
+    "Category": 'Full category path as on the Categories page, e.g. "Raw Material > Yarn".',
+    "Lot tracked": "Yes or No. Empty means No.",
+    "Variant type": "Empty, color or combo.",
+    "Legacy codes": "Old-system codes, comma separated.",
+    "Legacy code": "Old-system code, for reference.",
+    "Weight/unit": "Number, more than 0.",
+    "Weight unit": "g/y, gsm, g/m² or oz/yd². Empty means g/y when Weight/unit is filled.",
+    "Item code": "Code of an item that exists, or one on an Items sheet of this workbook.",
+    "Location code": "Location code as on the Locations page.",
+    "Lot number": "Lot / batch number, for lot-tracked items.",
+    "Qty": "Number, more than 0.",
+    "Size": "Size name, e.g. L.",
+    "Size measurement": "Number.",
+    "Colour": "Colour code that exists, or one on the Colours sheet.",
+    "Legacy item": "Old-system item code. Empty means Item code.",
+    "Legacy ref": "Unique per row. Empty is generated from location, lot and item.",
+    "Color variant": "Value of the Colors attribute under Item Attributes the shade is produced as.",
+}
+
+
+def note(title: str, header: str) -> str:
+    return NOTES.get((title, header)) or NOTES.get(header, "")
+
+
+def spec_json() -> list[dict]:
+    return [{"title": s.title, "columns": [{"header": h, "required": h in s.required, "note": note(s.title, h)}
+                                           for h, _ in s.columns]} for s in SHEETS]
+
+
 RAW_CATEGORIES = ("Raw Material", "Chemical", "Dye")
 FG_CATEGORIES = ("Finished Goods",)
 
@@ -83,16 +124,38 @@ def _cell(field: str, value):
     return value
 
 
-def write_workbook(bundle: dict, path: str) -> dict[str, int]:
+REQUIRED_FILL = PatternFill("solid", fgColor="FFF2CC")
+
+
+def write_workbook(bundle: dict, path, *, guide: bool = False) -> dict[str, int]:
+    """`path` may be a file-like. `guide` adds a first sheet explaining every column
+    (the empty template); Data Import ignores sheets it doesn't know."""
     rows = _select(bundle)
     wb = Workbook()
     wb.remove(wb.active)
+    if guide:
+        ws = wb.create_sheet("Guide")
+        ws.append(["Sheet", "Column", "Required", "What to enter"])
+        for c in ws[1]:
+            c.font = Font(bold=True)
+        for s in spec_json():
+            for col in s["columns"]:
+                ws.append([s["title"], col["header"], "Yes" if col["required"] else "", col["note"]])
+        ws.append([])
+        ws.append(["Fill the sheets you need and delete or leave empty the others. Keep row 1 as it is; "
+                   "highlighted headers must be filled on every row."])
+        for letter, w in zip("ABCD", (24, 20, 10, 90)):
+            ws.column_dimensions[letter].width = w
     counts = {}
     for spec in SHEETS:
         ws = wb.create_sheet(spec.title)
         ws.append([h for h, _ in spec.columns])
         for c in ws[1]:
             c.font = Font(bold=True)
+            if c.value in spec.required:
+                c.fill = REQUIRED_FILL
+            if note(spec.title, c.value):
+                c.comment = Comment(note(spec.title, c.value), "Terras ERP")
         ws.freeze_panes = "A2"
         for r in rows[spec.key]:
             ws.append([_cell(f, r.get(f)) for _, f in spec.columns])
