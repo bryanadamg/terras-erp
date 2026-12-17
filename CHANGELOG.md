@@ -15,6 +15,16 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-18
+
+### Added
+- Data Import gives a template workbook to fill, with a Guide sheet and header notes saying what each column takes and which are required
+- Data Import shows the workbook as a spreadsheet with sheet tabs, each refused row tinted with its reason, and a card per sheet counting its new, existing and problem rows
+- Data Import's check and import show a live progress bar with the sheet and row count being read
+
+### Changed
+- Data Import is laid out as four steps, each holding its own buttons, takes a dropped workbook, and its spreadsheet fills the page and scrolls inside itself so the sheet tabs stay on screen
+
 ## [1.27.0] - 2026-12-18
 
 ### Added
