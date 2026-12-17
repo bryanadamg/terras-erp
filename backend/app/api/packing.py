@@ -121,6 +121,7 @@ def _pu_response(b, bal, po_code=None, loc_name=None, variant=None) -> PackedUni
         tare_kg=float(b.tare_kg) if b.tare_kg is not None else None,
         gross_weight_kg=float(b.gross_weight_kg) if b.gross_weight_kg is not None else None,
         notes=b.notes,
+        size_change_reason=b.size_change_reason,
         qty=float(bal.qty) if bal else 0.0,
         location_id=bal.location_id if bal else None,
         location_name=loc_name,

@@ -3425,6 +3425,7 @@ class BatchResponse(BaseModel):
     # the human label {size_name, label, target_measurement, ...} for lot displays.
     bom_size_id: Optional[UUID] = None
     bom_size_snapshot: Optional[dict] = None
+    size_change_reason: Optional[str] = None  # why the size was last changed by hand
     # PackedUnit fields — non-null only on a carton. Carried so a caller that
     # splits one (pick-list suggestion modal) can render the new box without a
     # second round trip.
@@ -3787,6 +3788,8 @@ class PackedUnitResponse(BaseModel):
     gross_weight_kg: float | None = None
     # The packer's free-text note for this carton, printed on its label.
     notes: str | None = None
+    # Why the carton's size was last changed by hand, printed under its size.
+    size_change_reason: str | None = None
     location_id: UUID | None = None
     location_name: str | None = None
     packing_order_id: UUID | None = None

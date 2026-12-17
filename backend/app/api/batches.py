@@ -1044,6 +1044,7 @@ async def split_batch(
         ends=batch.ends,
         bom_size_id=batch.bom_size_id,
         bom_size_snapshot=batch.bom_size_snapshot,
+        size_change_reason=batch.size_change_reason,
         parent_batch_id=batch.id,
         notes=(f"Split from {batch.batch_number}" + (f": {reason}" if reason else "")),
         created_by=current_user.username,
@@ -1198,6 +1199,7 @@ async def reject_batch(
             source_wo_id=batch.source_wo_id,
             bom_size_id=batch.bom_size_id,
             bom_size_snapshot=batch.bom_size_snapshot,
+            size_change_reason=batch.size_change_reason,
             parent_batch_id=batch.id,
             notes=(f"QC reject of {batch.batch_number}" + (f": {reason}" if reason else "")),
             created_by=current_user.username,
@@ -1435,10 +1437,13 @@ async def change_batch_size(
     if old_name == new_name and batch.bom_size_id == bom_size_id:
         raise HTTPException(status_code=400, detail=f"Lot is already size {new_name}")
 
+    reason = (payload.reason or "").strip() or None
     batch.bom_size_id = bom_size_id
     batch.bom_size_snapshot = snapshot
+    # The latest change's reason; a change without one clears an older reason
+    # that no longer explains the size on the label.
+    batch.size_change_reason = reason[:255] if reason else None
     await db.commit()
-    reason = (payload.reason or "").strip() or None
     await audit_service.log_activity(
         db, current_user.id, "UPDATE", "Batch", str(batch.id),
         details=f"Changed size of lot {batch.batch_number}: {old_name} → {new_name}"
