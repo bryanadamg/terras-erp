@@ -35,9 +35,10 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
     const [deliveryDate, setDeliveryDate] = useState(
         shipment.delivery_date ? String(shipment.delivery_date).slice(0, 10) : '',
     );
-    // Mirrors EDITABLE in api/shipments.py: once verified or dispatched the server
-    // refuses edits, so a reprint shows the saved details read-only and saves nothing.
-    const editable = shipment.status === 'DRAFT' || shipment.status === 'STAGED';
+    // Mirrors update_shipment in api/shipments.py: the transport facts stay
+    // editable after verify and dispatch (the note is often printed once the truck
+    // has left) — only a cancelled shipment prints read-only and saves nothing.
+    const editable = shipment.status !== 'CANCELLED';
 
     const layout = resolveLayout(SURAT_JALAN_DOC, printTemplates)!;
     const ctx = useMemo(() => buildSuratJalanContext({
@@ -114,9 +115,7 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
                         </div>
                         {!editable && (
                             <div style={{ fontSize: 10, color: '#555555', marginTop: 14 }}>
-                                {shipment.status === 'VERIFIED'
-                                    ? 'Verified — these print as saved. Reopen the shipment to change them.'
-                                    : `${shipment.status} — these print as saved and can no longer be changed.`}
+                                {`${shipment.status} — these print as saved and can no longer be changed.`}
                             </div>
                         )}
                         <div style={fieldLabel}>Delivery Date</div>
