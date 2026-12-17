@@ -41,7 +41,10 @@ SHEETS = [
                ("Qty", "qty"), ("Unit", "uom"), ("Size", "size"), ("Size measurement", "size_measurement"),
                ("Colour", "color_code"), ("Legacy item", "legacy_item"), ("Legacy ref", "ref")),
               ("Item code", "Location code", "Qty"), "ref"),
-    SheetSpec("Colours", "colors", (("Code", "code"), ("Name", "name"), ("Legacy code", "legacy_code")),
+    # Color variant: the product `Colors` variant value the shade is produced as
+    # (Color.variant_attribute_value_id), named as it reads under Item Attributes.
+    SheetSpec("Colours", "colors", (("Code", "code"), ("Name", "name"), ("Color variant", "variant"),
+                                    ("Legacy code", "legacy_code")),
               ("Code", "Name"), "code"),
     SheetSpec("Items - finished goods", "items_fg", _ITEM_COLUMNS, ("Code", "Name", "Unit", "Category"), "code"),
 ]

@@ -10,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.legacy.load import load_masters, load_opening_stock
 from app.legacy.workbook import SHEETS, read_workbook
 
-ORDER = ["Suppliers", "Items - raw", "Items - finished goods", "Opening stock"]
-NOT_YET = {"Colours": "Colours import is not available yet"}
+# Colours before stock: an opening-stock row may name a colour the sheet creates.
+ORDER = ["Suppliers", "Colours", "Items - raw", "Items - finished goods", "Opening stock"]
 SPEC = {s.title: s for s in SHEETS}
 
 
@@ -47,6 +47,9 @@ async def _run_sheet(db: AsyncSession, title: str, rows: list[dict], *, commit: 
     if title == "Suppliers":
         bundle = {"partners": [dict(r, status="NEW") for r in rows]}
         counts = (await load_masters(db, bundle, only=["partners"], **common))["partners"]
+    elif title == "Colours":
+        bundle = {"colors": [dict(r, status="NEW") for r in rows]}
+        counts = (await load_masters(db, bundle, only=["colors"], **common))["colors"]
     elif title.startswith("Items"):
         bundle = {"items": [dict(r, status="NEW", material=None, sizes=[]) for r in rows]}
         counts = (await load_masters(db, bundle, only=["items"], **common))["items"]
@@ -64,7 +67,7 @@ async def run_import(db: AsyncSession, data: bytes, sheets: list[str] | None, *,
     if fatal:
         raise WorkbookUnreadable(fatal[0]["reason"])
 
-    present = [t for t in ORDER + list(NOT_YET)
+    present = [t for t in ORDER
                if rows_by_key[SPEC[t].key] or any(p["sheet"] == t for p in read_problems)]
     chosen = set(sheets) if sheets else set(present)
     report = []
@@ -74,10 +77,8 @@ async def run_import(db: AsyncSession, data: bytes, sheets: list[str] | None, *,
             problems = [{"row": p["row"], "key": p["key"], "reason": p["reason"]}
                         for p in read_problems if p["sheet"] == title]
             entry = {"title": title, "rows": len(rows) + len([p for p in problems if p["row"]]),
-                     "selected": title in chosen and title not in NOT_YET, "counts": {}, "problems": problems}
-            if title in NOT_YET:
-                entry["problems"] = [{"row": None, "key": None, "reason": NOT_YET[title]}]
-            elif entry["selected"]:
+                     "selected": title in chosen, "counts": {}, "problems": problems}
+            if entry["selected"]:
                 rows, invalid = _validate(title, rows)
                 counts, rejects = await _run_sheet(db, title, rows, commit=commit, user_id=user_id)
                 entry["counts"], entry["problems"] = counts, problems + invalid + rejects

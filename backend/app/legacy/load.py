@@ -189,14 +189,22 @@ class Run:
 
     async def colors(self):
         have = set((await self.db.execute(select(Color.code))).scalars())
+        # `Colors` variant values by name, case-insensitive — the sheet's Color variant column.
+        variants = {v.strip().lower(): i for v, i in (await self._attr_values("color")).items()}
         for c in _read(self.dir, "colors"):
+            variant = (c.get("variant") or "").strip()
             if c["code"] in have:
                 self.report["colors"]["matched"] += 1
             elif c["status"] == "MATCHED":
                 self.reject("colors", c["code"], "matched colour no longer exists")
+            elif variant and variant.lower() not in variants:
+                self.reject("colors", c["code"], f"colour variant {variant} not found under Item Attributes > Colors")
             else:
-                await color_service.create_color(self.db, code=c["code"], name=c["name"], status="active",
-                                                 notes=f"legacy:{c['legacy_code']}")
+                await color_service.create_color(
+                    self.db, code=c["code"], name=c["name"], status="active",
+                    notes=f"legacy:{c['legacy_code']}" if c.get("legacy_code") else None,
+                    variant_attribute_value_id=variants.get(variant.lower()) if variant else None,
+                )
                 have.add(c["code"])
                 self.report["colors"]["created"] += 1
 
