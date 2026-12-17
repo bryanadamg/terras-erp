@@ -1062,7 +1062,7 @@ async def export_stock_balance(
         return [
             r["item_code"], r["item_name"], r["item_ends"], r["item_category_name"],
             r["location_name"], r["batch_number"], r["vendor_lot"], r["mo_code"], r["wo_code"],
-            color or None, attrs or None, r["qty"], r["item_uom"],
+            color or None, r["size_label"], attrs or None, r["qty"], r["item_uom"],
             r["qty_yards"], r["alt_qty"], r["alt_uom"],
             # Length of one alt unit, e.g. "36 Yard" for 1 Pic.
             f"{r['alt_factor']:g} {r['alt_factor_uom'] or ''}".strip() if r["alt_factor"] else None,
@@ -1074,15 +1074,36 @@ async def export_stock_balance(
         "Stock On Hand",
         [
             "Item Code", "Item Name", "Ends", "Category", "Location", "Lot", "Supplier Lot",
-            "MO", "WO", "Color", "Attributes", "Qty", "UOM",
+            "MO", "WO", "Color", "Size", "Attributes", "Qty", "UOM",
             "Yards", "Alt Qty", "Alt UOM", "Per Alt Unit", "Cones", "Boxes", "Drums",
             "QC Status", "Notes",
         ],
         (_row(r) for r in data["items"]),
         "stock-on-hand",
-        footer=["Total kg", None, None, None, None, None, None, None, None, None, None, data["total_kg"], "kg",
+        footer=["Total kg", None, None, None, None, None, None, None, None, None, None, None, data["total_kg"], "kg",
                 round(sum(r["qty_yards"] or 0 for r in data["items"]), 2)],
+        extra_sheets=[("Summary", ["Item Code", "Item Name", "Size", "Color", "Lots", "Qty", "UOM", "Yards"],
+                       _summary_rows(data["items"]))],
     )
+
+
+def _summary_rows(items: list[dict]) -> list[list]:
+    """On-hand totalled per item + size + colour, across every location and lot —
+    "how much JC 81-0627 size L Orange do we have" without a pivot table."""
+    totals: dict[tuple, list] = {}
+    for r in items:
+        color = " ".join(x for x in (r["color_code"], r["color_name"]) if x) or None
+        key = (r["item_code"], r["item_name"], r["size_label"], color, r["item_uom"])
+        t = totals.setdefault(key, [0, 0.0, None])
+        t[0] += 1
+        t[1] += r["qty"] or 0
+        if r["qty_yards"] is not None:
+            t[2] = (t[2] or 0) + r["qty_yards"]
+    return [
+        [code, name, size, color, n, round(qty, 4), uom, round(yd, 2) if yd is not None else None]
+        for (code, name, size, color, uom), (n, qty, yd) in sorted(
+            totals.items(), key=lambda kv: tuple(x or "" for x in kv[0]))
+    ]
 
 
 # The netting pass below walks every ONGOING MO plant-wide and is independent of

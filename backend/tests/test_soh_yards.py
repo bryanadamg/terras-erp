@@ -35,3 +35,26 @@ def test_greige_row_and_export_carry_yards(client, auth_headers):
     data = next(r for r in cells if r and r[0] == greige["code"])
     assert data[header.index("Yards")] == 20
     assert "Alt UOM" in header and "Per Alt Unit" in header
+    # Footer's Yards total sits under the Yards column.
+    footer = next(r for r in cells if r and r[0] == "Total kg")
+    assert footer[header.index("Yards")] == 20
+    assert "Size" in header
+
+
+def test_export_summary_totals_one_item_across_lots(client, auth_headers):
+    t = uuid.uuid4().hex[:6].upper()
+    _seed_location("SOHY-LOC")
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    item = client.post("/api/items", json={"code": f"SOHS-{t}", "name": "Tape", "uom": "kg"},
+                       headers=auth_headers).json()
+    locs = {l["code"]: l["id"] for l in client.get("/api/locations", headers=auth_headers).json()}
+    for qty in (2, 3):
+        r = client.post("/api/batches", json={"item_id": item["id"], "qty": qty, "location_id": locs["SOHY-LOC"]},
+                        headers=auth_headers)
+        assert r.status_code == 200, r.text
+
+    res = client.get("/api/stock/balance/export", params={"search": item["code"]}, headers=auth_headers)
+    ws = load_workbook(io.BytesIO(res.content))["Summary"]
+    cells = list(ws.iter_rows(values_only=True))
+    header, row = cells[0], next(r for r in cells if r[0] == item["code"])
+    assert row[header.index("Lots")] == 2 and row[header.index("Qty")] == 5
