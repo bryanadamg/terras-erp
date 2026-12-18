@@ -109,7 +109,7 @@ BOM-BM   → Warp Beam  (Warp Ends 4,800)
             table: {
                 headers: ['Level', 'Example', 'Used for'],
                 rows: [
-                    ['Type (root)', 'WEAVING, DYEING', 'A process family. Its Type (GENERAL, BEAMING, WARPING, WEAVING, DYEING, SETTING, FINISHING, CUTTING, PACKING) decides which Work Order tab, Work Queue and monitor its machines appear in.'],
+                    ['Type (root)', 'WEAVING, DYEING', 'A process family. Its Type (GENERAL, COVERING, BEAMING, KNITTING, WEAVING, DYEING, SETTING, FINISHING, CUTTING, PACKING) decides which Work Order tab, Work Queue and monitor its machines appear in.'],
                     ['Group (optional)', 'Loom Hall A', 'A bank of machines. Set one production calendar and one set of locations for all of them at once.'],
                     ['Machine', 'Loom 07', 'A physical station. Work orders, BOM routing steps and the monitors point at machines.'],
                 ],

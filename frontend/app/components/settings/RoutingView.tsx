@@ -20,7 +20,7 @@ import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 const WC_PAGE_SIZE = 20;
 const OP_PAGE_SIZE = 20;
 
-const CENTER_TYPES = ['GENERAL', 'BEAMING', 'WARPING', 'WEAVING', 'DYEING', 'SETTING', 'FINISHING', 'CUTTING', 'PACKING'];
+const CENTER_TYPES = ['GENERAL', 'COVERING', 'BEAMING', 'KNITTING', 'WEAVING', 'DYEING', 'SETTING', 'FINISHING', 'CUTTING', 'PACKING'];
 
 const emptyWC = { code: '', name: '', cost_per_hour: 0, center_type: 'GENERAL', input_location_id: '', output_location_id: '', reject_location_id: '', parent_id: '', node_type: 'MACHINE', beam_slots: 1 };
 
@@ -75,7 +75,8 @@ const beamSlots = (v: any) => Math.max(1, parseInt(String(v ?? 1), 10) || 1);
 function getWcTypeChip(t?: string): React.CSSProperties {
     switch ((t || '').toUpperCase()) {
         case 'BEAMING':  return { background: '#fce8ff', color: '#660088', border: '1px solid #dda8f0' };
-        case 'WARPING':  return { background: '#fff3cc', color: '#664400', border: '1px solid #f0d888' };
+        case 'KNITTING': return { background: '#fff3cc', color: '#664400', border: '1px solid #f0d888' };
+        case 'COVERING': return { background: '#d8f4f0', color: '#00594f', border: '1px solid #9ed8cf' };
         case 'WEAVING':  return { background: '#e8d8ff', color: '#440099', border: '1px solid #c4a8ee' };
         case 'DYEING':   return { background: '#cce4ff', color: '#003d80', border: '1px solid #99c4ee' };
         case 'SETTING':  return { background: '#ffeacc', color: '#7a3d00', border: '1px solid #e8c488' };

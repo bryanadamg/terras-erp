@@ -66,7 +66,6 @@ QUEUE_STATUSES = ("PENDING", "IN_PROGRESS")
 # the English ones on real installs.
 CENTER_TYPE_ALIASES: dict[str, list[str]] = {
     "BEAMING": ["BEAMING"],
-    "WARPING": ["WARPING"],
     "WEAVING": ["WEAVING", "TENUN"],
     "DYEING": ["DYEING", "CELUP"],
     "SETTING": ["SETTING"],
