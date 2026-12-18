@@ -15,7 +15,7 @@ from app.api.batches import _require_lot_scope
 from app.models.item import Item
 from app.services.item_service import category_scope_ids, category_scope_clause, require_category_scope
 from app.models.location import Location
-from app.models.stock_balance import StockBalance
+from app.models.stock_balance import StockBalance, stock_balance_values
 from app.models.audit import AuditLog
 from app.models.work_order import WorkOrder
 from app.models.routing import WorkCenter
@@ -716,7 +716,7 @@ _SOH_SORT_KEYS = ("item", "itemCategory", "location", "warehouse", "batch", "mo"
 
 @router.get("/stock/balance/paginated", response_model=PaginatedStockBalanceResponse)
 async def get_stock_balance_paginated(
-    search: Optional[str] = Query(None, description="Matches item name/code, item category, location, warehouse, lot number, supplier lot, lot notes, MO/WO code"),
+    search: Optional[str] = Query(None, description="Every word must match: item name/code, item category, location, warehouse, lot number, supplier lot, lot notes, MO/WO code, size, attribute value, colour"),
     location_id: Optional[str] = Query(None, description="Location id — matches that location plus any bin directly under it"),
     warehouse_id: Optional[str] = Query(None, description="Root-warehouse id above the row's location; '__uncat__' = stock on a top-level location itself"),
     category_id: Optional[str] = Query(None, description="Item category id, or comma-separated ids (a category plus its descendants)"),
@@ -821,10 +821,31 @@ async def get_stock_balance_paginated(
         conditions.append(WorkOrder.code == wo_code)
     if hide_rejected:
         conditions.append(~rejected_expr)
-    if search and search.strip():
-        term = f"%{search.strip()}%"
-        KeyColor = aliased(Color)
+    # Tokenised: every word must match somewhere on the row, so "JC 81-0627/40 NS L
+    # ORANGE" narrows to that item in size L and colour Orange (terras-feedback).
+    KeyColor = aliased(Color)
+    size_name = func.coalesce(Batch.bom_size_snapshot["size_name"].as_string(), Batch.bom_size_snapshot["label"].as_string())
+    tokens = (search or "").split()
+    # A word that IS a size name filters on size alone: "L" would otherwise match
+    # every MO/WO code ending in "-XL" and every word with an L in it.
+    from app.models.size import Size
+    size_words = {n.lower() for n in (await db.execute(
+        select(Size.name).where(func.lower(Size.name).in_([t.lower() for t in tokens]))
+    )).scalars()} if tokens else set()
+    for tok in tokens:
+        if tok.lower() in size_words:
+            conditions.append(func.lower(size_name) == tok.lower())
+            continue
+        term = f"%{tok}%"
         conditions.append(or_(
+            # The size as its chip reads ("L-72").
+            func.concat(size_name, "-", Batch.bom_size_snapshot["target_measurement"].as_string()).ilike(f"{tok}%"),
+            # Variant attribute values on the balance (colour, combo, ...).
+            select(stock_balance_values.c.balance_id)
+            .join(AttributeValue, AttributeValue.id == stock_balance_values.c.attribute_value_id)
+            .where(stock_balance_values.c.balance_id == StockBalance.id, AttributeValue.value.ilike(term))
+            .exists(),
+            Color.name.ilike(term),
             Item.name.ilike(term),
             Item.code.ilike(term),
             Category.name.ilike(term),
@@ -846,7 +867,7 @@ async def get_stock_balance_paginated(
             Color.code.ilike(term),
             Color.customer_color_code.ilike(term),
             select(KeyColor.id).where(
-                or_(KeyColor.code.ilike(term), KeyColor.customer_color_code.ilike(term)),
+                or_(KeyColor.code.ilike(term), KeyColor.customer_color_code.ilike(term), KeyColor.name.ilike(term)),
                 StockBalance.variant_key.like(func.concat("%c:", cast(KeyColor.id, SAString))),
             ).exists(),
         ))
@@ -886,6 +907,20 @@ async def get_stock_balance_paginated(
     rejected_count = int(agg[2] or 0)
     rejected_qty = float(agg[3] or 0)
     total_kg = float(agg[4] or 0)
+    # "How much of this do I have?" — the filtered set summed per stock unit, plus
+    # the cartons' alt-unit counts (Pcs, Yd), since a search can span several units.
+    alt_uom_expr = func.coalesce(Batch.alt_uom, PackingOrder.uom2)
+    qty_totals = [
+        {"uom": u or "", "qty": float(q or 0), "alt": False}
+        for u, q in (await db.execute(joined(select(Item.uom, func.sum(StockBalance.qty))).group_by(Item.uom).order_by(Item.uom))).all()
+    ] + [
+        {"uom": u, "qty": float(q or 0), "alt": True}
+        for u, q in (await db.execute(
+            joined(select(alt_uom_expr, func.sum(Batch.alt_qty)))
+            .where(StockBalance.batch_key != "", Batch.alt_qty.is_not(None), alt_uom_expr.is_not(None))
+            .group_by(alt_uom_expr).order_by(alt_uom_expr)
+        )).all()
+    ]
 
     # Unfiltered row count — the footer's "Total: N SKUs", which used to be the length
     # of the whole client-side array.
@@ -1026,6 +1061,7 @@ async def get_stock_balance_paginated(
         rejected_qty=rejected_qty,
         total_kg=total_kg,
         total_rows=total_rows,
+        qty_totals=qty_totals,
     )
 
 

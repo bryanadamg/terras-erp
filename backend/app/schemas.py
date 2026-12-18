@@ -1648,6 +1648,7 @@ class PaginatedStockBalanceResponse(BaseModel):
     rejected_count: int = 0
     rejected_qty: float = 0
     total_kg: float = 0
+    qty_totals: list[dict] = []
     total_rows: int = 0
 
 class UOMCreate(BaseModel):
