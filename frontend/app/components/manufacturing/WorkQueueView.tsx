@@ -11,11 +11,11 @@ import ExportExcelButton from '../shared/ExportExcelButton';
 import { ALL_TYPES_TAB, centerTypeTabs } from '../shared/workCenterTree';
 import { Tabs } from '../shared/Tabs';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
-import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import ModalWrapper from '../shared/ModalWrapper';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { lvTh, lvThead, lvTd, lvRow, lvBtn, lvSubTable, lvSubTh, lvSubTd, lvSubRow, TableEmpty, LV_XP_FONT, LV_MODERN_FONT, ExpanderCell, ResizableTable } from '../shared/listViewTheme';
 import { EXPANDER_COL_W as LV_EXPANDER_COL_W, SortableTh } from '@bryanadamg/terras-ui/components/Table';
-import { StatusChip, XPStatusBar, XPEmptyState, TableSkeleton, CodeChip, statusColor, WorkCenterChip, ToggleChip, XP_BTN } from '../shared/xpTheme';
+import { StatusChip, StatusCountPill, XPStatusBar, XPEmptyState, TableSkeleton, CodeChip, statusColor, WorkCenterChip, ToggleChip, XP_BTN } from '../shared/xpTheme';
 import { ExpandedRowPanel, ExpandedRowPanelBody, rowStateBg, useServerSort } from '@bryanadamg/terras-ui/components/Table';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import VariantChips from '../shared/VariantChips';
@@ -127,8 +127,14 @@ interface QueueRow {
     materials: QueueMaterial[];
 }
 
-// Verdict order in the filter bar: what the PIC can act on first, blockers last.
-const VERDICTS = ['RUNNING', 'STAGED', 'READY', 'PARTIAL', 'WAITING_UPSTREAM', 'SHORT', 'NO_MATERIALS', 'NOT_RELEASED'];
+// Verdict pills, in three groups: what the PIC can start, what is blocked, and
+// orders nobody has released yet. Each group is its own segmented bar so the
+// eye finds "can start" without reading eight labels.
+const VERDICT_GROUPS: { verdicts: string[]; tone: 'blue' | 'amber' }[] = [
+    { verdicts: ['RUNNING', 'STAGED', 'READY'], tone: 'blue' },
+    { verdicts: ['PARTIAL', 'WAITING_UPSTREAM', 'SHORT', 'NO_MATERIALS'], tone: 'amber' },
+    { verdicts: ['NOT_RELEASED'], tone: 'amber' },
+];
 
 const VERDICT_HELP: Record<string, string> = {
     RUNNING: 'Already started on the floor.',
@@ -152,6 +158,8 @@ const HINT_LABEL: Record<string, string> = {
 };
 
 const num = fmtQtyCompact;
+// Zero shown as a dash, so the few real figures in a column of 0.0s stand out.
+const dash = (v: number) => (v > 1e-6 ? num(v) : '—');
 
 // The gating (non-beam) material's Free pool: what was free when this row's turn
 // came. Beam rows already count the beam store in Have, so they have none here.
@@ -246,6 +254,7 @@ export default function WorkQueueView() {
     const sort = colSort ? 'have' : chipSort;
     const sortDir = colSort?.dir === -1 ? 'desc' : 'asc';
     const [overdueOnly, setOverdueOnly] = useState(false);
+    const [undatedOnly, setUndatedOnly] = useState(false);
     const [expanded, setExpanded] = useState<string | null>(null);
 
     // Center-type tabs come from the work-center master, not a hardcoded list —
@@ -270,6 +279,7 @@ export default function WorkQueueView() {
             center_type: centerType,
             verdict,
             overdue_only: overdueOnly,
+            undated_only: undatedOnly,
         },
     });
 
@@ -278,6 +288,7 @@ export default function WorkQueueView() {
     const undatedCount: number = meta.undated_count || 0;
     const unreleasedCount: number = meta.unreleased_count || 0;
     const materials: MaterialSummary[] = meta.materials || [];
+    const shortMaterials = materials.filter(m => m.shortfall_total > 0).length;
 
     // The whole point of the screen is that the PIC never refreshes it: an upstream
     // completion lands greige, the event arrives, the verdicts re-render. One flush
@@ -305,6 +316,7 @@ export default function WorkQueueView() {
         setColSort(null);
     };
     const onOverdueOnly = () => setOverdueOnly(v => !v);
+    const onUndatedOnly = () => setUndatedOnly(v => !v);
 
     const startable = (counts.READY || 0) + (counts.STAGED || 0);
     const blocked = (counts.SHORT || 0) + (counts.WAITING_UPSTREAM || 0);
@@ -316,9 +328,63 @@ export default function WorkQueueView() {
             <SearchField value={search} onChange={onSearch}
                 placeholder="WO, order, item, variant..." width={220}
             />
-            <ToolbarCount right>
-                {startable} startable · {blocked} blocked · {unreleasedCount} need a work order · {total} shown
-            </ToolbarCount>
+            {VERDICT_GROUPS.map(g => {
+                const opts = g.verdicts.filter(v => counts[v]);
+                return opts.length > 0 && (
+                    <FilterChipBar
+                        key={g.verdicts[0]}
+                        options={opts.map(v => ({
+                            value: v, count: counts[v], tone: g.tone, title: VERDICT_HELP[v],
+                            label: (
+                                <>
+                                    <span style={{ color: statusColor(v), marginRight: 4 }}>●</span>
+                                    {v.replace(/_/g, ' ')}
+                                </>
+                            ),
+                        }))}
+                        value={verdict}
+                        onChange={onVerdict}
+                    />
+                );
+            })}
+            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+                {overdueCount > 0 && (
+                    <ToggleChip on={overdueOnly} onClick={onOverdueOnly}
+                        title="Only orders past their planned date and not yet started">
+                        <span style={{ color: overdueOnly ? undefined : statusColor('SHORT'), fontWeight: 'bold' }}>
+                            Overdue
+                        </span>
+                        <span style={{ opacity: 0.75, fontWeight: 'normal', marginLeft: 4 }}>{overdueCount}</span>
+                    </ToggleChip>
+                )}
+                {/* Said out loud rather than implied: an undated row is queued by order
+                    entry (FIFO), not by schedule. Click to list them so they get dates. */}
+                {undatedCount > 0 && (
+                    <ToggleChip on={undatedOnly} onClick={onUndatedOnly}
+                        title="No planned date — these rows are ordered by when the order was created, not by schedule. Set target dates on the work order or its MO to place them properly. Click to list them.">
+                        <span style={{ color: undatedOnly ? undefined : '#7a4a00', fontWeight: 'bold' }}>No date</span>
+                        <span style={{ opacity: 0.75, fontWeight: 'normal', marginLeft: 4 }}>{undatedCount}</span>
+                    </ToggleChip>
+                )}
+                <FilterChipBar
+                    ariaLabel="Sort"
+                    options={[{ value: 'date', label: 'By date' }, { value: 'readiness', label: 'By readiness' }]}
+                    value={colSort ? '' : chipSort}
+                    onChange={onChipSort}
+                />
+            </span>
+            {materials.length > 0 && (
+                <ToggleChip on={showMaterials} onClick={() => setShowMaterials(v => !v)}
+                    title="Stock behind this queue: on hand, claimed by orders, free and short, per gating material">
+                    <i className="bi bi-box-seam" style={{ marginRight: 4 }} />
+                    Material
+                    {shortMaterials > 0 && (
+                        <span style={{ color: showMaterials ? undefined : statusColor('SHORT'), fontWeight: 'bold', marginLeft: 4 }}>
+                            {shortMaterials} short
+                        </span>
+                    )}
+                </ToggleChip>
+            )}
             {/* The queue's own grid, so it rides on the work order export grant. */}
             <ColumnsButton table="work-queue" />
             <ExportExcelButton<QueueRow> grant="work_order.export" filename="work-queue" fetchRows={fetchAll} disabled={!total} columns={[
@@ -346,62 +412,20 @@ export default function WorkQueueView() {
         </div>
     );
 
-    const VerdictBar = (
-        <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-            padding: '4px 8px', borderBottom: '1px solid #a0a0a0',
-            background: '#f4f2ec',
-        }}>
-            <FilterChipBar
-                options={VERDICTS.filter(v => counts[v]).map(v => ({
-                    value: v, label: v.replace(/_/g, ' '), count: counts[v],
-                }))}
-                value={verdict}
-                onChange={onVerdict}
-            />
-            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
-                {overdueCount > 0 && (
-                    <ToggleChip on={overdueOnly} onClick={onOverdueOnly}
-                        title="Only orders past their planned date and not yet started">
-                        <span style={{ color: overdueOnly ? undefined : statusColor('SHORT'), fontWeight: 'bold' }}>
-                            Overdue
-                        </span>
-                        <span style={{ opacity: 0.75, fontWeight: 'normal', marginLeft: 4 }}>({overdueCount})</span>
-                    </ToggleChip>
-                )}
-                <span style={{ fontFamily: font, fontSize: 11, color: '#555' }}>Sort</span>
-                <FilterChipBar
-                    options={[{ value: 'date', label: 'By date' }, { value: 'readiness', label: 'By readiness' }]}
-                    value={colSort ? '' : chipSort}
-                    onChange={onChipSort}
-                />
-            </span>
-        </div>
-    );
-
     // Stock-side answer to "which greige can I dye?", straight off the same
     // allocation walk as the list, so the two can never disagree. Collapsed by
     // default — the order list is the primary view; this is the backing evidence.
-    const MaterialPanel = materials.length > 0 && (
-        <div style={{ borderBottom: '1px solid #a0a0a0'}}>
-            <button
-                onClick={() => setShowMaterials(v => !v)}
-                className={XP_BTN}
-                style={{
-                    ...lvBtn(), width: '100%', textAlign: 'left', border: 'none',
-                    background: '#ece9d8', padding: '4px 8px',
-                    display: 'flex', alignItems: 'center', gap: 6,
-                }}
-            >
-                <i className={`bi ${showMaterials ? 'bi-chevron-down' : 'bi-chevron-right'}`} />
-                <strong>Material on hand</strong>
-                <span style={{ color: '#666' }}>
-                    {materials.length} gating item{materials.length === 1 ? '' : 's'} ·{' '}
-                    {materials.filter(m => m.shortfall_total > 0).length} short
-                </span>
-            </button>
-            {showMaterials && (
-                <div style={{ maxHeight: 220, overflowY: 'auto', background: '#ffffff' }}>
+    // A floating window, not an inline band: it answers a different question
+    // ("what are we short of?") and pushing the queue down to show it buried the list.
+    const MaterialPanel = showMaterials && materials.length > 0 && (
+        <ModalWrapper
+            isOpen
+            modeless
+            size="xl"
+            onClose={() => setShowMaterials(false)}
+            title={`Material on hand · ${materials.length} gating item${materials.length === 1 ? '' : 's'} · ${shortMaterials} short`}
+        >
+                <div style={{ background: '#ffffff' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: font, fontSize: 11}}>
                         <thead style={lvThead()}>
                             <tr>
@@ -424,15 +448,15 @@ export default function WorkQueueView() {
                                         <strong>{m.item_code || '—'}</strong>
                                         <span style={{ color: '#666', marginLeft: 6 }}>{m.item_name}</span>
                                     </td>
-                                    <td style={{ ...lvTd(), textAlign: 'right' }}>{withUom(m.on_hand_qty, m.uom)}</td>
+                                    <td style={{ ...lvTd(), textAlign: 'right' }}>{m.on_hand_qty > 1e-6 ? withUom(m.on_hand_qty, m.uom) : '—'}</td>
                                     <td style={{ ...lvTd(), textAlign: 'right', color: '#666' }}>
-                                        {num(m.staged_total)}
+                                        {dash(m.staged_total)}
                                     </td>
-                                    <td style={{ ...lvTd(), textAlign: 'right' }}>{num(m.allocated_total)}</td>
+                                    <td style={{ ...lvTd(), textAlign: 'right' }}>{dash(m.allocated_total)}</td>
                                     <td style={{
                                         ...lvTd(), textAlign: 'right', fontWeight: 'bold',
                                         color: m.free_qty > 0 ? statusColor('READY') : '#888',
-                                    }}>{num(m.free_qty)}</td>
+                                    }}>{dash(m.free_qty)}</td>
                                     <td style={{
                                         ...lvTd(), textAlign: 'right',
                                         color: m.shortfall_total > 0 ? statusColor('SHORT') : undefined,
@@ -472,24 +496,7 @@ export default function WorkQueueView() {
                         </tbody>
                     </table>
                 </div>
-            )}
-        </div>
-    );
-
-    // Said out loud rather than implied: when most rows have no planned date the
-    // queue is FIFO by order entry, and a PIC reading it as a schedule would be
-    // reading precision that isn't in the data.
-    const UndatedNotice = undatedCount > 0 && (
-        <div style={{
-            padding: '3px 8px', fontFamily: font, fontSize: 10,
-            color: '#7a4a00', background: '#fff3cd',
-            borderBottom: '1px solid #b8860b',
-        }}>
-            <i className="bi bi-info-circle" style={{ marginRight: 5 }} />
-            {undatedCount} of {Object.values(counts).reduce((a, b) => a + b, 0)} orders have no planned
-            date — those rows are ordered by when the order was created, not by schedule.
-            Set target dates on the work order or its MO to place them properly.
-        </div>
+        </ModalWrapper>
     );
 
     const renderMaterials = (r: QueueRow) => (
@@ -606,8 +613,6 @@ export default function WorkQueueView() {
             {/* Center-type tabs — same set and order as Work Orders' (centerTypeTabs). */}
             <Tabs<string> tabs={typeTabs} activeKey={centerType || 'ALL'} onChange={onCenterType} />
             {Toolbar}
-            {Object.keys(counts).length > 0 && VerdictBar}
-            {UndatedNotice}
             {MaterialPanel}
 
             <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#ffffff' }}>
@@ -799,7 +804,14 @@ export default function WorkQueueView() {
 
             <Pager page={page} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} />
             <XPStatusBar right={`${centerType || 'All work centres'} · sorted by ${sort === 'date' ? 'schedule' : 'readiness'}`}>
-                {startable} startable · {counts.PARTIAL || 0} partial · {blocked} blocked · {overdueCount} overdue · {unreleasedCount} unreleased
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <span>{total} shown</span>
+                    <StatusCountPill status="READY" label="startable" count={startable} title="Ready or staged — can start now" />
+                    <StatusCountPill status="PARTIAL" label="partial" count={counts.PARTIAL || 0} title="Some material available, not all" />
+                    <StatusCountPill status="SHORT" label="blocked" count={blocked} title="Short, or waiting on an upstream order" />
+                    <StatusCountPill status="OVERDUE" label="overdue" count={overdueCount} title="Past the planned date and not started" />
+                    <StatusCountPill status="NOT_RELEASED" label="unreleased" count={unreleasedCount} title="No work order yet" />
+                </span>
             </XPStatusBar>
         </ShellWindow>
     );
