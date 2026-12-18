@@ -328,6 +328,18 @@ export default function WorkQueueView() {
             <SearchField value={search} onChange={onSearch}
                 placeholder="WO, order, item, variant..." width={220}
             />
+            {materials.length > 0 && (
+                <ToggleChip on={showMaterials} onClick={() => setShowMaterials(v => !v)}
+                    title="Stock behind this queue: on hand, claimed by orders, free and short, per gating material">
+                    <i className="bi bi-box-seam" style={{ marginRight: 4 }} />
+                    Material
+                    {shortMaterials > 0 && (
+                        <span style={{ color: showMaterials ? undefined : statusColor('SHORT'), fontWeight: 'bold', marginLeft: 4 }}>
+                            {shortMaterials} short
+                        </span>
+                    )}
+                </ToggleChip>
+            )}
             {VERDICT_GROUPS.map(g => {
                 const opts = g.verdicts.filter(v => counts[v]);
                 return opts.length > 0 && (
@@ -373,18 +385,6 @@ export default function WorkQueueView() {
                     onChange={onChipSort}
                 />
             </span>
-            {materials.length > 0 && (
-                <ToggleChip on={showMaterials} onClick={() => setShowMaterials(v => !v)}
-                    title="Stock behind this queue: on hand, claimed by orders, free and short, per gating material">
-                    <i className="bi bi-box-seam" style={{ marginRight: 4 }} />
-                    Material
-                    {shortMaterials > 0 && (
-                        <span style={{ color: showMaterials ? undefined : statusColor('SHORT'), fontWeight: 'bold', marginLeft: 4 }}>
-                            {shortMaterials} short
-                        </span>
-                    )}
-                </ToggleChip>
-            )}
             {/* The queue's own grid, so it rides on the work order export grant. */}
             <ColumnsButton table="work-queue" />
             <ExportExcelButton<QueueRow> grant="work_order.export" filename="work-queue" fetchRows={fetchAll} disabled={!total} columns={[
