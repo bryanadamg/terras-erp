@@ -202,3 +202,42 @@ def test_pick_board_counts_a_pinned_carton_only_for_its_own_order(client, auth_h
     board = {o["po_number"]: o for o in client.get("/api/pick-lists/pickable-orders", headers=auth_headers).json()}
     assert board[newer["po_number"]]["cartons_ready"] == 1
     assert board[older["po_number"]]["cartons_ready"] == 0
+
+
+def test_list_matches_a_sized_pr_hold_to_its_generic_size_line(client, auth_headers, async_db_session):
+    """A PR hold carries the chosen BOM's own BOMSize and attributes; the line states
+    only a generic size and no attributes. Size name must bridge them, or the chip
+    loses its unit and alt count ("17.5 from stock")."""
+    from sqlalchemy import update
+    from app.models.bom import BOM, BOMSize
+    from app.models.reservation import StockReservation
+    from app.models.sales import SalesOrderLine
+    from app.models.size import Size
+
+    item, _ = _seed(client, auth_headers, async_db_session, [])
+    so = client.post("/api/sales-orders", json={
+        "po_number": f"PO-AL-{uuid.uuid4().hex[:6]}", "customer_name": "Acme",
+        "order_date": "2026-02-04T00:00:00",
+        "lines": [{"item_id": item["id"], "qty": 30, "qty2": 72, "uom2": "Pcs",
+                   "due_date": "2026-03-01T00:00:00", "attribute_value_ids": []}],
+    }, headers=auth_headers).json()
+
+    async def hold():
+        size = Size(name=f"Z{uuid.uuid4().hex[:6]}")
+        bom = BOM(code=f"BOM-{uuid.uuid4().hex[:6]}", item_id=uuid.UUID(item["id"]))
+        async_db_session.add_all([size, bom])
+        await async_db_session.flush()
+        bs = BOMSize(bom_id=bom.id, size_id=size.id, label="L-72")
+        async_db_session.add(bs)
+        await async_db_session.flush()
+        await async_db_session.execute(update(SalesOrderLine)
+            .where(SalesOrderLine.id == uuid.UUID(so["lines"][0]["id"])).values(size_id=size.id))
+        async_db_session.add(StockReservation(sales_order_id=uuid.UUID(so["id"]), item_id=uuid.UUID(item["id"]),
+                                              variant_key=str(uuid.uuid4()), bom_size_id=bs.id, qty=15))
+        await async_db_session.commit()
+    client.portal.call(hold)
+
+    [row] = client.get(f"/api/sales-orders?search={so['po_number']}", headers=auth_headers).json()["items"]
+    assert row["reserved_qty"] == 15
+    assert row["reserved_uom"] == "pcs"
+    assert row["reserved_alt"] == {"Pcs": 36}

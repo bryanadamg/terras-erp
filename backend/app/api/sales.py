@@ -231,6 +231,7 @@ async def _populate_reserved(db: AsyncSession, orders: list) -> None:
                 StockReservation.bom_size_id,
                 StockReservation.qty,
                 StockReservation.qty_released,
+                StockReservation.color_id,
                 Batch.alt_qty,
                 func.coalesce(Batch.alt_uom, PackingOrder.uom2).label("c_uom"),
                 PackingOrder.uom2_factor.label("c_factor"),
@@ -248,6 +249,28 @@ async def _populate_reserved(db: AsyncSession, orders: list) -> None:
     for r in rows:
         by_so.setdefault(str(r.sales_order_id), []).append(r)
     length_uom = await packing_service.alt_length_uoms(db)
+    # A PR hold carries the chosen BOM's own BOMSize id; a line ordered with the
+    # recipe deferred states only a generic size. Fold both to the size name, the
+    # same match MO pegging uses, or every sized hold misses its line.
+    line_rows = await so_fulfilment_service._line_rows(db, [o.id for o in orders])
+    row_by_line = {r[0]: r for r in line_rows}
+    line_token, bom_size_token = await so_fulfilment_service._size_tokenizer(
+        db, line_rows, [r.bom_size_id for r in rows])
+
+    def _line_for(so, r):
+        if r.sales_order_line_id:
+            return next((l for l in so.lines if l.id == r.sales_order_line_id), None)
+        # A PR hold is keyed on the BOM's attributes, which need not equal the
+        # line's (a combo the BOM doesn't carry), so item + colour + size picks
+        # the candidates and an exact key only breaks ties.
+        cands = [l for l in so.lines
+                 if l.item_id == r.item_id
+                 and str(l.color_id or "") == str(r.color_id or "")
+                 and (r.bom_size_id is None or (l.id in row_by_line and so_fulfilment_service._size_matches(
+                     row_by_line[l.id], line_token, r.bom_size_id, bom_size_token(r.bom_size_id))))]
+        exact = next((l for l in cands
+                      if stock_service._generate_variant_key([str(v.id) for v in l.attribute_values], l.color_id) == r.variant_key), None)
+        return exact or (cands[0] if cands else None)
 
     for so in orders:
         held_total, uom, alt, alt_ok = 0.0, "", {}, True
@@ -257,13 +280,9 @@ async def _populate_reserved(db: AsyncSession, orders: list) -> None:
             if held <= 0:
                 continue
             held_total += held
-            # ponytail: first line matching item/variant/size; two SO lines of the
-            # same variant share one conversion pair anyway.
-            line = next((l for l in so.lines if r.sales_order_line_id and l.id == r.sales_order_line_id), None) \
-                or next((l for l in so.lines
-                         if l.item_id == r.item_id
-                         and stock_service._generate_variant_key([str(v.id) for v in l.attribute_values], l.color_id) == r.variant_key
-                         and (r.bom_size_id is None or l.bom_size_id == r.bom_size_id)), None)
+            # ponytail: first matching line; two SO lines of the same item, colour
+            # and size share one conversion pair anyway.
+            line = _line_for(so, r)
             if line is None:
                 alt_ok = False
                 continue
