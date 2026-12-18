@@ -439,6 +439,7 @@ async def create_stock_entry(
         cones_change=payload.qty_cones or 0,
         boxes_change=payload.qty_boxes or 0,
         drums_change=payload.qty_drums or 0,
+        notes=(payload.notes or "").strip() or None,
     )
     await db.commit()
 
@@ -453,6 +454,7 @@ async def create_stock_entry(
             "location": payload.location_code,
             "qty": payload.qty,
             "reason": payload.reference_id,
+            "note": (payload.notes or "").strip() or None,
             "batch_id": str(payload.batch_id) if payload.batch_id else None,
         }),
     )

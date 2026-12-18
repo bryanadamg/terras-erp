@@ -320,7 +320,8 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                     qty_boxes: boxDelta || null,
                     qty_drums: drumDelta || null,
                     reference_type: 'adjustment',
-                    reference_id: adjustNote.trim() ? `${adjustReason}: ${adjustNote.trim()}` : adjustReason,
+                    reference_id: adjustReason,
+                    notes: adjustNote.trim() || null,
                     batch_id: t.batch_key || null,
                 }),
             });
@@ -422,7 +423,8 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                     qty_boxes: int(newBoxes, 0) || null,
                     qty_drums: int(newDrums, 0) || null,
                     reference_type: 'manual',
-                    reference_id: newNote.trim() ? `${newReason}: ${newNote.trim()}` : newReason,
+                    reference_id: newReason,
+                    notes: newNote.trim() || null,
                 }),
             });
             if (!res.ok) {

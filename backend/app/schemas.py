@@ -1492,7 +1492,10 @@ class StockEntryCreate(BaseModel):
     attribute_value_ids: list[UUID] = []
     qty: float
     reference_type: str = "manual"
-    reference_id: str = "manual_entry"
+    # The reason only: the ledger column is 64 chars, so a free note riding here
+    # failed the save. The note goes in `notes` (the ledger's Notes column).
+    reference_id: str = Field("manual_entry", max_length=64)
+    notes: str | None = None
     qty_cones: int | None = None
     qty_boxes: int | None = None
     qty_drums: int | None = None
