@@ -115,7 +115,7 @@ ENDPOINTS = {
         "item_code", "batch_number", "vendor_lot", "color_code", "labdip_variant_code", "mo_code", "wo_code",
     ], {}),
     "booking_stock": ("/api/stock/availability", {}, [
-        "item_code", "demand_mos[].mo_code", "supply_mos[].mo_code", "reserved_sos[].so_number",
+        "item_code", "color_code", "demand_mos[].mo_code", "supply_mos[].mo_code", "reserved_sos[].so_number",
         "supply_pos[].po_number",
     ], {}),
     "quarantine": ("/api/quarantine", {}, [

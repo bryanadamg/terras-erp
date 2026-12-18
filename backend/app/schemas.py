@@ -780,6 +780,11 @@ class BookingStockRow(BaseModel):
     # size-aware (an M roll is not XL stock), so one item+variant can produce
     # several rows and they must be told apart on screen.
     size_label: str | None = None
+    # Library shade this row nets in (the key's `c:` token) — two shades of one
+    # item are separate rows and must be told apart, like size.
+    color_code: str | None = None
+    color_name: str | None = None
+    color_hex: str | None = None
     location_id: UUID | None = None        # null = plant-wide (location-agnostic netting)
     location_name: str = "Plant-wide"
     category_name: str | None = None
