@@ -323,96 +323,100 @@ export default function WorkQueueView() {
 
     const font = LV_XP_FONT;
 
+    // Two rows, each aligned: search + the view tools (sort, columns, export) on top;
+    // Material under the search box, then the filters (verdicts, overdue, no date).
+    const toolbarRow: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' };
     const Toolbar = (
-        <div style={xpToolbar({ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' })}>
-            {/* Search with the Material button stacked under it, so the right end of
-                the row stays Columns / Export. */}
-            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-            <SearchField value={search} onChange={onSearch}
-                placeholder="WO, order, item, variant..." width={220}
-            />
-            {materials.length > 0 && (
-                <ToggleChip on={showMaterials} onClick={() => setShowMaterials(v => !v)}
-                    title="Stock behind this queue: on hand, claimed by orders, free and short, per gating material">
-                    <i className="bi bi-box-seam" style={{ marginRight: 4 }} />
-                    Material
-                    {shortMaterials > 0 && (
-                        <span style={{ color: showMaterials ? undefined : statusColor('SHORT'), fontWeight: 'bold', marginLeft: 4 }}>
-                            {shortMaterials} short
-                        </span>
-                    )}
-                </ToggleChip>
-            )}
-            </span>
-            {VERDICT_GROUPS.map(g => {
-                const opts = g.verdicts.filter(v => counts[v]);
-                return opts.length > 0 && (
-                    <FilterChipBar
-                        key={g.verdicts[0]}
-                        options={opts.map(v => ({
-                            value: v, count: counts[v], tone: g.tone, title: VERDICT_HELP[v],
-                            label: (
-                                <>
-                                    <span style={{ color: statusColor(v), marginRight: 4 }}>●</span>
-                                    {v.replace(/_/g, ' ')}
-                                </>
-                            ),
-                        }))}
-                        value={verdict}
-                        onChange={onVerdict}
-                    />
-                );
-            })}
-            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-                {overdueCount > 0 && (
-                    <ToggleChip on={overdueOnly} onClick={onOverdueOnly}
-                        title="Only orders past their planned date and not yet started">
-                        <span style={{ color: overdueOnly ? undefined : statusColor('SHORT'), fontWeight: 'bold' }}>
-                            Overdue
-                        </span>
-                        <span style={{ opacity: 0.75, fontWeight: 'normal', marginLeft: 4 }}>{overdueCount}</span>
-                    </ToggleChip>
-                )}
-                {/* Said out loud rather than implied: an undated row is queued by order
-                    entry (FIFO), not by schedule. Click to list them so they get dates. */}
-                {undatedCount > 0 && (
-                    <ToggleChip on={undatedOnly} onClick={onUndatedOnly}
-                        title="No planned date — these rows are ordered by when the order was created, not by schedule. Set target dates on the work order or its MO to place them properly. Click to list them.">
-                        <span style={{ color: undatedOnly ? undefined : '#7a4a00', fontWeight: 'bold' }}>No date</span>
-                        <span style={{ opacity: 0.75, fontWeight: 'normal', marginLeft: 4 }}>{undatedCount}</span>
-                    </ToggleChip>
-                )}
+        <div style={xpToolbar({ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6 })}>
+            <div style={toolbarRow}>
+                <SearchField value={search} onChange={onSearch}
+                    placeholder="WO, order, item, variant..." width={220}
+                />
+                <span style={{ marginLeft: 'auto' }} />
                 <FilterChipBar
                     ariaLabel="Sort"
                     options={[{ value: 'date', label: 'By date' }, { value: 'readiness', label: 'By readiness' }]}
                     value={colSort ? '' : chipSort}
                     onChange={onChipSort}
                 />
-            </span>
-            {/* The queue's own grid, so it rides on the work order export grant. */}
-            <ColumnsButton table="work-queue" />
-            <ExportExcelButton<QueueRow> grant="work_order.export" filename="work-queue" fetchRows={fetchAll} disabled={!total} columns={[
-                { label: 'Work Order', value: r => r.work_order_code },
-                { label: 'MO', value: r => r.mo_code },
-                { label: 'Item Code', value: r => r.item_code },
-                { label: 'Item Name', value: r => r.item_name },
-                { label: 'Combo', value: r => r.combo_label },
-                { label: 'Size', value: r => r.size_label },
-                { label: 'Color', value: r => [r.color_code, r.color_name].filter(Boolean).join(' ') || r.color_label || r.labdip_variant_code },
-                { label: 'Work Centre', value: r => r.work_center_name },
-                { label: 'Qty', value: r => r.qty },
-                { label: 'Gating Material', value: r => r.substrate_item_code },
-                { label: 'Need', value: r => r.substrate_required_qty },
-                { label: 'Have', value: r => r.substrate_available_qty },
-                { label: 'Free pool', value: r => substrateFree(r) },
-                { label: 'Unit', value: r => r.substrate_uom },
-                { label: 'Scheduled', value: r => r.priority_date || r.target_start_date },
-                { label: 'Overdue', value: r => (r.is_overdue ? 'Yes' : null) },
-                { label: 'Verdict', value: r => r.verdict },
-                { label: 'Detail', value: r => r.verdict_detail },
-            ]} />
-            <i className="bi bi-info-circle" style={{ color: '#666', fontSize: 12 }}
-                title="Orders ready to start at each work centre. Material is allocated in scheduled order, so two orders never claim the same stock." />
+                {/* The queue's own grid, so it rides on the work order export grant. */}
+                <ColumnsButton table="work-queue" />
+                <ExportExcelButton<QueueRow> grant="work_order.export" filename="work-queue" fetchRows={fetchAll} disabled={!total} columns={[
+                    { label: 'Work Order', value: r => r.work_order_code },
+                    { label: 'MO', value: r => r.mo_code },
+                    { label: 'Item Code', value: r => r.item_code },
+                    { label: 'Item Name', value: r => r.item_name },
+                    { label: 'Combo', value: r => r.combo_label },
+                    { label: 'Size', value: r => r.size_label },
+                    { label: 'Color', value: r => [r.color_code, r.color_name].filter(Boolean).join(' ') || r.color_label || r.labdip_variant_code },
+                    { label: 'Work Centre', value: r => r.work_center_name },
+                    { label: 'Qty', value: r => r.qty },
+                    { label: 'Gating Material', value: r => r.substrate_item_code },
+                    { label: 'Need', value: r => r.substrate_required_qty },
+                    { label: 'Have', value: r => r.substrate_available_qty },
+                    { label: 'Free pool', value: r => substrateFree(r) },
+                    { label: 'Unit', value: r => r.substrate_uom },
+                    { label: 'Scheduled', value: r => r.priority_date || r.target_start_date },
+                    { label: 'Overdue', value: r => (r.is_overdue ? 'Yes' : null) },
+                    { label: 'Verdict', value: r => r.verdict },
+                    { label: 'Detail', value: r => r.verdict_detail },
+                ]} />
+                <i className="bi bi-info-circle" style={{ color: '#666', fontSize: 12 }}
+                    title="Orders ready to start at each work centre. Material is allocated in scheduled order, so two orders never claim the same stock." />
+            </div>
+            <div style={toolbarRow}>
+                {materials.length > 0 && (
+                    <ToggleChip on={showMaterials} onClick={() => setShowMaterials(v => !v)}
+                        title="Stock behind this queue: on hand, claimed by orders, free and short, per gating material">
+                        <i className="bi bi-box-seam" style={{ marginRight: 4 }} />
+                        Material
+                        {shortMaterials > 0 && (
+                            <span style={{ color: showMaterials ? undefined : statusColor('SHORT'), fontWeight: 'bold', marginLeft: 4 }}>
+                                {shortMaterials} short
+                            </span>
+                        )}
+                    </ToggleChip>
+                )}
+                {VERDICT_GROUPS.map(g => {
+                    const opts = g.verdicts.filter(v => counts[v]);
+                    return opts.length > 0 && (
+                        <FilterChipBar
+                            key={g.verdicts[0]}
+                            options={opts.map(v => ({
+                                value: v, count: counts[v], tone: g.tone, title: VERDICT_HELP[v],
+                                label: (
+                                    <>
+                                        <span style={{ color: statusColor(v), marginRight: 4 }}>●</span>
+                                        {v.replace(/_/g, ' ')}
+                                    </>
+                                ),
+                            }))}
+                            value={verdict}
+                            onChange={onVerdict}
+                        />
+                    );
+                })}
+                <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {overdueCount > 0 && (
+                        <ToggleChip on={overdueOnly} onClick={onOverdueOnly}
+                            title="Only orders past their planned date and not yet started">
+                            <span style={{ color: overdueOnly ? undefined : statusColor('SHORT'), fontWeight: 'bold' }}>
+                                Overdue
+                            </span>
+                            <span style={{ opacity: 0.75, fontWeight: 'normal', marginLeft: 4 }}>{overdueCount}</span>
+                        </ToggleChip>
+                    )}
+                    {/* Said out loud rather than implied: an undated row is queued by order
+                        entry (FIFO), not by schedule. Click to list them so they get dates. */}
+                    {undatedCount > 0 && (
+                        <ToggleChip on={undatedOnly} onClick={onUndatedOnly}
+                            title="No planned date — these rows are ordered by when the order was created, not by schedule. Set target dates on the work order or its MO to place them properly. Click to list them.">
+                            <span style={{ color: undatedOnly ? undefined : '#7a4a00', fontWeight: 'bold' }}>No date</span>
+                            <span style={{ opacity: 0.75, fontWeight: 'normal', marginLeft: 4 }}>{undatedCount}</span>
+                        </ToggleChip>
+                    )}
+                </span>
+            </div>
         </div>
     );
 
