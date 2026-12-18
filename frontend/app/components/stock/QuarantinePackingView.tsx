@@ -560,7 +560,7 @@ export default function QuarantinePackingView() {
         );
     };
 
-    const COL_COUNT = 11;
+    const COL_COUNT = 12;
     const LOT_COL_COUNT = 10;   // 9 data columns + the select checkbox
 
     // ── Decided-day banding ───────────────────────────────────────────────────
@@ -578,6 +578,25 @@ export default function QuarantinePackingView() {
         const [ty, tm, td] = dayKey(new Date().toISOString()).split('-').map(Number);
         return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000);
     };
+    // "Sep 16, 2026 · 93 days" — amber from a week on while the stock is still held.
+    const inQuarantine = (at: string | null | undefined, held: boolean) => {
+        if (!at) return '—';
+        const days = daysSince(at);
+        const warn = days >= 7 && held;
+        return (
+            <span title={`Entered quarantine ${dayLabel(at)} ${tzTime(at)}`}>
+                {dayLabel(at)}{' '}
+                <span style={{ color: warn ? '#b8860b' : '#999', fontSize: 10, fontWeight: warn ? 'bold' : undefined }}>
+                    · {days} day{days === 1 ? '' : 's'}
+                </span>
+            </span>
+        );
+    };
+    // A group's longest wait: its oldest lot still on hand, so the row shows it unopened.
+    const oldestEntered = (g: Group) => g.lots
+        .filter(l => !l.packed && l.entered_at)
+        .map(l => l.entered_at as string)
+        .sort()[0] ?? null;
 
     const lotSections = useCallback((g: Group) => {
         const awaiting: Lot[] = [];
@@ -862,17 +881,7 @@ export default function QuarantinePackingView() {
                             </td>
                             <td style={{ ...lotTd, ...dim }}>{locPath(l.location_id) || l.location_name || '—'}</td>
                             <td style={{ ...lotTd, whiteSpace: 'nowrap', ...dim }}>
-                                {l.entered_at ? (() => {
-                                    const days = daysSince(l.entered_at);
-                                    return (
-                                        <span title={`Entered quarantine ${dayLabel(l.entered_at)} ${tzTime(l.entered_at)}`}>
-                                            {dayLabel(l.entered_at)}{' '}
-                                            <span style={{ color: days >= 7 && !l.packed ? '#b8860b' : '#999', fontSize: 10, fontWeight: days >= 7 && !l.packed ? 'bold' : undefined }}>
-                                                · {days} day{days === 1 ? '' : 's'}
-                                            </span>
-                                        </span>
-                                    );
-                                })() : '—'}
+                                {inQuarantine(l.entered_at, !l.packed)}
                             </td>
                             <td style={{ ...lotTd, ...dim }}>
                                 {l.quarantine_status
@@ -971,6 +980,8 @@ export default function QuarantinePackingView() {
                 { label: 'Qty Held', value: g => g.qty_total },
                 { label: 'Released', value: g => g.qty_released },
                 { label: 'Claimed', value: g => g.qty_claimed },
+                { label: 'In Quarantine Since', value: g => { const at = oldestEntered(g); return at ? dayLabel(at) : ''; } },
+                { label: 'Days in Quarantine', value: g => { const at = oldestEntered(g); return at ? daysSince(at) : ''; } },
                 { label: 'UOM', value: g => g.uom },
                 { label: 'Status', value: g => g.rollup_status },
             ]} />
@@ -994,6 +1005,7 @@ export default function QuarantinePackingView() {
                         <th style={{ ...lvTh(), width: 70, textAlign: 'right' }}>Lots</th>
                         <th style={{ ...lvTh(), width: 120, textAlign: 'right' }}>Qty Held</th>
                         <th style={{ ...lvTh(), width: 120, textAlign: 'right' }}>Released</th>
+                        <th style={{ ...lvTh(), width: 150 }}>In quarantine</th>
                         <th style={{ ...lvTh(), width: 140 }}>Status</th>
                         <th style={{ ...lvTh(), width: 110, borderRight: 'none' }}>Pack</th>
                     </tr>
@@ -1106,6 +1118,9 @@ export default function QuarantinePackingView() {
                                         color: allReleased ? '#2d7a2d' : g.qty_released > 0 ? '#9a6a00' : '#999',
                                     }}>
                                         {fmtQty(g.qty_released)}
+                                    </td>
+                                    <td style={{ ...lvTd(), whiteSpace: 'nowrap' }} title="The oldest lot still held">
+                                        {inQuarantine(oldestEntered(g), true)}
                                     </td>
                                     <td style={lvTd()}>
                                         <StatusChip
