@@ -12,22 +12,22 @@ export default function SamplesPage() {
     const { showToast } = useToast();
     const { confirm } = useConfirm();
 
+    // The photo and design file go up after the request itself is saved — on create
+    // AND on edit (edit used to drop a newly picked file without a word).
+    const uploadSampleFiles = (id: string, completionImage?: File, designPdf?: File) => Promise.all(
+        ([[completionImage, 'completion-image'], [designPdf, 'design-pdf']] as const)
+            .filter(([f]) => f)
+            .map(([f, path]) => {
+                const fd = new FormData();
+                fd.append('file', f as File);
+                return authFetch(`${API_BASE}/samples/${id}/${path}`, { method: 'POST', body: fd });
+            }));
+
     const handleCreateSample = async (p: any, completionImage?: File, designPdf?: File) => {
         const res = await authFetch(`${API_BASE}/samples`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
         if (!res.ok) return;
         const created = await res.json();
-        const uploads: Promise<any>[] = [];
-        if (completionImage) {
-            const fd = new FormData();
-            fd.append('file', completionImage);
-            uploads.push(authFetch(`${API_BASE}/samples/${created.id}/completion-image`, { method: 'POST', body: fd }));
-        }
-        if (designPdf) {
-            const fd = new FormData();
-            fd.append('file', designPdf);
-            uploads.push(authFetch(`${API_BASE}/samples/${created.id}/design-pdf`, { method: 'POST', body: fd }));
-        }
-        if (uploads.length) await Promise.all(uploads);
+        await uploadSampleFiles(created.id, completionImage, designPdf);
         refreshSamples();
     };
 
@@ -53,9 +53,10 @@ export default function SamplesPage() {
         refreshSamples();
     };
 
-    const handleEditSample = async (id: string, p: any) => {
+    const handleEditSample = async (id: string, p: any, completionImage?: File, designPdf?: File) => {
         const res = await authFetch(`${API_BASE}/samples/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
         if (!res.ok) return;
+        await uploadSampleFiles(id, completionImage, designPdf);
         refreshSamples();
         showToast('Sample request updated', 'success');
     };
