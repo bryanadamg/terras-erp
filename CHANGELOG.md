@@ -26,6 +26,7 @@ on `main`:
 ### Fixed
 - Knitting machines such as crochet show on the Weaving Monitor again, and their logs make greige lots and draw from mounted warp beams like weaving looms
 - The Colours list search finds a colour by its source item or lab dip code
+- A sales order's Production Lineage shows each order's colour, combo and size, so sibling orders of one run no longer look identical
 
 ## [1.29.0] - 2026-12-18
 
