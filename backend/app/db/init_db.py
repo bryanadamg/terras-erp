@@ -285,7 +285,6 @@ def seed_operations(db):
         from app.models.routing import Operation
         system_ops = [
             {"code": "BEAMING",   "name": "Beaming",   "description": "Yarn beaming process"},
-            {"code": "WARPING",   "name": "Warping",   "description": "Yarn warping onto beam"},
             {"code": "WEAVING",   "name": "Weaving",   "description": "Fabric weaving on loom"},
             {"code": "DYEING",    "name": "Dyeing",    "description": "Fabric dyeing process"},
             {"code": "SETTING",   "name": "Setting",   "description": "Heat setting after dyeing"},

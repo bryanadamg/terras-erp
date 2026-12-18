@@ -96,6 +96,42 @@ def join_size(name: str | None, measurement: str | None) -> str | None:
     return f"{nm} {m}" if m.startswith("(") else f"{nm}-{m}"
 
 
+async def search_words(db: AsyncSession, search: str | None) -> list[tuple[str, bool]]:
+    """A list search split into words, each flagged True when it IS a size name.
+
+    Every word must match somewhere on a row ("JC 81-0627/40 NS L ORANGE"), and a
+    size word filters on size alone: "L" would otherwise hit every MO/WO code
+    ending "-XL" and any text with an L in it.
+    """
+    from app.models.size import Size
+    words = (search or "").split()
+    if not words:
+        return []
+    sizes = {n.lower() for n in (await db.execute(
+        select(Size.name).where(func.lower(Size.name).in_([w.lower() for w in words]))
+    )).scalars()}
+    return [(w, w.lower() in sizes) for w in words]
+
+
+def lot_size_clause(word: str, is_size: bool):
+    """A lot's size (Batch.bom_size_snapshot) matching a search word: the whole
+    size name for a size word, else the start of its chip ("L-72")."""
+    from app.models.batch import Batch
+    snap = Batch.bom_size_snapshot
+    name = func.coalesce(snap["size_name"].as_string(), snap["label"].as_string())
+    if is_size:
+        return func.lower(name) == word.lower()
+    return func.concat(name, "-", snap["target_measurement"].as_string()).ilike(f"{word}%")
+
+
+def size_label_matches(label: str | None, word: str, is_size: bool) -> bool:
+    """In-memory twin of lot_size_clause for an already-joined label ("L-72 (70-74)")."""
+    label = (label or "").lower()
+    if is_size:
+        return re.split(r"[-\s(]", label, maxsplit=1)[0] == word.lower()
+    return label.startswith(word.lower())
+
+
 # Fill a size snapshot's BLANK measurements from its live BOMSize. The snapshot
 # exists so a later BOM edit can't re-spec an in-flight lot — but a range entered
 # after the MO was cut is not a re-spec, it is the spec arriving late, and every

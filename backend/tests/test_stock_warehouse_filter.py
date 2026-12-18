@@ -60,3 +60,29 @@ def test_export_xlsx_is_the_filtered_set(client, auth_headers):
     q = rows[0].index("Qty")
     assert sorted(row[q] for row in rows[1:3]) == [1.5, 2]
     assert rows[-1][0] == "Total kg" and rows[-1][q] == 3.5
+
+
+def test_search_narrows_by_size_word_and_footer_totals_per_unit(client, auth_headers):
+    """"<item> L" is size L only — not XL, whose MO/WO codes end in "-XL" — and the
+    footer totals the hits per unit (client: how many of this item, size L?)."""
+    suffix = uuid.uuid4().hex[:6].upper()
+    _seed_tree(suffix)
+    loc_id = next(l["id"] for l in client.get("/api/locations", headers=auth_headers).json() if l["code"] == f"WHF-{suffix}")
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    item = client.post("/api/items", json={"code": f"SZ-{suffix}", "name": "Sz", "uom": "kg", "lot_tracked": True},
+                       headers=auth_headers).json()
+    sizes = {s["name"]: s["id"] for s in client.get("/api/sizes", headers=auth_headers).json()}
+    for n in ("L", "XL"):
+        if n not in sizes:
+            sizes[n] = client.post("/api/sizes", json={"name": n}, headers=auth_headers).json()["id"]
+    lots = {}
+    for n, qty in (("L", 2), ("XL", 5)):
+        r = client.post("/api/batches", json={"item_id": item["id"], "size_id": sizes[n], "qty": qty, "location_id": loc_id},
+                        headers=auth_headers)
+        assert r.status_code in (200, 201), r.text
+        lots[n] = r.json()["batch_number"]
+
+    r = client.get("/api/stock/balance/paginated", params={"search": f"{item['code']} l"}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert [b["batch_number"] for b in r.json()["items"]] == [lots["L"]]
+    assert r.json()["qty_totals"] == [{"uom": "kg", "qty": 2.0, "alt": False}]

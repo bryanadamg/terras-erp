@@ -198,7 +198,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
   // there's no Routing & Ops row to read a label from.
   // Same shared Tabs strip + 'ALL' sentinel pattern as InventoryView's category tabs.
   const LOT_TYPE_ICON: Record<string, string> = {
-    BEAMING: 'bi-record-circle', WARPING: 'bi-diagram-3', WEAVING: 'bi-layers',
+    COVERING: 'bi-bullseye', BEAMING: 'bi-record-circle', KNITTING: 'bi-diagram-3', WEAVING: 'bi-layers',
     DYEING: 'bi-droplet-half', SETTING: 'bi-thermometer-half', FINISHING: 'bi-check2-circle',
     GENERAL: 'bi-gear',
   };

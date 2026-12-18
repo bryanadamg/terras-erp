@@ -15,6 +15,20 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-18
+
+### Added
+- Stock On-Hand, Lots and Quarantine Packing search every typed word across item, size, colour and combo, so "<item> L ORANGE" narrows to that item in size L and Orange; a word that is a size name matches that size only, so L no longer pulls in XL
+- Stock On-Hand's footer totals the rows found per unit (kg, pcs, yard) and per carton alt unit (Pcs, Gross), not only kg
+- The work center Type list offers Knitting in place of the unused Warping, plus Covering; work centers typed Warping become Knitting
+- Quarantine Packing's order row shows when its oldest held lot entered quarantine and how many days ago, without opening the row, and the Excel export carries both
+- Every level of a BOM tree, not only the root, takes its own Product Sample Photo
+
+### Fixed
+- Editing a BOM shows its saved sample photo and design file instead of "No file chosen", so they no longer look unsaved
+- Editing a sample request uploads a newly picked sample photo or design file instead of silently dropping it, and shows the ones already saved
+- The unused Warping standard operation is no longer a locked system row, so it can be deleted, and the general Kartu Kerja layout is named for Knitting and Covering
+
 ## [1.28.0] - 2026-12-18
 
 ### Added

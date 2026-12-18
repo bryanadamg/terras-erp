@@ -289,7 +289,7 @@ export const KARTU_KERJA_DOC_TYPE_LABELS: Record<string, string> = {
     kartu_kerja_weaving: 'Kartu Kerja — Weaving / Tenun',
     kartu_kerja_beaming: 'Kartu Kerja — Beaming',
     kartu_kerja_dyeing: 'Kartu Kerja — Dyeing / Celup',
-    kartu_kerja_general: 'Kartu Kerja — General (Warping / Setting / Finishing)',
+    kartu_kerja_general: 'Kartu Kerja — General (Knitting / Covering / Setting / Finishing)',
 };
 
 export function docTypeForWorkCenter(workCenterType: any): string {

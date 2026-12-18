@@ -85,7 +85,7 @@ async def list_quarantine_statuses(
 
 @router.get("", response_model=QuarantineListResponse)
 async def list_quarantine_stock(
-    search: Optional[str] = Query(None, description="Matches MO / lot / item / SO code"),
+    search: Optional[str] = Query(None, description="Every word must match: MO / lot / item / SO code, colour, size, attribute value"),
     status: Optional[str] = Query(None, description="Filter to groups whose rollup equals this (e.g. OK, MIXED, NONE)"),
     include_packed: bool = Query(
         False,
@@ -528,19 +528,30 @@ async def list_quarantine_stock(
         grp.rollup_status = _rollup([l.quarantine_status for l in open_lots]) if open_lots else "PACKED"
         grp.lots.sort(key=lambda l: (l.batch_number or "~"))
 
-    if search:
-        needle = search.strip().lower()
+    # Every word must match the group or one of its lots; a size word ("L") matches
+    # the size alone, so "<item> L ORANGE" is that item, size L, Orange.
+    for word, is_size in await stock_service.search_words(db, search):
+        needle = word.lower()
 
         def _hit(*vals) -> bool:
             return any(needle in (v or "").lower() for v in vals)
 
-        items = [
-            g for g in items
-            if _hit(g.mo_code, g.sales_order_code, g.production_run_code, g.item_code, g.item_name,
-                    g.color_code, g.labdip_variant_code)
-            or any(_hit(l.batch_number, l.item_code, l.color_code, l.labdip_variant_code, l.wo_code,
-                        l.claimed_by_order_code) for l in g.lots)
-        ]
+        def _lot_hit(l) -> bool:
+            size = stock_service._bom_size_label(l.bom_size_snapshot)
+            if is_size:
+                return stock_service.size_label_matches(size, word, True)
+            return (_hit(l.batch_number, l.item_code, l.color_code, l.color_name, l.labdip_variant_code, l.wo_code,
+                         l.claimed_by_order_code, *(a.value for a in (l.variant_attributes or [])))
+                    or stock_service.size_label_matches(size, word, False))
+
+        def _group_hit(g) -> bool:
+            if is_size:
+                return stock_service.size_label_matches(g.size_label, word, True)
+            return (_hit(g.mo_code, g.sales_order_code, g.production_run_code, g.item_code, g.item_name,
+                         g.color_code, g.color_name, g.labdip_variant_code)
+                    or stock_service.size_label_matches(g.size_label, word, False))
+
+        items = [g for g in items if _group_hit(g) or any(_lot_hit(l) for l in g.lots)]
     if status:
         wanted = status.strip().upper()
         items = [g for g in items if g.rollup_status == wanted]

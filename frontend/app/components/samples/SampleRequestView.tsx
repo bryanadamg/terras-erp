@@ -528,7 +528,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
           colors: newSample.colors.filter(c => c.name.trim() !== ''),
       };
       if (editingSample) {
-          onEditSample(editingSample.id, payload);
+          onEditSample(editingSample.id, payload, completionImageFile || undefined, designPdfFile || undefined);
       } else {
           onCreateSample(payload, completionImageFile || undefined, designPdfFile || undefined);
       }
@@ -1016,11 +1016,11 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                                            Browse…
                                        </button>
                                        <span style={{ fontFamily: xpFont, fontSize: 10, color: '#444' }}>
-                                           {completionImageFile ? completionImageFile.name : 'No file chosen'}
+                                           {completionImageFile ? completionImageFile.name : editingSample?.completion_image_url ? 'Saved photo' : 'No file chosen'}
                                        </span>
                                    </div>
-                                   {completionImagePreviewUrl && (
-                                       <img src={completionImagePreviewUrl}
+                                   {(completionImagePreviewUrl || editingSample?.completion_image_url) && (
+                                       <img src={completionImagePreviewUrl || `${STATIC_BASE}${editingSample.completion_image_url}`}
                                             style={{ marginTop: 4, maxHeight: 72, maxWidth: '100%', border: '1px solid #b0a898', display: 'block' }}
                                             alt="Preview" />
                                    )}
@@ -1036,7 +1036,9 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                                            Browse…
                                        </button>
                                        <span style={{ fontFamily: xpFont, fontSize: 10, color: '#444' }}>
-                                           {designPdfFile ? designPdfFile.name : 'No file chosen'}
+                                           {designPdfFile ? designPdfFile.name : editingSample?.design_pdf_url
+                                               ? <a href={`${STATIC_BASE}${editingSample.design_pdf_url}`} target="_blank" rel="noreferrer">Saved file</a>
+                                               : 'No file chosen'}
                                        </span>
                                    </div>
                                </div>

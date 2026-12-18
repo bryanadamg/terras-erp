@@ -140,7 +140,7 @@ export const woHasStaging = (wo: any) =>
 export const woScanStages = (wo: any) => SCAN_STAGE_WC_TYPES.includes(wcType(wo));
 
 // Shop-floor order: yarn → loom → vessel → stenter → carton. Types not listed sort after.
-const CENTER_TYPE_FLOW = ['BEAMING', 'WARPING', 'WEAVING', 'TENUN', 'DYEING', 'CELUP', 'SETTING', 'FINISHING', 'CUTTING', 'PACKING', 'GENERAL'];
+const CENTER_TYPE_FLOW = ['COVERING', 'BEAMING', 'KNITTING', 'WEAVING', 'TENUN', 'DYEING', 'CELUP', 'SETTING', 'FINISHING', 'CUTTING', 'PACKING', 'GENERAL'];
 export const centerTypeRank = (t?: string | null) => {
     const i = CENTER_TYPE_FLOW.indexOf((t || '').trim().toUpperCase());
     return i < 0 ? CENTER_TYPE_FLOW.length : i;

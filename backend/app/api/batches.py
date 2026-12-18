@@ -9,7 +9,7 @@ from app.models.packing import PackingOrder
 from app.models.manufacturing import MOCompletion, MOCompletionItem
 from app.models.item import Item
 from app.services.item_service import category_scope_clause, category_scope_ids, require_category_scope
-from app.models.stock_balance import StockBalance
+from app.models.stock_balance import StockBalance, stock_balance_values
 from app.models.location import Location
 from app.models.work_order import WorkOrder
 from app.models.routing import WorkCenter
@@ -731,7 +731,7 @@ async def list_batches(
 @router.get("/paginated", response_model=PaginatedBatchResponse)
 async def list_batches_paginated(
     item_id: uuid.UUID | None = Query(None),
-    search: str | None = Query(None, description="Matches lot number, supplier lot, or item code/name"),
+    search: str | None = Query(None, description="Every word must match: lot number, supplier lot, item code/name, origin WO/MO/PR/SO/PO code, colour, size, attribute value"),
     status: str | None = Query(None, description="'active' (remaining > 0) or 'depleted' (0 remaining); None = all"),
     location_id: list[str] | None = Query(None, description="Filter to lots with current stock at any of these leaf location ids (caller expands warehouse/zone → descendants). Repeat the param or pass one comma-separated list."),
     category_id: str | None = Query(None, description="Item category id, or comma-separated ids (a category plus its descendants — caller expands the tree, same contract as /stock/balance/paginated)"),
@@ -820,8 +820,13 @@ async def list_batches_paginated(
             filters.append(Batch.id.in_(active_keys))
         else:
             filters.append(Batch.id.not_in(active_keys))
-    if search:
-        pattern = f"%{search.strip()}%"
+    # Every word must match somewhere on the lot; a size word filters on size alone
+    # (stock_service.search_words), so "<item> L NAVY" is that item, size L, Navy.
+    for word, is_size in await stock_service.search_words(db, search):
+        if is_size:
+            filters.append(stock_service.lot_size_clause(word, True))
+            continue
+        pattern = f"%{word}%"
         # Production-origin codes: a lot's WO / MO / PR / SO identity is derived
         # (source_wo_id → WO → MO → PR/SO), not stored on the row, so match them
         # through the same chain _resolve_batch_origins displays.
@@ -842,6 +847,7 @@ async def list_batches_paginated(
                 | s_pr_so.po_number.ilike(pattern)
                 | Color.code.ilike(pattern)
                 | Color.customer_color_code.ilike(pattern)
+                | Color.name.ilike(pattern)
                 | ManufacturingOrder.labdip_variant_code.ilike(pattern)
             )
         )
@@ -851,7 +857,21 @@ async def list_batches_paginated(
             select(cast(StockBalance.batch_key, PG_UUID(as_uuid=True)))
             .join(Color, StockBalance.variant_key.like(func.concat("%c:", cast(Color.id, String))))
             .filter(StockBalance.batch_key != "",
-                    Color.code.ilike(pattern) | Color.customer_color_code.ilike(pattern))
+                    Color.code.ilike(pattern) | Color.customer_color_code.ilike(pattern) | Color.name.ilike(pattern))
+        )
+        # Combo / colour / other variant chips (_resolve_batch_variants): the
+        # producing MO's attribute values, else the ones in the lot's stock key.
+        attr_wo_ids = (
+            select(WorkOrder.id)
+            .join(manufacturing_order_values, manufacturing_order_values.c.manufacturing_order_id == WorkOrder.manufacturing_order_id)
+            .join(AttributeValue, AttributeValue.id == manufacturing_order_values.c.attribute_value_id)
+            .filter(AttributeValue.value.ilike(pattern))
+        )
+        attr_key_lots = (
+            select(cast(StockBalance.batch_key, PG_UUID(as_uuid=True)))
+            .join(stock_balance_values, stock_balance_values.c.balance_id == StockBalance.id)
+            .join(AttributeValue, AttributeValue.id == stock_balance_values.c.attribute_value_id)
+            .filter(StockBalance.batch_key != "", AttributeValue.value.ilike(pattern))
         )
         # Received lots show the PO they came in on (_resolve_gr_origins).
         po_lots = (
@@ -881,6 +901,9 @@ async def list_batches_paginated(
             )
             | Batch.source_wo_id.in_(origin_wo_ids)
             | Batch.id.in_(key_color_lots)
+            | Batch.source_wo_id.in_(attr_wo_ids)
+            | Batch.id.in_(attr_key_lots)
+            | stock_service.lot_size_clause(word, False)
             | Batch.id.in_(po_lots)
             | Batch.id.in_(staged_lots)
         )

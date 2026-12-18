@@ -602,7 +602,8 @@ export function StatusCountPill({ status, count, label, title }: {
 // and the BOM list — do not hand-copy this palette per view.
 const WC_CHIP: Record<string, { background: string; color: string; borderColor: string }> = {
     BEAMING:   { background: '#fce8ff', color: '#660088', borderColor: '#dda8f0' },
-    WARPING:   { background: '#fff3cc', color: '#664400', borderColor: '#f0d888' },
+    KNITTING:  { background: '#fff3cc', color: '#664400', borderColor: '#f0d888' },
+    COVERING:  { background: '#d8f4f0', color: '#00594f', borderColor: '#9ed8cf' },
     DYEING:    { background: '#cce4ff', color: '#004b99', borderColor: '#99c4ee' },
     SETTING:   { background: '#ffeacc', color: '#994d00', borderColor: '#e8c488' },
     WEAVING:   { background: '#e8d8ff', color: '#440099', borderColor: '#c4a8ee' },
