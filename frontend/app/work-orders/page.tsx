@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import WorkOrderListView from '../components/manufacturing/WorkOrderListView';
-import { centerTypesOf } from '../components/shared/workCenterTree';
+import { centerTypeTabs } from '../components/shared/workCenterTree';
 import { useRememberedTab } from '../hooks/useRememberedTab';
 import { useData } from '../context/DataContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -31,7 +31,7 @@ export default function WorkOrdersPage() {
     const [filterComponentId, setFilterComponentId] = useState('');
     const [filterUnprinted, setFilterUnprinted] = useState(false);
     // Tabs are the work-center master's types, so the valid set arrives with the data.
-    const tabKeys = useMemo(() => ['ALL', ...centerTypesOf(workCenters)], [workCenters]);
+    const tabKeys = useMemo(() => ['ALL', ...centerTypeTabs(workCenters).map(t => t.key)], [workCenters]);
     const [activeTab, setActiveTab] = useRememberedTab('work-orders', 'ALL', tabKeys);
 
     // Deep link from another screen: /work-orders?wo=WO-1234 lands with the list

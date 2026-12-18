@@ -1,3 +1,4 @@
+import type { TabDef } from './Tabs';
 // Work-center tree helpers (TYPE -> GROUP -> MACHINE).
 //
 // The GROUP tier is optional, so depth cannot be read off parent_id: a group and a
@@ -151,14 +152,25 @@ export const centerTypeRank = (t?: string | null) => {
     return i < 0 ? CENTER_TYPE_FLOW.length : i;
 };
 
-/** Distinct center types in the work-center master, in shop-floor order — the type
- *  chips on Work Queue and Work Orders, so an install's own types (CELUP, KNITTING…)
- *  each get one. Types not in the flow fall after, alphabetically. */
-export const centerTypesOf = (workCenters: any[] | null | undefined): string[] => {
-    const seen = new Set<string>();
-    (workCenters || []).forEach((wc: any) => {
-        const t = (wc.center_type || '').trim();
-        if (t) seen.add(t.toUpperCase());
-    });
-    return Array.from(seen).sort((a, b) => centerTypeRank(a) - centerTypeRank(b) || a.localeCompare(b));
+// Icons only — WorkCenter carries no icon field. Unlisted types get a gear.
+const CENTER_TYPE_ICON: Record<string, string> = {
+    COVERING: 'bi-bullseye', BEAMING: 'bi-record-circle', KNITTING: 'bi-diagram-3', WEAVING: 'bi-layers',
+    DYEING: 'bi-droplet-half', SETTING: 'bi-thermometer-half', FINISHING: 'bi-check2-circle',
+    CUTTING: 'bi-scissors', PACKING: 'bi-box-seam', GENERAL: 'bi-gear',
 };
+
+/** One tab per center type in the work-center master, in shop-floor order, labelled
+ *  with the TYPE node's own name from Routing — so a type the client adds gets a tab
+ *  everywhere at once. Shared by Work Orders, Work Queue and Lots. */
+export const centerTypeTabs = (workCenters: any[] | null | undefined): TabDef<string>[] => {
+    const names = new Map<string, string>();
+    (workCenters || []).forEach((wc: any) => {
+        const t = (wc.center_type || '').trim().toUpperCase();
+        if (t && (!names.has(t) || isTypeWC(wc))) names.set(t, isTypeWC(wc) && wc.name ? wc.name : t);
+    });
+    return Array.from(names.keys())
+        .sort((a, b) => centerTypeRank(a) - centerTypeRank(b) || a.localeCompare(b))
+        .map(t => ({ key: t, label: names.get(t)!, icon: CENTER_TYPE_ICON[t] || 'bi-gear' }));
+};
+
+export const ALL_TYPES_TAB: TabDef<string> = { key: 'ALL', label: 'All', icon: 'bi-collection' };

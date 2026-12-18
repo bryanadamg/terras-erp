@@ -8,7 +8,8 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { ShellWindow, SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
-import { centerTypesOf } from '../shared/workCenterTree';
+import { ALL_TYPES_TAB, centerTypeTabs } from '../shared/workCenterTree';
+import { Tabs } from '../shared/Tabs';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
@@ -249,7 +250,7 @@ export default function WorkQueueView() {
 
     // Center-type tabs come from the work-center master, not a hardcoded list —
     // an install that renamed DYEING to CELUP still gets its own tab.
-    const centerTypes = useMemo(() => centerTypesOf(workCenters), [workCenters]);
+    const typeTabs = useMemo(() => [ALL_TYPES_TAB, ...centerTypeTabs(workCenters)], [workCenters]);
 
     // Page window, the debounced search box, the loading flag and the stale-response
     // race guard all come from the shared hook (context/usePaginatedList.ts). The queue
@@ -295,7 +296,7 @@ export default function WorkQueueView() {
     // No setPage(1) in any of these — the hook restarts at page 1 whenever a param
     // changes, which is also what keeps the two from drifting out of step.
     const onCenterType = (v: string) => {
-        setCenterType(v === centerType ? '' : v);
+        setCenterType(v === 'ALL' ? '' : v);
         setExpanded(null);
     };
     const onVerdict = (v: string) => setVerdict(v === verdict ? '' : v);
@@ -314,11 +315,6 @@ export default function WorkQueueView() {
         <div style={xpToolbar({ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' })}>
             <SearchField value={search} onChange={onSearch}
                 placeholder="WO, order, item, variant..." width={220}
-            />
-            <FilterChipBar
-                options={centerTypes.map(t => ({ value: t, label: t }))}
-                value={centerType}
-                onChange={onCenterType}
             />
             <ToolbarCount right>
                 {startable} startable · {blocked} blocked · {unreleasedCount} need a work order · {total} shown
@@ -607,6 +603,8 @@ export default function WorkQueueView() {
 
     return (
         <ShellWindow fill="page" className="fade-in">
+            {/* Center-type tabs — same set and order as Work Orders' (centerTypeTabs). */}
+            <Tabs<string> tabs={typeTabs} activeKey={centerType || 'ALL'} onChange={onCenterType} />
             {Toolbar}
             {Object.keys(counts).length > 0 && VerdictBar}
             {UndatedNotice}
