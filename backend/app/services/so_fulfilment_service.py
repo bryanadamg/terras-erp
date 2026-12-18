@@ -678,6 +678,7 @@ _WO_RUNNING = "IN_PROGRESS"
 # An MO with no work orders at all can only be read off its own status; DELIVERED
 # means the planned qty was met and the order merely isn't closed yet.
 _MO_DONE = ("COMPLETED", "DELIVERED")
+DYE_CENTER_TYPES = ("DYEING", "CELUP")
 
 
 def _stage_label(wo) -> str | None:
@@ -764,6 +765,23 @@ def _mo_progress_node(mo, made: float = 0.0) -> dict:
     }
 
 
+def _edit_locks(mo, node: dict) -> dict:
+    """What a sales-order edit may still change on the line behind this root MO.
+
+    `started`: anything made in its tree, so the ordered qty is fixed. `color_locked`:
+    the root (dyed) output or its dyeing step has begun. Greige and beams below it
+    are undyed, so until then the shade can still move.
+    """
+    return {
+        "started": node["made"] > 0 or any(c["made"] > 0 for c in node["components"]),
+        "color_locked": node["made"] > 0 or any(
+            w.status not in ("PENDING", "CANCELLED")
+            and (w.work_center.center_type if w.work_center else "") in DYE_CENTER_TYPES
+            for w in (mo.work_orders or [])
+        ),
+    }
+
+
 def _fold_components(node: dict, comps: list) -> dict:
     """Fold pegged component output into the order's headline percentage.
 
@@ -845,6 +863,8 @@ def _aggregate_mo_progress(nodes: list) -> dict:
         "components_total": sum(n["components_total"] for n in nodes),
         "current_stage": lead["current_stage"] if lead else None,
         "current_stage_running": bool(lead and lead["current_stage_running"]),
+        "started": any(n.get("started") for n in nodes),
+        "color_locked": any(n.get("color_locked") for n in nodes),
         "mos": nodes,
     }
 
@@ -1021,6 +1041,7 @@ async def mo_progress_map(db: AsyncSession, so_ids: list) -> dict:
             _mo_progress_node(mo, made_by_mo.get(mo.id, 0.0)),
             _component_coverage(mo.id, edges, info, made_by_mo),
         )
+        node.update(_edit_locks(mo, node))
         for r in claimants:
             by_line.setdefault(str(r[0]), []).append(node)
 

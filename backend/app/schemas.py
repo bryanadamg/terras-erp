@@ -1941,6 +1941,9 @@ class SalesOrderLineCreate(BaseModel):
     labdip_item_id: UUID | None = None
     # Customer hasn't supplied the physical swatch yet. Display-only flag.
     no_color_swatch: bool = False
+    # Edit only: the saved line this row was loaded from, so a changed shade can be
+    # carried onto that line's MOs and its packing/allocation links kept.
+    id: UUID | None = None
 
 class BatchVariantAttr(BaseModel):
     """One variant attribute value of the MO that produced a lot (Combo, Colors, …) —
@@ -2027,6 +2030,10 @@ class SOLineMOProgress(BaseModel):
     pct: int = 0
     current_stage: str | None = None
     current_stage_running: bool = False
+    # Edit gates: `started` = anything made behind the line (qty is then fixed);
+    # `color_locked` = the dyed output or its dyeing step has begun.
+    started: bool = False
+    color_locked: bool = False
     mos: list[SOLineMO] = []
 
 class SalesOrderLineResponse(SalesOrderLineCreate):
