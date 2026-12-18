@@ -325,6 +325,9 @@ export default function WorkQueueView() {
 
     const Toolbar = (
         <div style={xpToolbar({ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' })}>
+            {/* Search with the Material button stacked under it, so the right end of
+                the row stays Columns / Export. */}
+            <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
             <SearchField value={search} onChange={onSearch}
                 placeholder="WO, order, item, variant..." width={220}
             />
@@ -340,6 +343,7 @@ export default function WorkQueueView() {
                     )}
                 </ToggleChip>
             )}
+            </span>
             {VERDICT_GROUPS.map(g => {
                 const opts = g.verdicts.filter(v => counts[v]);
                 return opts.length > 0 && (
