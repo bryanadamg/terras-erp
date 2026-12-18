@@ -145,3 +145,15 @@ export const centerTypeRank = (t?: string | null) => {
     const i = CENTER_TYPE_FLOW.indexOf((t || '').trim().toUpperCase());
     return i < 0 ? CENTER_TYPE_FLOW.length : i;
 };
+
+/** Distinct center types in the work-center master, in shop-floor order — the type
+ *  chips on Work Queue and Work Orders, so an install's own types (CELUP, KNITTING…)
+ *  each get one. Types not in the flow fall after, alphabetically. */
+export const centerTypesOf = (workCenters: any[] | null | undefined): string[] => {
+    const seen = new Set<string>();
+    (workCenters || []).forEach((wc: any) => {
+        const t = (wc.center_type || '').trim();
+        if (t) seen.add(t.toUpperCase());
+    });
+    return Array.from(seen).sort((a, b) => centerTypeRank(a) - centerTypeRank(b) || a.localeCompare(b));
+};

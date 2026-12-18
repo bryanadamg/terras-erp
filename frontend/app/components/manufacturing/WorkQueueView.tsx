@@ -8,7 +8,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { ShellWindow, SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
-import { centerTypeRank } from '../shared/workCenterTree';
+import { centerTypesOf } from '../shared/workCenterTree';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
@@ -249,15 +249,7 @@ export default function WorkQueueView() {
 
     // Center-type tabs come from the work-center master, not a hardcoded list —
     // an install that renamed DYEING to CELUP still gets its own tab.
-    const centerTypes = useMemo(() => {
-        const seen = new Set<string>();
-        (workCenters || []).forEach((wc: any) => {
-            const t = (wc.center_type || '').trim();
-            if (t) seen.add(t.toUpperCase());
-        });
-        // Production flow order; any type not listed falls after, alphabetically.
-        return Array.from(seen).sort((a, b) => centerTypeRank(a) - centerTypeRank(b) || a.localeCompare(b));
-    }, [workCenters]);
+    const centerTypes = useMemo(() => centerTypesOf(workCenters), [workCenters]);
 
     // Page window, the debounced search box, the loading flag and the stale-response
     // race guard all come from the shared hook (context/usePaginatedList.ts). The queue

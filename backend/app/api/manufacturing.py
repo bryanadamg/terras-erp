@@ -19,7 +19,7 @@ from app.models.production_run import ProductionRun
 from app.services import (
     stock_service, audit_service, kpi_service, beam_service, mrp_service,
     work_center_service, so_fulfilment_service, reject_service, weaving_service,
-    staging_service, dyeing_run_service,
+    staging_service, dyeing_run_service, work_queue_service,
 )
 from app.services.netting_service import Availability, preview_mo
 from app.schemas import (
@@ -980,27 +980,8 @@ async def list_work_orders_flat(
             work_center_service.subtree_ids_query(group_id)
         ))
     if center_type:
-        ct = center_type.upper()
-        alias_map = {
-            "BEAMING": ["BEAMING"],
-            "WEAVING": ["WEAVING", "TENUN"],
-            "DYEING": ["DYEING", "CELUP"],
-            "SETTING": ["SETTING"],
-        }
-        if ct == "OTHERS":
-            # Complement of every tabbed type — keep in sync with alias_map above,
-            # or a type gets counted on two tabs at once.
-            named_subq = select(WorkCenter.id).where(
-                func.upper(WorkCenter.center_type).in_([t for ts in alias_map.values() for t in ts])
-            ).scalar_subquery()
-            conditions.append(or_(
-                WorkOrderModel.work_center_id.is_(None),
-                WorkOrderModel.work_center_id.notin_(named_subq),
-            ))
-        else:
-            types = alias_map.get(ct, [ct])
-            wc_subq = select(WorkCenter.id).where(func.upper(WorkCenter.center_type).in_(types)).scalar_subquery()
-            conditions.append(WorkOrderModel.work_center_id.in_(wc_subq))
+        # Same type→machines resolution (aliases included) as the Work Queue, whose chips this page mirrors.
+        conditions.append(WorkOrderModel.work_center_id.in_(work_queue_service.center_type_ids_query(center_type)))
     if search and search.strip():
         like = f"%{search.strip()}%"
         terms = [
