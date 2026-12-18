@@ -49,7 +49,9 @@ from app.models.auth import User
 from app.models.batch import Batch, BatchConsumption, BeamMount
 from app.services import stock_service, work_center_service, reject_service
 
-WEAVING_TYPES = {"WEAVING", "TENUN"}
+# Loom-like types: warp beams mount on the machine, output is a GRG- greige lot, and
+# the machine shows on the Weaving Monitor. KNITTING covers crochet machines.
+WEAVING_TYPES = {"WEAVING", "TENUN", "KNITTING"}
 
 
 async def is_weaving_wo(db: AsyncSession, wo: WorkOrder) -> bool:

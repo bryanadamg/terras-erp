@@ -111,8 +111,13 @@ export function machinesOfCenterType(workCenters: any[], type: string): any[] {
 // type added to one and missed in another is why this is one constant.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Loom-like types — mount warp beams, log GRG- greige lots, show on the Weaving
+ *  Monitor. KNITTING covers crochet machines. Mirrors backend beam_service.WEAVING_TYPES. */
+export const LOOM_WC_TYPES = ['WEAVING', 'TENUN', 'KNITTING'];
+export const isLoomType = (t?: string | null) => LOOM_WC_TYPES.includes((t || '').trim().toUpperCase());
+
 /** Types whose WOs can stage without an explicit routing step. */
-const STAGE_WC_TYPES = ['WEAVING', 'TENUN', 'DYEING', 'CELUP', 'SETTING'];
+const STAGE_WC_TYPES = [...LOOM_WC_TYPES, 'DYEING', 'CELUP', 'SETTING'];
 
 /**
  * Types whose input arrives as labelled, individually-numbered units, so the floor
@@ -128,7 +133,7 @@ const STAGE_WC_TYPES = ['WEAVING', 'TENUN', 'DYEING', 'CELUP', 'SETTING'];
  * `BM-` lot numbers at BEAMING completion all along, so the only thing that was
  * missing was the branch. See BagScanStageModal.
  */
-export const SCAN_STAGE_WC_TYPES = ['DYEING', 'CELUP', 'SETTING', 'WEAVING', 'TENUN'];
+export const SCAN_STAGE_WC_TYPES = ['DYEING', 'CELUP', 'SETTING', ...LOOM_WC_TYPES];
 
 const wcType = (wo: any) => String(wo?.work_center_type || '').toUpperCase();
 

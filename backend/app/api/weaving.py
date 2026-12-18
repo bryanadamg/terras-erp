@@ -626,7 +626,7 @@ async def weaving_monitor(
     # discriminator.
     res = await db.execute(
         select(WorkCenter)
-        .where(WorkCenter.center_type == "WEAVING")
+        .where(func.upper(WorkCenter.center_type).in_(beam_service.WEAVING_TYPES))
         .where(func.upper(WorkCenter.node_type) == "MACHINE")
         .order_by(WorkCenter.code)
     )

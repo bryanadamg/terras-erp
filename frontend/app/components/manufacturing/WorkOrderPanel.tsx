@@ -12,7 +12,7 @@ import { useToast } from '../shared/Toast';
 import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useTimezone } from '../../context/TimezoneContext';
-import { centerTypeRank, isContainerWC, isMachineWC, isTypeWC, machinesUnderWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
+import { centerTypeRank, isContainerWC, isLoomType, LOOM_WC_TYPES, isMachineWC, isTypeWC, machinesUnderWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import TreeSelect, { buildLocationPickerTree } from '../shared/TreeSelect';
 import { STATUS_COLORS as STATUS_BORDER, workCenterChipStyle, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, CHIP_RADIUS, XP_BTN, xpBtn, LocationChip } from '../shared/xpTheme';
@@ -33,7 +33,7 @@ const byName = (a: any, b: any) =>
 
 // Lot-producing work centers — these WOs emit weighed bags (one bag = one lot),
 // so bag labels apply to them. Others only ever print a Kartu Kerja card.
-const LOT_WC_TYPES = ['WEAVING', 'TENUN', 'DYEING', 'CELUP', 'BEAMING', 'SETTING'];
+const LOT_WC_TYPES = [...LOOM_WC_TYPES, 'DYEING', 'CELUP', 'BEAMING', 'SETTING'];
 
 // Derive the print state for a WO row from its timestamps + completions.
 //  - cardPrinted: Kartu Kerja printed at least once.
@@ -164,7 +164,7 @@ export default function WorkOrderPanel({
         woScanStages(wo) && wo.status !== 'COMPLETED' && wo.status !== 'CANCELLED';
     // Weaving "staging" is really mounting a warp beam on the loom — a machine-level
     // action shared by every WO on that loom, so it gets its own wording.
-    const isWeaving = (wo: any) => ['WEAVING', 'TENUN'].includes((wo.work_center_type || '').toUpperCase());
+    const isWeaving = (wo: any) => isLoomType(wo.work_center_type);
     const [addingRow, setAddingRow] = useState(false);
     const [editId, setEditId] = useState<string | null>(null);
     const [form, setForm] = useState({ ...emptyForm });
@@ -301,7 +301,7 @@ export default function WorkOrderPanel({
             return;
         }
         const selectedWC = workCenters.find((w: any) => String(w.id) === String(wcId));
-        const isWeaving = (selectedWC?.center_type || '').toUpperCase() === 'WEAVING';
+        const isWeaving = isLoomType(selectedWC?.center_type);
         if (bomOperations.length > 0 && !form.bom_operation_id && !isWeaving) {
             showToast('Select the routing step this work order runs.', 'danger');
             return;

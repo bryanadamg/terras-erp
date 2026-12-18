@@ -949,7 +949,7 @@ async def list_work_orders_flat(
             .scalar_subquery()
         )
         lot_wc_subq = select(WorkCenter.id).where(
-            func.upper(WorkCenter.center_type).in_(["WEAVING", "TENUN", "DYEING", "CELUP", "BEAMING", "SETTING"])
+            func.upper(WorkCenter.center_type).in_([*beam_service.WEAVING_TYPES, "DYEING", "CELUP", "BEAMING", "SETTING"])
         ).scalar_subquery()
         labels_missing = and_(
             WorkOrderModel.work_center_id.in_(lot_wc_subq),
@@ -1631,7 +1631,7 @@ async def add_mo_completion(
         # peg to; for dyeing and setting it is what the staged input lots peg to —
         # without it every BatchConsumption row from a bag-fed step lands with
         # output_batch_id=None and the lineage of the fabric that came out dangles.
-        or wo_wc_type in ("WEAVING", "DYEING", "CELUP", "SETTING")
+        or wo_wc_type in beam_service.WEAVING_TYPES or wo_wc_type in ("DYEING", "CELUP", "SETTING")
     )
     output_batch = None
     if needs_output_lot:
@@ -1644,7 +1644,7 @@ async def add_mo_completion(
         # dyed vs. generic) — lineage itself is tracked via source_wo_id regardless.
         if is_beam_output:
             label, lot_prefix = "Beam", "BM"
-        elif wo_wc_type == "WEAVING":
+        elif wo_wc_type in beam_service.WEAVING_TYPES:
             label, lot_prefix = "Greige", "GRG"
         elif wo_wc_type in ("DYEING", "CELUP"):
             label, lot_prefix = "Dyed Lot", "DYE"
@@ -1786,7 +1786,7 @@ async def add_mo_completion(
             # FIFO from whatever is mounted on the loom, so the operator never picks
             # a beam and the UI offers no picker. Without this the check would fire
             # and block every weaving log.
-            if lt_codes and wo_wc_type in ("WEAVING", "TENUN"):
+            if lt_codes and wo_wc_type in beam_service.WEAVING_TYPES:
                 beam_ids = await beam_service.beam_item_ids(db, missing)
                 if beam_ids:
                     beam_res = await db.execute(
@@ -1870,7 +1870,7 @@ async def add_mo_completion(
     # stays lotted so BatchConsumption pegs to the real physical warp. Identify
     # them up front so both deduction paths below can hand them off.
     mount_item_ids: set[str] = set()
-    if wo and wo_wc_type in ("WEAVING", "TENUN") and wo.work_center_id:
+    if wo and wo_wc_type in beam_service.WEAVING_TYPES and wo.work_center_id:
         mount_item_ids = await beam_service.beam_item_ids(
             db, [c.item_id for c in step_comps]
         )

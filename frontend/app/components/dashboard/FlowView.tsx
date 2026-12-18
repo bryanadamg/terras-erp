@@ -10,7 +10,7 @@ import { API_BASE } from '../shared/apiBase';
 import { StatusCountPill, XPEmptyState } from '../shared/xpTheme';
 import { TintCard } from '../shared/RequestDetailPanel';
 import { SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
-import { centerTypeRank } from '../shared/workCenterTree';
+import { centerTypeRank, isLoomType } from '../shared/workCenterTree';
 
 /**
  * The mill as stations joined by the routes its BOMs follow — the landing view
@@ -53,7 +53,7 @@ const MIN_CARD = 140, MAX_CARD = 300;
 /** Station → the page its people already live on. */
 function hrefOf(s: Station): string {
     const ct = (s.center_type || '').toUpperCase();
-    if (ct === 'WEAVING' || ct === 'TENUN') return '/weaving-monitor';
+    if (isLoomType(ct)) return '/weaving-monitor';
     if (ct === 'DYEING' || ct === 'CELUP') return '/dyeing-monitor';
     // ponytail: packing is a GENERAL type with no center_type of its own; matched by name.
     if (/pack/i.test(s.name)) return '/packing';
