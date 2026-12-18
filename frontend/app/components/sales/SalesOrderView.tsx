@@ -22,6 +22,7 @@ import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { qtyFmt } from '../shared/format';
 import { useComboSearch, useFinishedGoodsSearch } from '../shared/useEntitySearch';
 import Pager from '../shared/Pager';
+import VariantChips from '../shared/VariantChips';
 import { TintCard } from '../shared/RequestDetailPanel';
 import { Tooltip } from '@bryanadamg/terras-ui/components/Tooltip';
 import { ShellWindow, SearchField, ToolbarButton } from '../shared/shellTheme';
@@ -266,6 +267,17 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
               {lineageCodeChip(mo.code, () => goToMO(mo.code), 'mo')}
               {row.isComponent && lineageChip(`SHARED${mo.dep_qty != null ? ` · ${mo.dep_qty}` : ''}`, '#eef4ff', '#b8ccf0', '#003ea6', 'bi-diagram-2')}
+              {/* Sibling orders of one run differ only by colour / combo / size — name it. */}
+              <VariantChips
+                combo={mo.combo_label}
+                size={mo.size_label}
+                colorVariant={mo.color_label}
+                colorCode={mo.color_code}
+                colorName={mo.color_name}
+                colorHex={mo.color_hex}
+                labdipCode={mo.labdip_variant_code}
+                style={{ flexWrap: 'wrap', rowGap: 2 }}
+              />
             </div>
           </td>
           <td style={lineageTd()}><span style={itemStyle}>{mo.item_code}</span></td>

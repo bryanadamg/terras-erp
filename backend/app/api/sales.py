@@ -29,7 +29,7 @@ from app.models.reservation import StockReservation
 from app.models.item import Item as ItemModel
 from app.api.auth import get_current_user, require_permission, require_any_permission, user_has_permission
 from app.models.auth import User
-from app.services import audit_service, kpi_service, netting_service, packing_service, so_fulfilment_service, stock_service
+from app.services import audit_service, kpi_service, mo_variant_service, netting_service, packing_service, so_fulfilment_service, stock_service
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
 from typing import Optional
@@ -1369,6 +1369,8 @@ async def get_sales_order_lineage(
                 selectinload(ManufacturingOrder.item),
                 selectinload(ManufacturingOrder.work_orders).joinedload(WorkOrder.work_center),
                 selectinload(ManufacturingOrder.required_dependencies),
+                # For variant_labels: which colour/combo/size each MO is making.
+                selectinload(ManufacturingOrder.attribute_values).joinedload(AttributeValue.attribute),
             )
             .filter(ManufacturingOrder.production_run_id.in_(pr_ids))
         )
@@ -1424,6 +1426,8 @@ async def get_sales_order_lineage(
             "status": mo.status,
             "is_shared_component": mo.is_shared_component,
             "dep_qty": dep_qty,
+            # Sibling MOs of one PR differ only by variant — name it, as the loom card does.
+            **mo_variant_service.variant_labels(mo),
             "work_orders": [wo_node(w) for w in sorted(mo.work_orders, key=lambda x: x.sequence)],
             "component_mos": [],
         }
