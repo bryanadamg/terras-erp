@@ -15,6 +15,18 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.29.1] - 2026-12-18
+
+### Changed
+- Work Orders, the Work Queue and Lots share one row of work center type tabs, built from Routing in production order and named as Routing names them, so Covering, Knitting and any type added later get their own tab instead of falling under Others
+- The Work Queue's header is two tidy rows, search and view tools on top, the Material button and filters below; its status pills are grouped and colour-dotted by readiness, and its counts moved to coloured pills in the footer
+- The Work Queue's "no planned date" banner is now a No date pill that lists just those orders, so they can be given dates
+- The Work Queue's Material on hand opens in its own window, explains each column in English and Indonesian, and shows zero as "—"
+
+### Fixed
+- Knitting machines such as crochet show on the Weaving Monitor again, and their logs make greige lots and draw from mounted warp beams like weaving looms
+- The Colours list search finds a colour by its source item or lab dip code
+
 ## [1.29.0] - 2026-12-18
 
 ### Added
