@@ -433,6 +433,18 @@ export default function WorkQueueView() {
             onClose={() => setShowMaterials(false)}
             title={`Material on hand · ${materials.length} gating item${materials.length === 1 ? '' : 's'} · ${shortMaterials} short`}
         >
+                <div style={{ fontFamily: font, fontSize: 11, color: '#444', lineHeight: 1.5, marginBottom: 8 }}>
+                    The main material each order in this queue needs before it can start (greige for
+                    dyeing, yarn for warping, beams for weaving), added up across the queue. Stock is
+                    handed to orders in scheduled order, earliest first, so this matches the verdicts
+                    in the list.
+                    <div style={{ marginTop: 4, color: '#666' }}>
+                        <strong>On hand</strong> in stock now · <strong>Staged</strong> already issued to a
+                        work order&apos;s input location · <strong>Claimed</strong> reserved by orders in this
+                        queue · <strong>Free</strong> left after that · <strong>Short</strong> still missing
+                        for the orders that wait · <strong>Orders</strong> waiting / total that need it
+                    </div>
+                </div>
                 <div style={{ background: '#ffffff' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: font, fontSize: 11}}>
                         <thead style={lvThead()}>
