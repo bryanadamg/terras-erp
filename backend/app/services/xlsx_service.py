@@ -73,6 +73,23 @@ def zone_or_400(tz: str):
         raise HTTPException(status_code=400, detail=f"Unknown timezone '{tz}'")
 
 
+def utc_day_filter(column, date_from, date_to, zone):
+    """Conditions keeping `column` (a naive-UTC timestamp) within the viewer's local
+    days `date_from`..`date_to`, both inclusive and either optional — what a list's
+    From/To date boxes mean in the viewer's timezone, not in UTC."""
+    from datetime import datetime, time, timedelta, timezone
+
+    def utc(d):
+        return datetime.combine(d, time.min, zone).astimezone(timezone.utc).replace(tzinfo=None)
+
+    conds = []
+    if date_from:
+        conds.append(column >= utc(date_from))
+    if date_to:
+        conds.append(column < utc(date_to + timedelta(days=1)))
+    return conds
+
+
 def local_cell(dt: Optional[datetime], zone) -> Optional[datetime]:
     """A timestamp as the viewer's wall-clock time. Excel cells carry no timezone,
     so a naive value is taken as UTC (the `datetime.utcnow` columns) and converted."""

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import uuid
 
 from app.db.session import get_async_db
@@ -308,12 +308,21 @@ async def _resolve_members(
 async def list_shipments(
     status: Optional[str] = None,
     search: Optional[str] = None,
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
+    tz: str = "Asia/Jakarta",
     window: PageWindow = Depends(PageParams(default_size=20, max_size=200)),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_permission('shipment.view')),
 ):
+    from app.services.xlsx_service import utc_day_filter, zone_or_400
     query = select(Shipment).options(*_load_options())
     count_q = select(func.count(Shipment.id))
+    # A shipment's date is its Surat Jalan delivery date, as the Date column shows.
+    days = utc_day_filter(Shipment.delivery_date, date_from, date_to, zone_or_400(tz))
+    if days:
+        query = query.filter(*days)
+        count_q = count_q.filter(*days)
     if status:
         query = query.filter(Shipment.status == status)
         count_q = count_q.filter(Shipment.status == status)

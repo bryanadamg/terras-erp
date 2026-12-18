@@ -31,6 +31,7 @@ import { qtyFmt } from '../shared/format';
 import { altPerUnit } from '../shared/altUnit';
 import { rowMatches } from '../shared/searchMatch';
 import ColumnsButton from '../shared/ColumnsButton';
+import DateRangeFilter from '../shared/DateRangeFilter';
 
 
 // ── Classic XP theme primitives (match StockOnHandView / LocationsView) ──────
@@ -61,7 +62,7 @@ export default function PickListView() {
     // master data (loaded on initial app load). Pick lists, sales orders and stock
     // balances are all fetched here scoped to what's actually on screen.
     const { partners, locations, attributes, companyProfile, itemIndex, authFetch } = useData();
-    const { formatDate: tzDate, formatDateTime: tzDateTime } = useTimezone();
+    const { formatDate: tzDate, formatDateTime: tzDateTime, timezone } = useTimezone();
     const { showToast } = useToast();
     const { confirm } = useConfirm();
     const { hasPermission } = useUser();
@@ -82,6 +83,8 @@ export default function PickListView() {
     // from the shared hook (context/usePaginatedList.ts), including the debounced
     // server-side `?search=`. Otherwise unfiltered — every pick list, newest first.
     const [plStatus, setPlStatus] = useState('');
+    const [plFrom, setPlFrom] = useState('');
+    const [plTo, setPlTo] = useState('');
     const {
         rows: pickLists, total: plTotal, loading, page: plPage, setPage: setPlPage,
         refetch: reloadPickLists, searchInput: plSearch, setSearch: setPlSearch, fetchAll: fetchAllPickLists,
@@ -89,7 +92,7 @@ export default function PickListView() {
         endpoint: `${API_BASE}/pick-lists`,
         authFetch,
         pageSize: PL_PAGE_SIZE,
-        params: { status: plStatus },
+        params: { status: plStatus, date_from: plFrom, date_to: plTo, tz: timezone },
     });
 
     const [openCount, setOpenCount] = useState(0);
@@ -276,7 +279,7 @@ export default function PickListView() {
         return `${cartons.filter((l: any) => l.picked_at).length}/${cartons.length}`;
     };
 
-    const PL_COLS = 9; // chevron + 7 data cols + actions
+    const PL_COLS = 10; // chevron + 8 data cols + actions
 
     // Expanded row — same three-pane shape as the packing order and WO list
     // panels (info, the physical units, the log/summary). Everything rendered
@@ -510,6 +513,7 @@ export default function PickListView() {
             <div style={xpToolbar()}>
                 <SearchField value={plSearch} onChange={setPlSearch} placeholder="Search code, SO, customer, SJ…" width={240} />
                 <FilterChipBar options={PL_STATUS_FILTERS} value={plStatus} onChange={setPlStatus} />
+                <DateRangeFilter from={plFrom} to={plTo} onChange={(f, t) => { setPlFrom(f); setPlTo(t); }} />
                 <ToolbarCount right>
                     {plTotal.toLocaleString()} pick list{plTotal !== 1 ? 's' : ''}
                 </ToolbarCount>
@@ -532,6 +536,7 @@ export default function PickListView() {
                         <tr>
                             <th style={{ ...xpTableHeader, width: 22 }} />
                             <th style={xpTableHeader}>Code</th>
+                            <th style={xpTableHeader}>Date</th>
                             <th style={xpTableHeader}>Sales Order</th>
                             <th style={xpTableHeader}>Customer</th>
                             <th style={xpTableHeader}>Status</th>
@@ -560,6 +565,7 @@ export default function PickListView() {
                                 <ExpanderCell expanded={isExpanded} tdStyle={td} label="pick list detail"
                                     onToggle={() => setExpandedId(prev => prev === String(pl.id) ? null : String(pl.id))} />
                                 <td style={{ ...td, fontWeight: 'bold', color: '#00309c' }}>{pl.code}</td>
+                                <td style={td}>{pl.created_at ? tzDate(pl.created_at) : '—'}</td>
                                 <td style={td}>{pl.sales_order_code || '—'}</td>
                                 <td style={td}>{pl.customer_name || '—'}</td>
                                 <td style={td}><StatusChip status={pl.status} /></td>
