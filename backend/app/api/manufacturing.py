@@ -2201,7 +2201,7 @@ async def reject_mo_completion(
             comp.output_batch_id = batch.id
         relocated = await reject_service.quarantine_lot(
             db, item_id=mo.item_id, batch_id=batch.id,
-            location_id=reject_loc, reference_id=batch.batch_number,
+            location_id=reject_loc, reference_id=batch.batch_number, notes=comp.reject_reason,
         )
     else:
         # Un-lotted output can't be flagged — transfer it out of the location it
