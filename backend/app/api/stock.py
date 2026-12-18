@@ -275,9 +275,30 @@ async def get_stock_ledger(
         )).all() if valid else []:
             ref_label_map[str(gid)] = route
 
+    # A carton's alt unit is its packing order's; a hand-made lot names its own.
+    from app.models.packing import PackingOrder
+    po_ids = {r.batch.packing_order_id for r in rows
+              if r.batch and r.batch.alt_qty is not None and not r.batch.alt_uom and r.batch.packing_order_id}
+    po_uom = dict((await db.execute(
+        select(PackingOrder.id, PackingOrder.uom2).where(PackingOrder.id.in_(po_ids))
+    )).all()) if po_ids else {}
+
+    def _alt_change(r):
+        """The move restated as the lot's counted alt figure — never derived from
+        kilos by a factor, since a carton's printed count is what was packed. A
+        part-move takes its share of the lot's net weight."""
+        b = r.batch
+        unit = b and b.alt_qty is not None and (b.alt_uom or po_uom.get(b.packing_order_id))
+        if not unit:
+            return None, None
+        q, w = float(r.qty_change), float(b.weight_kg or 0)
+        n = float(b.alt_qty) * (min(abs(q) / w, 1.0) if w > 0 else 1.0)
+        return round(n if q >= 0 else -n, 2), unit
+
     items = []
     for r in rows:
         nm, cd, uom, cat_id, cat_name = item_map.get(r.item_id, ("", "", "", None, None))
+        alt_change, alt_uom = _alt_change(r)
         vinfo = variant_info.get(row_keys[r.id], {})
         items.append({
             "id": r.id,
@@ -291,6 +312,8 @@ async def get_stock_ledger(
             "location_id": r.location_id,
             "location_name": loc_map.get(r.location_id, "") or "",
             "qty_change": float(r.qty_change),
+            "alt_qty_change": alt_change,
+            "alt_uom": alt_uom,
             "qty_cones_change": r.qty_cones_change,
             "qty_boxes_change": r.qty_boxes_change,
             "qty_drums_change": r.qty_drums_change,
@@ -358,7 +381,7 @@ async def export_stock_ledger(
             local_cell(r["created_at"], zone), r["item_code"], r["item_name"], r["item_category_name"], r["location_name"],
             r["batch_number"], r["vendor_lot"], color or None, attrs or None, r["size_label"],
             r["reference_type"], r["reference_label"] or r["reference_id"],
-            r["qty_change"], r["item_uom"],
+            r["qty_change"], r["item_uom"], r["alt_qty_change"], r["alt_uom"],
             r["qty_cones_change"] or None, r["qty_boxes_change"] or None, r["qty_drums_change"] or None,
             r["notes"],
         ]
@@ -367,7 +390,7 @@ async def export_stock_ledger(
         "Stock Ledger",
         [
             "Date", "Item Code", "Item Name", "Category", "Location", "Lot", "Supplier Lot",
-            "Color", "Attributes", "Size", "Reference Type", "Reference", "Qty", "UOM",
+            "Color", "Attributes", "Size", "Reference Type", "Reference", "Qty", "UOM", "Alt Qty", "Alt UOM",
             "Cones", "Boxes", "Drums", "Notes",
         ],
         (_row(r) for r in data["items"]),

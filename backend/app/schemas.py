@@ -1545,6 +1545,10 @@ class StockLedgerResponse(BaseModel):
     location_id: UUID
     location_name: str = ""
     qty_change: float
+    # The moved lot's own counted alt figure (a carton's pieces), signed like
+    # qty_change. Null when the lot has no counted alt unit.
+    alt_qty_change: float | None = None
+    alt_uom: str | None = None
     qty_cones_change: int | None = None
     qty_boxes_change: int | None = None
     qty_drums_change: int | None = None

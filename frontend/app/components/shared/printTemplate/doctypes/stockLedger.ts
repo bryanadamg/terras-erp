@@ -88,7 +88,8 @@ const SL_ROWS: RowSourceDef = {
             attributes: e.attrs,
             location: e.location_path || e.location_name,
             lot: e.vendor_lot ? `${e.batch_number || '—'} (Supplier: ${e.vendor_lot})` : (e.batch_number || '—'),
-            movement: `${e.qty_change >= 0 ? '+' : ''}${fmtQty(e.qty_change)} ${e.item_uom || ''}`.trim(),
+            movement: `${e.qty_change >= 0 ? '+' : ''}${fmtQty(e.qty_change)} ${e.item_uom || ''}`.trim()
+                + (e.alt_qty_change != null && e.alt_uom ? ` (${e.alt_qty_change > 0 ? '+' : ''}${e.alt_qty_change} ${e.alt_uom})` : ''),
             qty: Number(e.qty_change),
             uom: e.item_uom,
             packaging: [signed(e.qty_cones_change || 0, 'cones'), signed(e.qty_boxes_change || 0, 'boxes'), signed(e.qty_drums_change || 0, 'drums')]

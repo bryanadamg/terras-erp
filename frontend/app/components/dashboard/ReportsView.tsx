@@ -19,6 +19,7 @@ import { SegmentedBar } from '@bryanadamg/terras-ui/components/SegmentedBar';
 import { lvThead, lvZebra, Dash, ResizableTable } from '../shared/listViewTheme';
 import { SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { qtyFmt } from '../shared/format';
+import { formatAlt } from '../shared/altUnit';
 import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { useToast } from '../shared/Toast';
@@ -359,6 +360,9 @@ export default function ReportsView(_props: any) {
                         {up ? '+' : ''}{fmtQty(e.qty_change)}
                         <span style={{ fontWeight: 'normal', fontSize: '10px', color: '#888', marginLeft: 3 }}>{e.item_uom}</span>
                     </span>
+                    {e.alt_qty_change != null && e.alt_uom && (
+                        <div style={{ fontSize: '10px', color: '#666' }}>{e.alt_qty_change > 0 ? '+' : ''}{formatAlt(e.alt_qty_change, e.alt_uom)}</div>
+                    )}
                     {pkg.length > 0 && (
                         <div style={{ fontSize: '9px', color: '#999' }}>
                             {pkg.map((q, k) => <span key={k}>{k > 0 ? ', ' : ''}{q.n > 0 ? '+' : ''}{q.n} {q.label}</span>)}
