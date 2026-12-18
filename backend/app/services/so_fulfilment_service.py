@@ -56,6 +56,7 @@ from app.models.packing import PackingCompletion, PackingOrder
 from app.models.pick_list import PickList, PickListLine
 from app.models.reservation import StockReservation
 from app.models.sales import SalesOrder, SalesOrderLine
+from app.models.shipment import Shipment
 from app.models.size import Size
 from app.models.stock_balance import StockBalance
 from app.models.work_order import WorkOrder
@@ -428,11 +429,19 @@ async def fulfilment_map(db: AsyncSession, so_ids: list) -> dict:
     # bulk qty nor restates the counted cartons through an estimate.
     # One row per pick line (not a SQL sum): each carton's count is restated in
     # the line's own unit, so a Gross box shipped on a Pic line adds Pic.
+    # The same sums are also kept per shipment under `by_shipment` ({code: {date,
+    # dispatched, dispatched_alt}}) for the export's one-row-per-shipment split;
+    # each shipment's figures add up to the line's own.
     uncounted: dict = {}
-    for sol_id, qty, alt, *carton in (
+    for sol_id, qty, alt, ship_code, ship_date, *carton in (
         await db.execute(
-            select(PickListLine.sales_order_line_id, PickListLine.qty_picked, Batch.alt_qty, *carton_cols)
+            select(
+                PickListLine.sales_order_line_id, PickListLine.qty_picked, Batch.alt_qty,
+                Shipment.code, func.coalesce(Shipment.delivery_date, Shipment.dispatched_at),
+                *carton_cols,
+            )
             .join(PickList, PickListLine.pick_list_id == PickList.id)
+            .outerjoin(Shipment, Shipment.id == PickList.shipment_id)
             .outerjoin(Batch, Batch.id == PickListLine.batch_id)
             .outerjoin(PackingOrder, PackingOrder.id == Batch.packing_order_id)
             .filter(
@@ -444,12 +453,24 @@ async def fulfilment_map(db: AsyncSession, so_ids: list) -> dict:
         key = str(sol_id)
         if key not in out:
             continue
-        out[key]["dispatched"] += _f(qty)
+        ship = out[key].setdefault("by_shipment", {}).setdefault(ship_code, {
+            "date": ship_date, "dispatched": 0.0, "uncounted": 0.0,
+            "dispatched_alt": 0.0 if out[key]["alt_uom"] else None,
+        })
+        for stat in (out[key], ship):
+            stat["dispatched"] += _f(qty)
         if alt is None:
             uncounted[key] = uncounted.get(key, 0.0) + _f(qty)
+            ship["uncounted"] += _f(qty)
         else:
             _add_carton_alt(out[key], "dispatched_alt", alt, tuple(carton), alt_spec[key])
+            _add_carton_alt(ship, "dispatched_alt", alt, tuple(carton), alt_spec[key])
     for key, stat in out.items():
+        for ship in stat.get("by_shipment", {}).values():
+            n = ship.pop("uncounted")
+            if ship["dispatched_alt"] is not None:
+                bulk = _to_alt(n, stat["ordered_base"], stat["ordered_alt"])
+                ship["dispatched_alt"] = round(ship["dispatched_alt"] + _f(bulk), 2)
         if stat["dispatched_alt"] is None:
             continue
         bulk = _to_alt(uncounted.get(key, 0.0), stat["ordered_base"], stat["ordered_alt"])

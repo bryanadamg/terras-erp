@@ -87,6 +87,7 @@ async def _populate_fulfilment(db: AsyncSession, orders: list) -> None:
             line.qty_packed_alt = f.get("packed_alt")
             line.qty_packed_available_alt = f.get("packed_available_alt")
             line.qty_dispatched_alt = f.get("dispatched_alt")
+            line.dispatch_by_shipment = f.get("by_shipment", {})
             line.qty_allocated = f.get("allocated", 0.0)
 
 
@@ -573,7 +574,8 @@ async def export_sales_orders(
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_permission("sales_order.export")),
 ):
-    """The Sales Orders list as an .xlsx, one row per order line — every order
+    """The Sales Orders list as an .xlsx, one row per order line (per shipment,
+    for a line shipped more than once) — every order
     matching the screen's filters and sort, not just the page. Reuses the list
     endpoint uncapped so the file can never disagree with the grid."""
     from app.services.xlsx_service import xlsx_response, zone_or_400, local_cell
@@ -599,26 +601,41 @@ async def export_sales_orders(
         return [getattr(line, "qty_made", None), getattr(line, "qty_packed", None),
                 getattr(line, "qty_dispatched", None), getattr(line, "base_uom", None) or None]
 
+    def _shipments(line) -> list:
+        # One row per shipment that carried the line, each showing only its own
+        # shipped qty in the same unit as the line's progress columns; a line not
+        # shipped yet keeps its single row with the shipment cells blank.
+        made, packed, shipped, unit = _progress(line)
+        ships = sorted((getattr(line, "dispatch_by_shipment", None) or {}).items(),
+                       key=lambda kv: (kv[1]["date"] is None, kv[1]["date"] or 0, kv[0] or ""))
+        if not ships:
+            return [[made, packed, shipped, unit, None, None]]
+        in_alt = getattr(line, "qty_ordered_alt", None) is not None
+        return [[made, packed, s["dispatched_alt"] if in_alt else s["dispatched"], unit, code, _day(s["date"])]
+                for code, s in ships]
+
     rows = []
     for so in data["items"]:
         for line in so.lines:
             color = " ".join(x for x in (getattr(line, "color_code", None), getattr(line, "color_name", None)) if x) or line.labdip_variant_code
             size = " ".join(x for x in (getattr(line, "size_display", None), getattr(line, "size_measurement", None)) if x)
-            rows.append([
-                _day(so.order_date), so.po_number, so.customer_po_ref, so.customer_name, so.status,
-                line.item_code, line.item_name, color or None, _variant(line), size or None,
-                float(line.qty),
-                float(line.qty_kg) if line.qty_kg is not None else None,
-                float(line.qty2) if line.qty2 is not None else None, line.uom2,
-                _day(line.due_date), _day(line.internal_confirmation_date),
-                *_progress(line),
-                line.ket_stock,
-            ])
+            for progress in _shipments(line):
+                rows.append([
+                    _day(so.order_date), so.po_number, so.customer_po_ref, so.customer_name, so.status,
+                    line.item_code, line.item_name, color or None, _variant(line), size or None,
+                    float(line.qty),
+                    float(line.qty_kg) if line.qty_kg is not None else None,
+                    float(line.qty2) if line.qty2 is not None else None, line.uom2,
+                    _day(line.due_date), _day(line.internal_confirmation_date),
+                    *progress,
+                    line.ket_stock,
+                ])
     return xlsx_response(
         "Sales Orders",
         ["Order Date", "SO Number", "Customer PO Ref", "Customer", "Status", "Item Code", "Item Name",
          "Color", "Variant", "Size", "Qty (Yd)", "Qty (kg)", "Alt Qty", "Alt Unit",
-         "Del. Request", "Del. Confirmation", "Made", "Packed", "Shipped", "Made/Packed/Shipped Unit", "Stock Notes"],
+         "Del. Request", "Del. Confirmation", "Made", "Packed", "Shipped", "Made/Packed/Shipped Unit",
+         "Shipment No", "Ship Date", "Stock Notes"],
         rows,
         "sales-orders",
     )
