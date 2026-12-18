@@ -821,25 +821,16 @@ async def get_stock_balance_paginated(
         conditions.append(WorkOrder.code == wo_code)
     if hide_rejected:
         conditions.append(~rejected_expr)
-    # Tokenised: every word must match somewhere on the row, so "JC 81-0627/40 NS L
-    # ORANGE" narrows to that item in size L and colour Orange (terras-feedback).
+    # Every word must match somewhere on the row; a size word filters on size alone
+    # (stock_service.search_words), so "<item> L ORANGE" is that item, size L, Orange.
     KeyColor = aliased(Color)
-    size_name = func.coalesce(Batch.bom_size_snapshot["size_name"].as_string(), Batch.bom_size_snapshot["label"].as_string())
-    tokens = (search or "").split()
-    # A word that IS a size name filters on size alone: "L" would otherwise match
-    # every MO/WO code ending in "-XL" and every word with an L in it.
-    from app.models.size import Size
-    size_words = {n.lower() for n in (await db.execute(
-        select(Size.name).where(func.lower(Size.name).in_([t.lower() for t in tokens]))
-    )).scalars()} if tokens else set()
-    for tok in tokens:
-        if tok.lower() in size_words:
-            conditions.append(func.lower(size_name) == tok.lower())
+    for tok, is_size in await stock_service.search_words(db, search):
+        if is_size:
+            conditions.append(stock_service.lot_size_clause(tok, True))
             continue
         term = f"%{tok}%"
         conditions.append(or_(
-            # The size as its chip reads ("L-72").
-            func.concat(size_name, "-", Batch.bom_size_snapshot["target_measurement"].as_string()).ilike(f"{tok}%"),
+            stock_service.lot_size_clause(tok, False),
             # Variant attribute values on the balance (colour, combo, ...).
             select(stock_balance_values.c.balance_id)
             .join(AttributeValue, AttributeValue.id == stock_balance_values.c.attribute_value_id)
