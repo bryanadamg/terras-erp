@@ -10,7 +10,7 @@ import { CodeChip, CODE_FONT, xpFont, CHIP_RADIUS, BUTTON_RADIUS, xpBtn as xpBtn
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
 import { TINT, tintTitle, TintCard } from '../shared/RequestDetailPanel';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
-import { API_BASE } from '../shared/apiBase';
+import { API_BASE, STATIC_BASE } from '../shared/apiBase';
 import { isBeamItemRecord } from '../shared/beamItem';
 
 // Types for Recursive Structure
@@ -67,6 +67,9 @@ interface BOMNodeData {
     celup_panjang_tarikan: number | null;
     celup_panjang_tarikan_bandul_1kg: number | null;
     celup_panjang_tarikan_bandul_9kg: number | null;
+    // Already-uploaded files (server paths), shown until a new one is picked.
+    sample_photo_url?: string | null;
+    design_file_url?: string | null;
     isNewItem?: boolean;
 }
 
@@ -286,6 +289,8 @@ function buildNodeFromTree(data: any, locations: any[]): BOMNodeData {
         sisir_no: data.sisir_no ?? null,
         pemakaian_obat: data.pemakaian_obat || '',
         pembuatan_sample_oleh: data.pembuatan_sample_oleh || '',
+        sample_photo_url: data.sample_photo_url || null,
+        design_file_url: data.design_file_url || null,
         customer_id: data.customer_id || '',
         work_center_id: data.work_center_id || '',
         berat_bahan_mateng: data.berat_bahan_mateng ?? null,
@@ -354,7 +359,9 @@ export default function BOMDesigner({
     const [isConfigOpen, setIsConfigOpen] = useState(false);
     const [isAutomatorOpen, setIsAutomatorOpen] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
+    // Picked but not yet uploaded, per node: every level of the tree can carry its own
+    // sample photo, uploaded once that node's BOM is saved.
+    const [pendingPhotos, setPendingPhotos] = useState<Record<string, File>>({});
     const [photoPreview, setPhotoPreview] = useState<string | null>(null);
     const [pendingDesignFile, setPendingDesignFile] = useState<File | null>(null);
 
@@ -906,10 +913,8 @@ export default function BOMDesigner({
         if (node.lines.length === 0 && node.operations.length === 0) return true;
         try {
             const bomId = await onSave(node);
-            if (bomId && node.id === 'root') {
-                if (pendingPhotoFile && onUploadPhoto) await onUploadPhoto(bomId, pendingPhotoFile);
-                if (pendingDesignFile && onUploadDesign) await onUploadDesign(bomId, pendingDesignFile);
-            }
+            if (bomId && pendingPhotos[node.id] && onUploadPhoto) await onUploadPhoto(bomId, pendingPhotos[node.id]);
+            if (bomId && node.id === 'root' && pendingDesignFile && onUploadDesign) await onUploadDesign(bomId, pendingDesignFile);
             onNodeSaved?.(node);
             return true;
         } catch (e) {
@@ -1826,31 +1831,42 @@ export default function BOMDesigner({
                                                     </div>
                                                 </div>
 
-                                                {/* Product Sample Photo — root only */}
-                                                {selectedNodeId === 'root' && <div>
+                                                {/* Product Sample Photo — any level, each BOM its own */}
+                                                {(() => {
+                                                    const picked = pendingPhotos[selectedNodeId];
+                                                    const saved = selectedNode?.sample_photo_url ? `${STATIC_BASE}${selectedNode.sample_photo_url}` : null;
+                                                    const src = picked ? URL.createObjectURL(picked) : saved;
+                                                    return <div>
                                                     <label style={xpLabel}>Product Sample Photo</label>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                                        <input type="file" accept="image/*" id="bom-sample-photo"
+                                                        <input type="file" accept="image/*" id="bom-sample-photo" key={selectedNodeId}
                                                             style={{ display: 'none' }}
-                                                            onChange={e => setPendingPhotoFile(e.target.files?.[0] || null)} />
+                                                            onChange={e => {
+                                                                const f = e.target.files?.[0];
+                                                                setPendingPhotos(prev => {
+                                                                    const next = { ...prev };
+                                                                    if (f) next[selectedNodeId] = f; else delete next[selectedNodeId];
+                                                                    return next;
+                                                                });
+                                                            }} />
                                                         <button type="button" className={XP_BTN} style={{ ...xpBtn, padding: '1px 8px' }}
                                                             onClick={() => (document.getElementById('bom-sample-photo') as HTMLInputElement)?.click()}>
-                                                            Browse...
+                                                            {saved || picked ? 'Change...' : 'Browse...'}
                                                         </button>
                                                         <span style={{ fontFamily: xpFont, fontSize: 10, color: '#555', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>
-                                                            {pendingPhotoFile ? pendingPhotoFile.name : 'No file chosen'}
+                                                            {picked ? picked.name : saved ? 'Saved photo' : 'No file chosen'}
                                                         </span>
                                                     </div>
-                                                    {pendingPhotoFile && (
+                                                    {src && (
                                                         <img
-                                                            src={URL.createObjectURL(pendingPhotoFile)}
+                                                            src={src}
                                                             alt="Sample photo"
                                                             title="Click to preview"
-                                                            onClick={() => setPhotoPreview(URL.createObjectURL(pendingPhotoFile!))}
+                                                            onClick={() => setPhotoPreview(src)}
                                                             style={{ marginTop: 4, maxHeight: 64, maxWidth: '100%', border: '1px solid #b0a898', display: 'block', cursor: 'pointer', objectFit: 'cover' }}
                                                         />
                                                     )}
-                                                </div>}
+                                                </div>; })()}
 
                                                 {/* Design / Formula File — root only */}
                                                 {selectedNodeId === 'root' && <div>
@@ -1864,7 +1880,7 @@ export default function BOMDesigner({
                                                             Browse...
                                                         </button>
                                                         <span style={{ fontFamily: xpFont, fontSize: 10, color: '#555', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>
-                                                            {pendingDesignFile ? pendingDesignFile.name : 'No file chosen'}
+                                                            {pendingDesignFile ? pendingDesignFile.name : rootBOM.design_file_url ? 'Saved file' : 'No file chosen'}
                                                         </span>
                                                     </div>
                                                     {pendingDesignFile && pendingDesignFile.type.startsWith('image/') && (
@@ -1873,6 +1889,15 @@ export default function BOMDesigner({
                                                             alt="Design preview"
                                                             style={{ marginTop: 4, maxHeight: 48, maxWidth: '100%', border: '1px solid #b0a898', display: 'block', objectFit: 'cover' }}
                                                         />
+                                                    )}
+                                                    {!pendingDesignFile && rootBOM.design_file_url && (
+                                                        <a href={`${STATIC_BASE}${rootBOM.design_file_url}`} target="_blank" rel="noreferrer"
+                                                            style={{ marginTop: 4, fontSize: 10, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                                            {/\.(jpg|jpeg|png|gif|webp)$/i.test(rootBOM.design_file_url)
+                                                                ? <img src={`${STATIC_BASE}${rootBOM.design_file_url}`} alt="Design"
+                                                                    style={{ maxHeight: 48, maxWidth: '100%', border: '1px solid #b0a898', display: 'block', objectFit: 'cover' }} />
+                                                                : <><i className="bi bi-file-earmark-pdf" style={{ color: '#c00' }} /> Open design file</>}
+                                                        </a>
                                                     )}
                                                     {pendingDesignFile && pendingDesignFile.type === 'application/pdf' && (
                                                         <div style={{ marginTop: 4, fontSize: 10, color: '#555', background: '#f5f3ee', border: '1px solid #c0bdb5', padding: '2px 6px', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
