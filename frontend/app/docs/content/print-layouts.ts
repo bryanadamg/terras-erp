@@ -23,7 +23,7 @@ export const printLayoutsPage: DocPage = {
                     ['**Kartu Kerja — Weaving / Tenun**', 'Work orders on a weaving work centre'],
                     ['**Kartu Kerja — Beaming**', 'Work orders on a beaming work centre'],
                     ['**Kartu Kerja — Dyeing / Celup**', 'Work orders on a dyeing work centre'],
-                    ['**Kartu Kerja — General (Warping / Setting / Finishing)**', 'Work orders on any other work centre'],
+                    ['**Kartu Kerja — General (Knitting / Covering / Setting / Finishing)**', 'Work orders on any other work centre'],
                     ['**SPK Produksi (manufacturing order)**', 'Production → Manufacturing Orders'],
                     ['**Material Pull Sheet (production run)**', 'Production → Production Runs'],
                     ['**Bill of Materials**', 'Engineering → BOM'],
