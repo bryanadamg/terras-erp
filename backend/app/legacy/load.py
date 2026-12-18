@@ -165,6 +165,9 @@ class Run:
     async def items(self):
         cats = await self._category_index()
         have = {r.code: r for r in (await self.db.execute(select(Item.code, Item.name, Item.uom))).all()}
+        # A combo item must carry the Combo attribute (create_item binds it), or
+        # its BOMs and orders can never take a combo value.
+        combo = (await self.db.execute(select(Attribute).filter(Attribute.system_role == "combo"))).scalars().first()
         for it in _read(self.dir, "items"):
             if not in_categories(it.get("category"), self.category_filter):
                 continue
@@ -180,11 +183,12 @@ class Run:
             if it["category"] not in cats:
                 self.reject("items", it["code"], f"category {it['category']} not found")
                 continue
-            # Plain insert, same fields item_service.create_item sets for a non-combo item;
+            # Plain insert, same fields item_service.create_item sets (combo binding included);
             # create_item commits, which would break the dry run and per-phase transactions.
             self.db.add(Item(code=it["code"], name=it["name"][:255], uom=it["uom"], category_id=cats[it["category"]],
                              lot_tracked=it["lot_tracked"], variant_type=it["variant_type"], active=True,
-                             weight_per_unit=it.get("weight_per_unit"), weight_unit=it.get("weight_unit")))
+                             weight_per_unit=it.get("weight_per_unit"), weight_unit=it.get("weight_unit"),
+                             attributes=[combo] if it["variant_type"] == "combo" and combo else []))
             self.report["items"]["created"] += 1
         await self.db.flush()
 
