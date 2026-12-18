@@ -4,7 +4,7 @@ import React, { Fragment, useState, useRef } from 'react';
 import { useToast } from '../shared/Toast';
 import ModalWrapper from '../shared/ModalWrapper';
 import Pager from '../shared/Pager';
-import { centerTypeRank } from '../shared/workCenterTree';
+import { centerTypeTabs } from '../shared/workCenterTree';
 import { useTimezone } from '../../context/TimezoneContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
@@ -192,30 +192,15 @@ export default function BatchesView({ items, locations, categories, workCenters,
   // show up empty just because that production stage hasn't been set up yet, and
   // its label is always whatever that TYPE row is actually named there — never a
   // second hardcoded copy that could drift from a rename on the Routing page.
-  // Icons have no Routing & Ops equivalent (WorkCenter carries no icon field), so
-  // those alone stay a small cosmetic lookup keyed by center_type.
   // GR and PACK are fixed: they're lots with no producing work center at all, so
   // there's no Routing & Ops row to read a label from.
   // Same shared Tabs strip + 'ALL' sentinel pattern as InventoryView's category tabs.
-  const LOT_TYPE_ICON: Record<string, string> = {
-    COVERING: 'bi-bullseye', BEAMING: 'bi-record-circle', KNITTING: 'bi-diagram-3', WEAVING: 'bi-layers',
-    DYEING: 'bi-droplet-half', SETTING: 'bi-thermometer-half', FINISHING: 'bi-check2-circle',
-    GENERAL: 'bi-gear',
-  };
-  const lotTypeTabs: TabDef<string>[] = React.useMemo(() => {
-    const seen = new Set<string>();
-    const centerTypeTabs = (workCenters || [])
-      .filter((wc: any) => wc.node_type === 'TYPE' && wc.center_type)
-      .filter((wc: any) => (seen.has(wc.center_type) ? false : (seen.add(wc.center_type), true)))
-      .sort((a: any, b: any) => centerTypeRank(a.center_type) - centerTypeRank(b.center_type) || (a.name || '').localeCompare(b.name || ''))
-      .map((wc: any) => ({ key: wc.center_type as string, label: wc.name, icon: LOT_TYPE_ICON[wc.center_type] || 'bi-gear' }));
-    return [
-      { key: 'ALL', label: 'All', icon: 'bi-collection' },
-      { key: 'GR', label: 'Goods Receipt', icon: 'bi-truck' },
-      ...centerTypeTabs,
-      { key: 'PACK', label: 'Packing', icon: 'bi-box-seam' },
-    ];
-  }, [workCenters]);
+  const lotTypeTabs: TabDef<string>[] = React.useMemo(() => [
+    { key: 'ALL', label: 'All', icon: 'bi-collection' },
+    { key: 'GR', label: 'Goods Receipt', icon: 'bi-truck' },
+    ...centerTypeTabs(workCenters),
+    { key: 'PACK', label: 'Packing', icon: 'bi-box-seam' },
+  ], [workCenters]);
   const [lotTypeTab, handleLotTypeTabChange] = useRememberedTab<string>('batches', 'ALL', lotTypeTabs.map(t => t.key));
   const lotTypeFilter = lotTypeTab === 'ALL' ? '' : lotTypeTab;
 

@@ -106,11 +106,27 @@ async def list_colors(
         count_q = count_q.filter(Color.id.in_(id_list))
     if search:
         like = f"%{search}%"
+        # The row also shows its source item and lab dip (provenance), so those codes
+        # must find it too — both provenance paths, as _lab_dip_provenance reads them.
+        item_hit = or_(Item.code.ilike(like), Item.name.ilike(like))
+        dip_hit = LabDipRequest.code.ilike(like)
         cond = or_(
             Color.code.ilike(like),
             Color.name.ilike(like),
             Color.pantone_ref.ilike(like),
             Color.customer_color_code.ilike(like),
+            Color.item_id.in_(select(Item.id).filter(item_hit)),
+            Color.id.in_(
+                select(LabDipItem.approved_color_id)
+                .join(Item, LabDipItem.item_id == Item.id)
+                .join(LabDipRequest, LabDipItem.lab_dip_request_id == LabDipRequest.id)
+                .filter(LabDipItem.approved_color_id.isnot(None), or_(item_hit, dip_hit))
+            ),
+            Color.source_lab_dip_line_id.in_(
+                select(LabDipLine.id)
+                .join(LabDipRequest, LabDipLine.lab_dip_request_id == LabDipRequest.id)
+                .filter(dip_hit)
+            ),
         )
         q = q.filter(cond)
         count_q = count_q.filter(cond)

@@ -500,6 +500,14 @@ const translations = {
         'feedback_offline': "Couldn't reach the server. Check your connection and try again.",
         // Headers
         'powered_by': 'Powered by',
+        // Work queue — Material on hand window
+        'wq_material_intro': 'The main material each order in this queue needs before it can start (greige for dyeing, yarn for warping, beams for weaving), added up across the queue. Stock is handed to orders in scheduled order, earliest first, so this matches the verdicts in the list.',
+        'wq_mat_on_hand': 'in stock now',
+        'wq_mat_staged': "already issued to a work order's input location",
+        'wq_mat_claimed': 'reserved by orders in this queue',
+        'wq_mat_free': 'left after that',
+        'wq_mat_short': 'still missing for the orders that wait',
+        'wq_mat_orders': 'waiting / total that need it',
     },
     id: {
         'dashboard': 'Dasbor',
@@ -980,6 +988,14 @@ const translations = {
         'feedback_offline': 'Tidak bisa terhubung ke server. Periksa koneksi Anda lalu coba lagi.',
         // Headers
         'powered_by': 'Ditenagai oleh',
+        // Work queue — Material on hand window
+        'wq_material_intro': 'Material utama yang dibutuhkan setiap order di antrian ini sebelum bisa mulai (greige untuk celup, benang untuk warping, beam untuk tenun), dijumlah untuk seluruh antrian. Stok dibagikan ke order sesuai urutan jadwal, yang paling awal lebih dulu, jadi angka ini sama dengan status di daftar.',
+        'wq_mat_on_hand': 'stok yang ada sekarang',
+        'wq_mat_staged': 'sudah dikeluarkan ke lokasi input work order',
+        'wq_mat_claimed': 'sudah dipesan oleh order di antrian ini',
+        'wq_mat_free': 'sisa setelah itu',
+        'wq_mat_short': 'masih kurang untuk order yang menunggu',
+        'wq_mat_orders': 'order menunggu / total yang membutuhkan',
     }
 };
 

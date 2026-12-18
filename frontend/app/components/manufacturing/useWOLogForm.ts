@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { useItemSearch } from '../shared/useEntitySearch';
 import { lotSizeLabel } from '../shared/LotChips';
-import { machineScopeForWO, toMachineOptions } from '../shared/workCenterTree';
+import { isLoomType, machineScopeForWO, toMachineOptions } from '../shared/workCenterTree';
 import { API_BASE } from '../shared/apiBase';
 import { isBeamItemRecord } from '../shared/beamItem';
 
@@ -91,8 +91,8 @@ export function useWOLogForm(mo: any, workOrder?: any) {
     // Greige (weaving), dyed (dyeing) and set (setting) output are always traceable
     // lots on the backend too — surface the same lot-number field for them here.
     const isLotOutput = isBeamOutput || (!!workOrder && !!findItem(mo.item_id)?.lot_tracked)
-        || ['WEAVING', 'TENUN', 'DYEING', 'CELUP', 'SETTING'].includes(woWcType);
-    const isWeavingWO = woWcType === 'WEAVING' || woWcType === 'TENUN';
+        || isLoomType(woWcType) || ['DYEING', 'CELUP', 'SETTING'].includes(woWcType);
+    const isWeavingWO = isLoomType(woWcType);
     const isDyeingWO = woWcType === 'DYEING' || woWcType === 'CELUP';
     const isSettingWO = woWcType === 'SETTING';
     // Multi-lot consume: a material sitting as several lots at the input location

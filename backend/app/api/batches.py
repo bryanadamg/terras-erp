@@ -795,7 +795,7 @@ async def list_batches_paginated(
         matching_wo_ids = (
             select(WorkOrder.id)
             .join(wc_type, wc_type.c.id == WorkOrder.work_center_id)
-            .filter(wc_type.c.center_type == lot_type)
+            .filter(func.upper(wc_type.c.center_type) == lot_type.upper())
         )
         filters.append(Batch.source_wo_id.in_(matching_wo_ids))
     if status in ("active", "depleted"):

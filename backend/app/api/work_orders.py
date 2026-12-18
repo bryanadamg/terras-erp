@@ -921,7 +921,7 @@ async def _wo_step_components(db: AsyncSession, wo: WorkOrder, mo: Manufacturing
             return by_type
 
     # 3) WEAVING beam special-case.
-    if wc_type.upper() in ("WEAVING", "TENUN"):
+    if wc_type.upper() in beam_service.WEAVING_TYPES:
         ids = await beam_service.beam_item_ids(db, [c.item_id for c in comps])
         beams = [c for c in comps if str(c.item_id) in ids]
         if beams:

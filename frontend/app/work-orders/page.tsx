@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import WorkOrderListView, { WO_TABS } from '../components/manufacturing/WorkOrderListView';
+import WorkOrderListView from '../components/manufacturing/WorkOrderListView';
+import { centerTypeTabs } from '../components/shared/workCenterTree';
 import { useRememberedTab } from '../hooks/useRememberedTab';
 import { useData } from '../context/DataContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -11,7 +12,6 @@ import { API_BASE } from '../components/shared/apiBase';
 
 const WO_PAGE_SIZE = 50;
 const CACHE_KEY = 'wo_page_cache';
-const WO_TAB_KEYS: string[] = WO_TABS.map(t => t.key);
 
 function readCache() {
     try { return JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null'); } catch { return null; }
@@ -30,7 +30,9 @@ export default function WorkOrdersPage() {
     const [filterWC, setFilterWC] = useState('');
     const [filterComponentId, setFilterComponentId] = useState('');
     const [filterUnprinted, setFilterUnprinted] = useState(false);
-    const [activeTab, setActiveTab] = useRememberedTab('work-orders', 'ALL', WO_TAB_KEYS);
+    // Tabs are the work-center master's types, so the valid set arrives with the data.
+    const tabKeys = useMemo(() => ['ALL', ...centerTypeTabs(workCenters).map(t => t.key)], [workCenters]);
+    const [activeTab, setActiveTab] = useRememberedTab('work-orders', 'ALL', tabKeys);
 
     // Deep link from another screen: /work-orders?wo=WO-1234 lands with the list
     // filtered to that code. Same shape as /manufacturing-orders?mo= — seed, then

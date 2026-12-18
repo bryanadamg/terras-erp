@@ -16,6 +16,7 @@ import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
 import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
 import { lvBtn, lvPrimaryBtn, lvInput, lvLabel, lvTh, lvTd, lvSep, lvRow, lvThead } from '../shared/listViewTheme';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
+import { isLoomType } from '../shared/workCenterTree';
 
 const WC_PAGE_SIZE = 20;
 const OP_PAGE_SIZE = 20;
@@ -396,7 +397,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                                   </label>
                                   <TreeSelect options={locPickerTreeOptions} value={editingWC.reject_location_id || ''} onChange={id => setEditingWC({ ...editingWC, reject_location_id: id })} allowEmpty emptyLabel={locEmptyLabel(editingWC, 'reject_location_id')} size="sm" style={{ width: '100%' }} />
                               </div>
-                              {isMachine && ['WEAVING', 'TENUN'].includes((editingWC.center_type || '').toUpperCase()) && (
+                              {isMachine && isLoomType(editingWC.center_type) && (
                                   <div style={{ width: 120 }}>
                                       <label style={lvLabel()}>Beam Slots</label>
                                       <input
@@ -831,7 +832,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                           <TreeSelect options={locPickerTreeOptions} value={newWorkCenter.reject_location_id} onChange={id => setNewWorkCenter({ ...newWorkCenter, reject_location_id: id })} allowEmpty emptyLabel={locEmptyLabel(newWorkCenter, 'reject_location_id')} size="sm" style={{ width: '100%' }} />
                       </div>
                   </div>
-                  {newWorkCenter.node_type === 'MACHINE' && ['WEAVING', 'TENUN'].includes((effectiveNewType || '').toUpperCase()) && (
+                  {newWorkCenter.node_type === 'MACHINE' && isLoomType(effectiveNewType) && (
                       <div style={{ width: 140, marginTop: 8 }}>
                           <FieldLabel hint="Beam positions on this loom.">Beam Slots</FieldLabel>
                           <input

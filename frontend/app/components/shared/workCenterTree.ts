@@ -1,3 +1,4 @@
+import type { TabDef } from './Tabs';
 // Work-center tree helpers (TYPE -> GROUP -> MACHINE).
 //
 // The GROUP tier is optional, so depth cannot be read off parent_id: a group and a
@@ -111,8 +112,13 @@ export function machinesOfCenterType(workCenters: any[], type: string): any[] {
 // type added to one and missed in another is why this is one constant.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Loom-like types — mount warp beams, log GRG- greige lots, show on the Weaving
+ *  Monitor. KNITTING covers crochet machines. Mirrors backend beam_service.WEAVING_TYPES. */
+export const LOOM_WC_TYPES = ['WEAVING', 'TENUN', 'KNITTING'];
+export const isLoomType = (t?: string | null) => LOOM_WC_TYPES.includes((t || '').trim().toUpperCase());
+
 /** Types whose WOs can stage without an explicit routing step. */
-const STAGE_WC_TYPES = ['WEAVING', 'TENUN', 'DYEING', 'CELUP', 'SETTING'];
+const STAGE_WC_TYPES = [...LOOM_WC_TYPES, 'DYEING', 'CELUP', 'SETTING'];
 
 /**
  * Types whose input arrives as labelled, individually-numbered units, so the floor
@@ -128,7 +134,7 @@ const STAGE_WC_TYPES = ['WEAVING', 'TENUN', 'DYEING', 'CELUP', 'SETTING'];
  * `BM-` lot numbers at BEAMING completion all along, so the only thing that was
  * missing was the branch. See BagScanStageModal.
  */
-export const SCAN_STAGE_WC_TYPES = ['DYEING', 'CELUP', 'SETTING', 'WEAVING', 'TENUN'];
+export const SCAN_STAGE_WC_TYPES = ['DYEING', 'CELUP', 'SETTING', ...LOOM_WC_TYPES];
 
 const wcType = (wo: any) => String(wo?.work_center_type || '').toUpperCase();
 
@@ -145,3 +151,26 @@ export const centerTypeRank = (t?: string | null) => {
     const i = CENTER_TYPE_FLOW.indexOf((t || '').trim().toUpperCase());
     return i < 0 ? CENTER_TYPE_FLOW.length : i;
 };
+
+// Icons only — WorkCenter carries no icon field. Unlisted types get a gear.
+const CENTER_TYPE_ICON: Record<string, string> = {
+    COVERING: 'bi-bullseye', BEAMING: 'bi-record-circle', KNITTING: 'bi-diagram-3', WEAVING: 'bi-layers',
+    DYEING: 'bi-droplet-half', SETTING: 'bi-thermometer-half', FINISHING: 'bi-check2-circle',
+    CUTTING: 'bi-scissors', PACKING: 'bi-box-seam', GENERAL: 'bi-gear',
+};
+
+/** One tab per center type in the work-center master, in shop-floor order, labelled
+ *  with the TYPE node's own name from Routing — so a type the client adds gets a tab
+ *  everywhere at once. Shared by Work Orders, Work Queue and Lots. */
+export const centerTypeTabs = (workCenters: any[] | null | undefined): TabDef<string>[] => {
+    const names = new Map<string, string>();
+    (workCenters || []).forEach((wc: any) => {
+        const t = (wc.center_type || '').trim().toUpperCase();
+        if (t && (!names.has(t) || isTypeWC(wc))) names.set(t, isTypeWC(wc) && wc.name ? wc.name : t);
+    });
+    return Array.from(names.keys())
+        .sort((a, b) => centerTypeRank(a) - centerTypeRank(b) || a.localeCompare(b))
+        .map(t => ({ key: t, label: names.get(t)!, icon: CENTER_TYPE_ICON[t] || 'bi-gear' }));
+};
+
+export const ALL_TYPES_TAB: TabDef<string> = { key: 'ALL', label: 'All', icon: 'bi-collection' };

@@ -33,6 +33,7 @@ import { WorkingDaysSection, HolidayCalendarSection, useNationalHolidays } from 
 import LotLabelPrintModal from './LotLabelPrintModal';
 import BeamPrepModal, { BeamPrep, BeamPrepBeam } from './BeamPrepModal';
 import TunerPicker, { useOperatorNames } from './machineMonitor/TunerPicker';
+import { isLoomType } from '../shared/workCenterTree';
 
 // Measurement accents from the shared five-family palette — see DESIGN.md's one
 // semantic layer rule; the weaving grid resolves the same three.
@@ -610,8 +611,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
             ? [{ key: 'calendar', label: t('work_calendar'), icon: 'bi-calendar3' } as TabDef]
             : []),
         // Warp is machine state, so it lives on the machine — not on any WO.
-        ...((canUnmount || hasPermission('beam.view')) && ((workCenter?.center_type || '').toUpperCase() === 'WEAVING'
-            || (workCenter?.center_type || '').toUpperCase() === 'TENUN')
+        ...((canUnmount || hasPermission('beam.view')) && isLoomType(workCenter?.center_type)
             ? [{ key: 'beams', label: t('beams_on_loom'), icon: 'bi-arrow-bar-up' } as TabDef]
             : []),
     ];

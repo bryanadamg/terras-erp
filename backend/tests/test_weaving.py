@@ -370,3 +370,22 @@ def test_paused_reason_reads_the_open_pause_note():
     open_ = SimpleNamespace(paused_on=date(2026, 3, 9), resumed_on=None, reason="Waiting for warp")
     assert _paused_reason([old, open_]) == "Waiting for warp"
     assert _paused_reason([old]) is None
+
+
+def test_monitor_lists_knitting_machines(client, auth_headers, async_db_session):
+    # Crochet machines are typed KNITTING in routing; they're still looms to the monitor.
+    import uuid as _uuid
+    from app.models.routing import WorkCenter
+    tag = _uuid.uuid4().hex[:6].upper()
+
+    async def _seed():
+        typ = WorkCenter(code=f"KN-T-{tag}", name="Knitting", center_type="KNITTING", node_type="TYPE")
+        async_db_session.add(typ); await async_db_session.flush()
+        async_db_session.add(WorkCenter(code=f"KN-M-{tag}", name="Crochet 1", center_type="KNITTING",
+                                        node_type="MACHINE", parent_id=typ.id))
+        await async_db_session.flush()
+    client.portal.call(_seed)
+
+    res = client.get("/api/weaving/monitor", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert f"KN-M-{tag}" in [m["code"] for m in res.json()["machines"]]

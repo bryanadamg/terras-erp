@@ -24,12 +24,12 @@ import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import TreeSelect, { TreeSelectOption } from '../shared/TreeSelect';
 import { lvSubTh, lvSubTd, lvSubTable, lvSubRow, ExpanderCell, lvThSticky, lvTd, lvZebra, ResizableTable } from '../shared/listViewTheme';
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHECK_COL_W, EXPANDER_COL_W as LV_EXPANDER_COL_W, SortableTh } from '@bryanadamg/terras-ui/components/Table';
-import { childrenOfWC, isMachineWC, isTypeWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
+import { ALL_TYPES_TAB, centerTypeTabs, childrenOfWC, isMachineWC, isTypeWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
 import { rejectTitle, voidTitle } from '../shared/rejectDisplay';
 import { newestLiveLogId, VOID_TITLE } from './VoidLogDialog';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import VariantChips from '../shared/VariantChips';
-import { Tabs, TabDef } from '../shared/Tabs';
+import { Tabs } from '../shared/Tabs';
 import { SearchField, ToolbarButton, pageFillStyle, viewShellStyle } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
@@ -49,16 +49,6 @@ function ActionSlot({ width, show, children }: { width: number; show: boolean; c
         </span>
     );
 }
-
-type WOTabKey = 'ALL' | 'BEAMING' | 'WEAVING' | 'DYEING' | 'SETTING' | 'OTHERS';
-export const WO_TABS: TabDef<WOTabKey>[] = [
-    { key: 'ALL',     label: 'All',     icon: 'bi-collection' },
-    { key: 'BEAMING', label: 'Beaming', icon: 'bi-diagram-3' },
-    { key: 'WEAVING', label: 'Weaving', icon: 'bi-grid-3x3' },
-    { key: 'DYEING',  label: 'Dyeing',  icon: 'bi-droplet-half' },
-    { key: 'SETTING', label: 'Setting', icon: 'bi-thermometer-half' },
-    { key: 'OTHERS',  label: 'Others',  icon: 'bi-three-dots' },
-];
 
 interface Props {
     workOrders: any[];
@@ -726,6 +716,7 @@ export default function WorkOrderListView({
     const containerStyle: React.CSSProperties = viewShellStyle('page', { fontFamily: xpFont });
 
     const filterBarStyle: React.CSSProperties = xpToolbar({ padding: '4px 8px', gap: 8 });
+    const typeTabs = useMemo(() => [ALL_TYPES_TAB, ...centerTypeTabs(workCenters)], [workCenters]);
 
     // Full cell borders rather than lvTh/lvTd's single rule: 15 columns of dates
     // and quantities, where the verticals are what keep a row readable.
@@ -739,8 +730,8 @@ export default function WorkOrderListView({
             <div className="col-12">
                 <div style={containerStyle}>
 
-                    {/* Tabs */}
-                    <Tabs<WOTabKey> tabs={WO_TABS} activeKey={activeTab as WOTabKey} onChange={onTabChange} />
+                    {/* Center-type tabs — same set and order as the Work Queue's. */}
+                    <Tabs<string> tabs={typeTabs} activeKey={activeTab} onChange={onTabChange} />
 
                     {/* Filter bar */}
                     <div style={filterBarStyle}>

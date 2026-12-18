@@ -28,6 +28,7 @@ async def get_work_queue(
     sort: str = Query("date", description="date (scheduled order), readiness (verdict first) or have (substrate coverage)"),
     sort_dir: str = Query("asc", description="asc / desc — only read by sort=have; the other two have one honest direction"),
     overdue_only: bool = Query(False),
+    undated_only: bool = Query(False, description="Only rows with no planned date (queued by order entry)"),
     include_unreleased: bool = Query(True, description="Include open orders that have no work order yet"),
     unreleased_only: bool = Query(False),
     # Paging is in-memory here: the queue is a computed, priority-ordered list with
@@ -58,6 +59,8 @@ async def get_work_queue(
         rows = [r for r in rows if not r["is_released"]]
     if overdue_only:
         rows = [r for r in rows if r["is_overdue"]]
+    if undated_only:
+        rows = [r for r in rows if r["date_source"] == "created"]
     if verdict:
         if verdict.upper() == "READY_ONLY":
             keep = {work_queue_service.VERDICT_READY, work_queue_service.VERDICT_STAGED}
