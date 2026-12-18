@@ -242,3 +242,35 @@ def test_streamed_check_reports_progress_then_the_same_result(client, auth_heade
     assert lines[-1]["result"]["sheets"] == plain["sheets"]
     steps = [x["progress"] for x in lines[:-1]]
     assert steps and steps[-1]["done"] == steps[-1]["total"] == 4   # 1 supplier + 1 item + 2 stock rows
+
+
+def test_combo_finished_goods_carry_the_combo_attribute(client, async_db_session, auth_headers, tmp_path):
+    """Like the item form: a combo item is bound to Combo, so its BOMs can take a combo value."""
+    from sqlalchemy.orm import Session, selectinload
+    from app.db.session import engine
+    from app.models.attribute import Attribute
+    from app.models.category import Category
+    from app.models.item import Item
+    from app.legacy.workbook import write_workbook
+    tag = uuid.uuid4().hex[:6].upper()
+    with Session(engine) as s:
+        root = s.query(Category).filter_by(name="Finished Goods", parent_id=None).first()
+        if root is None:
+            root = Category(name="Finished Goods")
+            s.add(root)
+            s.flush()
+        s.add(Category(name=f"DK{tag}", parent_id=root.id))
+        if not s.query(Attribute).filter_by(system_role="combo").first():
+            s.add(Attribute(name=f"Combo {tag}", system_role="combo"))
+        s.commit()
+    path = tmp_path / "combo.xlsx"
+    write_workbook({"items": [{"code": f"DK{tag}", "name": "combo fg", "uom": "yard",
+                               "category": f"Finished Goods > DK{tag}", "lot_tracked": False,
+                               "variant_type": "combo", "legacy_codes": []}]}, str(path))
+    assert _sheet(_post(client, auth_headers, "run", path.read_bytes()).json(), "Items - finished goods")["counts"]["created"] == 1
+
+    async def roles():
+        item = (await async_db_session.execute(
+            select(Item).options(selectinload(Item.attributes)).filter(Item.code == f"DK{tag}"))).scalars().one()
+        return [a.system_role for a in item.attributes]
+    assert client.portal.call(roles) == ["combo"]

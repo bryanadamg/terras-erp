@@ -15,6 +15,20 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.29.2] - 2026-12-18
+
+### Added
+- The Stock Ledger shows a carton's move in its alt unit too (pieces, gross), on screen, in print and in the Excel export
+
+### Fixed
+- A sales order's "from stock" chip shows its unit and alt count again when a production run held stock for a sized line
+- A stock adjustment or new stock entry with a long note saves, and the note shows in the Stock Ledger's Notes column instead of crowding the reference
+- A QC reject's reason and a dispose's reason are written on the Stock Ledger rows they post, for lots, production logs and cartons alike
+- Booking Stock shows each row's colour, finds it by colour code and carries it in the Excel export, so two shades of one item can be told apart
+- The Manufacturing Orders Excel export carries each order's combo and attributes, and the same size and colour the list shows
+- Data Import links combo finished goods to the Combo attribute like the item form, so their BOMs and orders can take a combo
+- The Weaving Monitor's empty message names knitting machines too, since they now show there
+
 ## [1.29.1] - 2026-12-18
 
 ### Changed

@@ -41,6 +41,10 @@ type Row = {
     // size-aware, so one item+variant can appear once per size — without this chip
     // those rows are indistinguishable.
     size_label?: string | null;
+    // Library shade this row nets in — colour siblings are separate rows too.
+    color_code?: string | null;
+    color_name?: string | null;
+    color_hex?: string | null;
     location_id: string;
     location_name: string;
     qty_on_hand: number;
@@ -128,7 +132,7 @@ export default function BookingStockView() {
     const shortfallCount = useMemo(() => rows.filter(r => r.qty_net_free < -EPS).length, [rows]);
     const tightCount = useMemo(() => rows.filter(r => r.qty_net_free >= -EPS && r.qty_net_free <= EPS).length, [rows]);
 
-    const rowKey = (r: Row) => `${r.item_id}-${r.attribute_value_ids.join(',')}-${r.size_label || ''}`;
+    const rowKey = (r: Row) => `${r.item_id}-${r.attribute_value_ids.join(',')}-${r.color_code || ''}-${r.size_label || ''}`;
     const toggleRow = (k: string) => setExpanded(prev => {
         const next = new Set(prev);
         next.has(k) ? next.delete(k) : next.add(k);
@@ -315,9 +319,16 @@ export default function BookingStockView() {
                                                         {r.size_label}
                                                     </VariantChip>
                                                 )}
+                                                {r.color_code && (
+                                                    <VariantChip kind="color" swatch={r.color_hex || undefined} icon="bi-palette"
+                                                        title={[r.color_code, r.color_name].filter(Boolean).join(' — ')}
+                                                        style={{ marginLeft: r.size_label ? 4 : 0 }}>
+                                                        {r.color_code}
+                                                    </VariantChip>
+                                                )}
                                                 {variant
-                                                    ? (<span style={{ background: '#dde8f5', border: '1px solid #7f9db9', padding: '0 5px', color: '#1a3d7a', marginLeft: r.size_label ? 4 : 0 }}>{variant}</span>)
-                                                    : (!r.size_label && (<span style={{ color: '#999', fontStyle: 'italic' }}>Standard</span>))}
+                                                    ? (<span style={{ background: '#dde8f5', border: '1px solid #7f9db9', padding: '0 5px', color: '#1a3d7a', marginLeft: r.size_label || r.color_code ? 4 : 0 }}>{variant}</span>)
+                                                    : (!r.size_label && !r.color_code && (<span style={{ color: '#999', fontStyle: 'italic' }}>Standard</span>))}
                                             </td>
                                             <td style={{ ...(numCell), color: TERM.onHand }} className={undefined}>{fmtQty(r.qty_on_hand)}</td>
                                             <td style={{ ...(numCell), color: r.qty_incoming ? TERM.incoming : '#bbb' }} className={undefined}>

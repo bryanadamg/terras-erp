@@ -1253,7 +1253,7 @@ async def reject_batch(
         relocated = await _relocate_batch_stock(
             db, item_id=batch.item_id, batch_id=(sub.id if sub else batch.id),
             location_id=defect_loc.id, reference_type="QC_REJECT",
-            reference_id=(sub.batch_number if sub else batch.batch_number),
+            reference_id=(sub.batch_number if sub else batch.batch_number), notes=reason,
         )
 
     # Producing completion (if any): return the rejected qty to MO progress. A
@@ -1394,7 +1394,7 @@ async def dispose_batch(
         await stock_service.add_stock_entry(
             db, item_id=batch.item_id, location_id=r.location_id, qty_change=-portion,
             reference_type="QC Dispose", reference_id=batch.batch_number,
-            attribute_value_ids=ids, color_id=cid, batch_id=batch.id,
+            attribute_value_ids=ids, color_id=cid, batch_id=batch.id, notes=reason,
         )
         disposed += portion
 

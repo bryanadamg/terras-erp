@@ -84,6 +84,7 @@ async def quarantine_lot(
     location_id,
     reference_id: str,
     reference_type: str = "QC_REJECT",
+    notes: str | None = None,
 ) -> float:
     """Move a rejected lot's whole on-hand into the defect store. No-op (0.0) when
     no location resolved. Caller commits."""
@@ -91,7 +92,7 @@ async def quarantine_lot(
         return 0.0
     return await stock_service.relocate_batch_stock(
         db, item_id=item_id, batch_id=batch_id, location_id=location_id,
-        reference_type=reference_type, reference_id=reference_id,
+        reference_type=reference_type, reference_id=reference_id, notes=notes,
     )
 
 

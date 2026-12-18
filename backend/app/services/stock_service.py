@@ -466,7 +466,8 @@ async def add_stock_entry(
     # completions, staging, dispatch) apply atomically in one transaction.
     await db.flush()
 
-async def relocate_batch_stock(db: AsyncSession, *, item_id, batch_id, location_id, reference_type: str, reference_id: str) -> float:
+async def relocate_batch_stock(db: AsyncSession, *, item_id, batch_id, location_id, reference_type: str, reference_id: str,
+                                notes: str | None = None) -> float:
     """Move every on-hand row of one lot into ``location_id``, keeping the lot and
     its variant intact. Two-sided per source row (OUT at the old location, IN at
     the new one) so the balance table stays consistent — same shape as a stock
@@ -486,12 +487,12 @@ async def relocate_batch_stock(db: AsyncSession, *, item_id, batch_id, location_
         await add_stock_entry(
             db, item_id=item_id, location_id=r.location_id, qty_change=-portion,
             reference_type=reference_type, reference_id=reference_id,
-            attribute_value_ids=ids, color_id=cid, batch_id=batch_id,
+            attribute_value_ids=ids, color_id=cid, batch_id=batch_id, notes=notes,
         )
         await add_stock_entry(
             db, item_id=item_id, location_id=location_id, qty_change=portion,
             reference_type=reference_type, reference_id=reference_id,
-            attribute_value_ids=ids, color_id=cid, batch_id=batch_id,
+            attribute_value_ids=ids, color_id=cid, batch_id=batch_id, notes=notes,
         )
         moved += portion
     return moved

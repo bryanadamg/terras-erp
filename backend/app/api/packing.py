@@ -1538,7 +1538,7 @@ async def reject_packing_completion(
         qty_rejected += on_hand
         await reject_service.quarantine_lot(
             db, item_id=b.item_id, batch_id=b.id,
-            location_id=reject_loc, reference_id=b.batch_number,
+            location_id=reject_loc, reference_id=b.batch_number, notes=(payload.reason or "").strip() or None,
         )
     # An already-dispatched/consumed carton has no stock left; fall back to the
     # logged qty pro-rated per carton so the scrap record is never zero.

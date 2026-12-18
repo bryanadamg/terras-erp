@@ -38,3 +38,20 @@ def test_booking_stock_filters_by_category_and_exports(booking_rows, client, aut
     ws = load_workbook(io.BytesIO(x.content)).active
     assert ws["A1"].value == "Item Code"
     assert sorted(ws.cell(row=i, column=1).value for i in (2, 3)) == sorted(it["code"] for it in items)
+
+
+def test_booking_stock_finds_and_exports_a_rows_shade(booking_rows, client, auth_headers):
+    """Two shades of one item are separate rows: search finds them by colour code and
+    the export says which is which."""
+    from openpyxl import load_workbook
+    from app.api import stock as stock_api
+    cats, items, sfx = booking_rows
+    stock_api._booking_cache["rows"][1].color_code = f"CLR-{sfx}"
+    stock_api._booking_cache["rows"][1].color_name = "Navy"
+
+    r = client.get("/api/stock/availability", params={"search": f"clr-{sfx}"}, headers=auth_headers).json()
+    assert [(x["item_code"], x["color_code"]) for x in r["items"]] == [(items[1]["code"], f"CLR-{sfx}")]
+
+    ws = load_workbook(io.BytesIO(client.get("/api/stock/availability/export", params={"search": f"CLR-{sfx}"},
+                                             headers=auth_headers).content)).active
+    assert ws["E1"].value == "Color" and ws["E2"].value == f"CLR-{sfx} Navy"

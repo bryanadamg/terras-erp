@@ -1106,8 +1106,10 @@ export default function ManufacturingOrdersTab({
                                 { label: 'MO Code', value: (mo: any) => mo.code },
                                 { label: 'Item Code', value: (mo: any) => getItemCode(mo.item_id) },
                                 { label: 'Item Name', value: (mo: any) => mo.item_name || getItemName(mo.item_id) },
-                                { label: 'Size', value: (mo: any) => mo.bom_size_snapshot?.label || mo.bom_size_snapshot?.size_name },
-                                { label: 'Color', value: (mo: any) => [mo.color_code, mo.color_name].filter(Boolean).join(' ') || mo.labdip_variant_code },
+                                // Same identity the row's chips show, so sibling orders stay apart in the file.
+                                { label: 'Combo / Attributes', value: (mo: any) => (mo.attribute_value_ids || []).map(getAttributeValueName).filter(Boolean).join(', ') || null },
+                                { label: 'Size', value: (mo: any) => getBomSizeLabel(mo.bom_id, mo.bom_size_id, mo.bom_size_snapshot) || null },
+                                { label: 'Color', value: (mo: any) => [mo.color_code, mo.color_name].filter(Boolean).join(' ') || colorCodesOf(mo).join(', ') || mo.labdip_variant_code },
                                 { label: 'Sales Order', value: (mo: any) => mo.sales_order_code },
                                 { label: 'Qty', value: (mo: any) => mo.qty },
                                 { label: 'Completed', value: (mo: any) => mo.qty_completed_total },

@@ -780,6 +780,11 @@ class BookingStockRow(BaseModel):
     # size-aware (an M roll is not XL stock), so one item+variant can produce
     # several rows and they must be told apart on screen.
     size_label: str | None = None
+    # Library shade this row nets in (the key's `c:` token) — two shades of one
+    # item are separate rows and must be told apart, like size.
+    color_code: str | None = None
+    color_name: str | None = None
+    color_hex: str | None = None
     location_id: UUID | None = None        # null = plant-wide (location-agnostic netting)
     location_name: str = "Plant-wide"
     category_name: str | None = None
@@ -1492,7 +1497,10 @@ class StockEntryCreate(BaseModel):
     attribute_value_ids: list[UUID] = []
     qty: float
     reference_type: str = "manual"
-    reference_id: str = "manual_entry"
+    # The reason only: the ledger column is 64 chars, so a free note riding here
+    # failed the save. The note goes in `notes` (the ledger's Notes column).
+    reference_id: str = Field("manual_entry", max_length=64)
+    notes: str | None = None
     qty_cones: int | None = None
     qty_boxes: int | None = None
     qty_drums: int | None = None
@@ -1545,6 +1553,10 @@ class StockLedgerResponse(BaseModel):
     location_id: UUID
     location_name: str = ""
     qty_change: float
+    # The moved lot's own counted alt figure (a carton's pieces), signed like
+    # qty_change. Null when the lot has no counted alt unit.
+    alt_qty_change: float | None = None
+    alt_uom: str | None = None
     qty_cones_change: int | None = None
     qty_boxes_change: int | None = None
     qty_drums_change: int | None = None

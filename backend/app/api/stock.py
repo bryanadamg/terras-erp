@@ -275,9 +275,30 @@ async def get_stock_ledger(
         )).all() if valid else []:
             ref_label_map[str(gid)] = route
 
+    # A carton's alt unit is its packing order's; a hand-made lot names its own.
+    from app.models.packing import PackingOrder
+    po_ids = {r.batch.packing_order_id for r in rows
+              if r.batch and r.batch.alt_qty is not None and not r.batch.alt_uom and r.batch.packing_order_id}
+    po_uom = dict((await db.execute(
+        select(PackingOrder.id, PackingOrder.uom2).where(PackingOrder.id.in_(po_ids))
+    )).all()) if po_ids else {}
+
+    def _alt_change(r):
+        """The move restated as the lot's counted alt figure — never derived from
+        kilos by a factor, since a carton's printed count is what was packed. A
+        part-move takes its share of the lot's net weight."""
+        b = r.batch
+        unit = b and b.alt_qty is not None and (b.alt_uom or po_uom.get(b.packing_order_id))
+        if not unit:
+            return None, None
+        q, w = float(r.qty_change), float(b.weight_kg or 0)
+        n = float(b.alt_qty) * (min(abs(q) / w, 1.0) if w > 0 else 1.0)
+        return round(n if q >= 0 else -n, 2), unit
+
     items = []
     for r in rows:
         nm, cd, uom, cat_id, cat_name = item_map.get(r.item_id, ("", "", "", None, None))
+        alt_change, alt_uom = _alt_change(r)
         vinfo = variant_info.get(row_keys[r.id], {})
         items.append({
             "id": r.id,
@@ -291,6 +312,8 @@ async def get_stock_ledger(
             "location_id": r.location_id,
             "location_name": loc_map.get(r.location_id, "") or "",
             "qty_change": float(r.qty_change),
+            "alt_qty_change": alt_change,
+            "alt_uom": alt_uom,
             "qty_cones_change": r.qty_cones_change,
             "qty_boxes_change": r.qty_boxes_change,
             "qty_drums_change": r.qty_drums_change,
@@ -358,7 +381,7 @@ async def export_stock_ledger(
             local_cell(r["created_at"], zone), r["item_code"], r["item_name"], r["item_category_name"], r["location_name"],
             r["batch_number"], r["vendor_lot"], color or None, attrs or None, r["size_label"],
             r["reference_type"], r["reference_label"] or r["reference_id"],
-            r["qty_change"], r["item_uom"],
+            r["qty_change"], r["item_uom"], r["alt_qty_change"], r["alt_uom"],
             r["qty_cones_change"] or None, r["qty_boxes_change"] or None, r["qty_drums_change"] or None,
             r["notes"],
         ]
@@ -367,7 +390,7 @@ async def export_stock_ledger(
         "Stock Ledger",
         [
             "Date", "Item Code", "Item Name", "Category", "Location", "Lot", "Supplier Lot",
-            "Color", "Attributes", "Size", "Reference Type", "Reference", "Qty", "UOM",
+            "Color", "Attributes", "Size", "Reference Type", "Reference", "Qty", "UOM", "Alt Qty", "Alt UOM",
             "Cones", "Boxes", "Drums", "Notes",
         ],
         (_row(r) for r in data["items"]),
@@ -416,6 +439,7 @@ async def create_stock_entry(
         cones_change=payload.qty_cones or 0,
         boxes_change=payload.qty_boxes or 0,
         drums_change=payload.qty_drums or 0,
+        notes=(payload.notes or "").strip() or None,
     )
     await db.commit()
 
@@ -430,6 +454,7 @@ async def create_stock_entry(
             "location": payload.location_code,
             "qty": payload.qty,
             "reason": payload.reference_id,
+            "note": (payload.notes or "").strip() or None,
             "batch_id": str(payload.batch_id) if payload.batch_id else None,
         }),
     )
@@ -1430,8 +1455,10 @@ async def _compute_booking_rows(db: AsyncSession) -> list:
             onhand_row[k] = qty
 
     rows: list[BookingStockRow] = []
+    variant_info = await stock_service.describe_variant_keys(db, {k[1] for k in demand})
     for key, data in demand.items():
         item_id_str, attr_key, size_tok = key
+        vinfo = variant_info.get(attr_key, {})
         item = item_map.get(data["item_id"])
         on_hand = onhand_row.get(key, 0.0)
         sup = supply.get(key)
@@ -1445,6 +1472,9 @@ async def _compute_booking_rows(db: AsyncSession) -> list:
             uom=item.uom if item else "",
             attribute_value_ids=[UUID(a) for a in data["attr_ids"]],
             size_label=sizes.label_for_token(size_tok),
+            color_code=vinfo.get("color_code"),
+            color_name=vinfo.get("color_name"),
+            color_hex=vinfo.get("color_hex"),
             location_id=None,
             location_name="Plant-wide",
             qty_on_hand=on_hand,
@@ -1477,10 +1507,10 @@ async def _booking_rows_filtered(db: AsyncSession, search: Optional[str], catego
 
     if search:
         term = search.strip().lower()
-        # Item, plus every order code the row shows: MOs consuming / producing it,
+        # Item and its shade, plus every order code the row shows: MOs consuming / producing it,
         # POs bringing it in, sales orders reserving it.
         rows = [r for r in rows if any(term in (c or "").lower() for c in (
-            r.item_code, r.item_name,
+            r.item_code, r.item_name, r.color_code, r.color_name,
             *(m.mo_code for m in r.demand_mos), *(m.mo_code for m in r.supply_mos),
             *(p.po_number for p in r.supply_pos), *(s.so_number for s in r.reserved_sos),
         ))]
@@ -1549,10 +1579,11 @@ async def export_stock_availability(
 
     return xlsx_response(
         "Booking Stock",
-        ["Item Code", "Item Name", "Category", "Variant", "Size", "UOM", "On Hand", "Required", "Incoming",
+        ["Item Code", "Item Name", "Category", "Variant", "Color", "Size", "UOM", "On Hand", "Required", "Incoming",
          "Reserved", "Net Free", "Demand MOs", "Supply MOs", "Supply POs", "Reserved Sales Orders"],
         ([
-            r.item_code, r.item_name, r.category_name, _variant(r), r.size_label, r.uom,
+            r.item_code, r.item_name, r.category_name, _variant(r),
+            " ".join(x for x in (r.color_code, r.color_name) if x) or None, r.size_label, r.uom,
             r.qty_on_hand, r.qty_required, r.qty_incoming, r.qty_reserved, r.qty_net_free,
             ", ".join(m.mo_code for m in r.demand_mos) or None,
             ", ".join(m.mo_code for m in r.supply_mos) or None,
