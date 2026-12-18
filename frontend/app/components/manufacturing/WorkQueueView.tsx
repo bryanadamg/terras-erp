@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useData } from '../../context/DataContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
 import { useTimezone } from '../../context/TimezoneContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
@@ -238,6 +239,7 @@ export default function WorkQueueView() {
     // `attributes` is the wholesale master load every variant-chip surface reads;
     // it is already in DataContext, so resolving ids here costs no fetch.
     const { authFetch, workCenters, attributes, subscribeLiveEvents } = useData();
+    const { t } = useLanguage();
 
     const [showMaterials, setShowMaterials] = useState(false);
     // The dashboard's flow canvas deep-links a station here as ?center_type=.
@@ -434,15 +436,15 @@ export default function WorkQueueView() {
             title={`Material on hand · ${materials.length} gating item${materials.length === 1 ? '' : 's'} · ${shortMaterials} short`}
         >
                 <div style={{ fontFamily: font, fontSize: 11, color: '#444', lineHeight: 1.5, marginBottom: 8 }}>
-                    The main material each order in this queue needs before it can start (greige for
-                    dyeing, yarn for warping, beams for weaving), added up across the queue. Stock is
-                    handed to orders in scheduled order, earliest first, so this matches the verdicts
-                    in the list.
+                    {t('wq_material_intro')}
                     <div style={{ marginTop: 4, color: '#666' }}>
-                        <strong>On hand</strong> in stock now · <strong>Staged</strong> already issued to a
-                        work order&apos;s input location · <strong>Claimed</strong> reserved by orders in this
-                        queue · <strong>Free</strong> left after that · <strong>Short</strong> still missing
-                        for the orders that wait · <strong>Orders</strong> waiting / total that need it
+                        {([['On hand', 'wq_mat_on_hand'], ['Staged', 'wq_mat_staged'], ['Claimed', 'wq_mat_claimed'],
+                            ['Free', 'wq_mat_free'], ['Short', 'wq_mat_short'], ['Orders', 'wq_mat_orders']] as const)
+                            .map(([col, key], i) => (
+                                <React.Fragment key={key}>
+                                    {i > 0 && ' · '}<strong>{col}</strong> {t(key)}
+                                </React.Fragment>
+                            ))}
                     </div>
                 </div>
                 <div style={{ background: '#ffffff' }}>
