@@ -19,6 +19,7 @@ from app.models.color import Color
 from app.models.production_run import ProductionRun, PRBomEntry
 from app.models.manufacturing import ManufacturingOrder, MODependency
 from app.models.work_order import WorkOrder
+from app.models.routing import WorkCenter
 from app.models.batch import Batch
 from app.models.location import Location
 from app.models.stock_balance import StockBalance
@@ -86,6 +87,7 @@ async def _populate_fulfilment(db: AsyncSession, orders: list) -> None:
             line.qty_packed_alt = f.get("packed_alt")
             line.qty_packed_available_alt = f.get("packed_available_alt")
             line.qty_dispatched_alt = f.get("dispatched_alt")
+            line.dispatch_by_shipment = f.get("by_shipment", {})
             line.qty_allocated = f.get("allocated", 0.0)
 
 
@@ -572,7 +574,8 @@ async def export_sales_orders(
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_permission("sales_order.export")),
 ):
-    """The Sales Orders list as an .xlsx, one row per order line — every order
+    """The Sales Orders list as an .xlsx, one row per order line (per shipment,
+    for a line shipped more than once) — every order
     matching the screen's filters and sort, not just the page. Reuses the list
     endpoint uncapped so the file can never disagree with the grid."""
     from app.services.xlsx_service import xlsx_response, zone_or_400, local_cell
@@ -598,26 +601,41 @@ async def export_sales_orders(
         return [getattr(line, "qty_made", None), getattr(line, "qty_packed", None),
                 getattr(line, "qty_dispatched", None), getattr(line, "base_uom", None) or None]
 
+    def _shipments(line) -> list:
+        # One row per shipment that carried the line, each showing only its own
+        # shipped qty in the same unit as the line's progress columns; a line not
+        # shipped yet keeps its single row with the shipment cells blank.
+        made, packed, shipped, unit = _progress(line)
+        ships = sorted((getattr(line, "dispatch_by_shipment", None) or {}).items(),
+                       key=lambda kv: (kv[1]["date"] is None, kv[1]["date"] or 0, kv[0] or ""))
+        if not ships:
+            return [[made, packed, shipped, unit, None, None]]
+        in_alt = getattr(line, "qty_ordered_alt", None) is not None
+        return [[made, packed, s["dispatched_alt"] if in_alt else s["dispatched"], unit, code, _day(s["date"])]
+                for code, s in ships]
+
     rows = []
     for so in data["items"]:
         for line in so.lines:
             color = " ".join(x for x in (getattr(line, "color_code", None), getattr(line, "color_name", None)) if x) or line.labdip_variant_code
             size = " ".join(x for x in (getattr(line, "size_display", None), getattr(line, "size_measurement", None)) if x)
-            rows.append([
-                _day(so.order_date), so.po_number, so.customer_po_ref, so.customer_name, so.status,
-                line.item_code, line.item_name, color or None, _variant(line), size or None,
-                float(line.qty),
-                float(line.qty_kg) if line.qty_kg is not None else None,
-                float(line.qty2) if line.qty2 is not None else None, line.uom2,
-                _day(line.due_date), _day(line.internal_confirmation_date),
-                *_progress(line),
-                line.ket_stock,
-            ])
+            for progress in _shipments(line):
+                rows.append([
+                    _day(so.order_date), so.po_number, so.customer_po_ref, so.customer_name, so.status,
+                    line.item_code, line.item_name, color or None, _variant(line), size or None,
+                    float(line.qty),
+                    float(line.qty_kg) if line.qty_kg is not None else None,
+                    float(line.qty2) if line.qty2 is not None else None, line.uom2,
+                    _day(line.due_date), _day(line.internal_confirmation_date),
+                    *progress,
+                    line.ket_stock,
+                ])
     return xlsx_response(
         "Sales Orders",
         ["Order Date", "SO Number", "Customer PO Ref", "Customer", "Status", "Item Code", "Item Name",
          "Color", "Variant", "Size", "Qty (Yd)", "Qty (kg)", "Alt Qty", "Alt Unit",
-         "Del. Request", "Del. Confirmation", "Made", "Packed", "Shipped", "Made/Packed/Shipped Unit", "Stock Notes"],
+         "Del. Request", "Del. Confirmation", "Made", "Packed", "Shipped", "Made/Packed/Shipped Unit",
+         "Shipment No", "Ship Date", "Stock Notes"],
         rows,
         "sales-orders",
     )
@@ -1082,6 +1100,11 @@ async def update_sales_order(so_id: uuid.UUID, payload: SalesOrderUpdate, db: As
     )
     line_ids = line_ids_result.scalars().all()
 
+    # Once production is behind a line its qty is fixed, but its shade can still
+    # change until dyeing begins (greige is undyed). A changed shade is carried onto
+    # the line's root MOs below — the colour is part of how an MO pegs to its line.
+    shade_moves = await _check_line_edits(db, so_id, payload.lines)
+
     # An edit rebuilds every line from scratch, and `packing_orders.sales_order_line_id`
     # is ON DELETE SET NULL — so a plain edit would quietly orphan the packing links
     # that decide whether this order is READY. Snapshot the links plus each old line's
@@ -1123,6 +1146,7 @@ async def update_sales_order(so_id: uuid.UUID, payload: SalesOrderUpdate, db: As
     await db.flush()
 
     new_lines = []
+    new_by_old_id = {}
     for line in payload.lines:
         db_line = SalesOrderLine(
             sales_order_id=so.id,
@@ -1149,6 +1173,8 @@ async def update_sales_order(so_id: uuid.UUID, payload: SalesOrderUpdate, db: As
             db_line.attribute_values = attr_result.scalars().all()
         db.add(db_line)
         new_lines.append(db_line)
+        if line.id:
+            new_by_old_id[str(line.id)] = db_line
 
     if pack_refs or alloc_refs:
         await db.flush()  # ids are assigned on INSERT, not on construction
@@ -1157,8 +1183,12 @@ async def update_sales_order(so_id: uuid.UUID, payload: SalesOrderUpdate, db: As
             new_by_identity.setdefault(
                 (l.item_id, l.bom_id, l.bom_size_id, l.size_id, l.size_label, l.color_id), l.id
             )
+        def _successor(old_line_id):
+            kept = new_by_old_id.get(str(old_line_id))
+            return kept.id if kept is not None else new_by_identity.get(old_identity.get(str(old_line_id)))
+
         for po_id, old_line_id in pack_refs:
-            new_id = new_by_identity.get(old_identity.get(str(old_line_id)))
+            new_id = _successor(old_line_id)
             if new_id:
                 await db.execute(
                     sa_update(PackingOrder)
@@ -1166,13 +1196,16 @@ async def update_sales_order(so_id: uuid.UUID, payload: SalesOrderUpdate, db: As
                     .values(sales_order_line_id=new_id)
                 )
         for r_id, old_line_id in alloc_refs:
-            new_id = new_by_identity.get(old_identity.get(str(old_line_id)))
+            new_id = _successor(old_line_id)
             if new_id:
                 await db.execute(
                     sa_update(StockReservation)
                     .where(StockReservation.id == r_id)
                     .values(sales_order_line_id=new_id)
                 )
+
+    for mo_ids, line, dropped, added in shade_moves:
+        await _move_shade(db, mo_ids, line.color_id, line.labdip_variant_code, dropped, added)
 
     await db.commit()
 
@@ -1204,6 +1237,94 @@ async def update_sales_order(so_id: uuid.UUID, payload: SalesOrderUpdate, db: As
     await kpi_service.invalidate_and_broadcast(db, {"type": "KPI_UPDATE"})
 
     return so_refreshed
+
+async def _check_line_edits(db: AsyncSession, so_id, lines: list) -> list:
+    """Refuse a qty change on a line with production behind it, and a shade change
+    once its dyeing has begun. -> [(root MO ids, payload line)] whose shade moves."""
+    if not any(l.id for l in lines):
+        return []
+    old = {
+        str(r[0]): r
+        for r in (
+            await db.execute(
+                select(SalesOrderLine.id, SalesOrderLine.qty, SalesOrderLine.color_id,
+                       SalesOrderLine.labdip_variant_code)
+                .where(SalesOrderLine.sales_order_id == so_id)
+            )
+        ).all()
+    }
+    attrs: dict = {}
+    for lid, vid in (await db.execute(
+        select(sales_order_line_values.c.sales_order_line_id, sales_order_line_values.c.attribute_value_id)
+        .where(sales_order_line_values.c.sales_order_line_id.in_([r[0] for r in old.values()]))
+    )).all():
+        attrs.setdefault(str(lid), set()).add(vid)
+    progress = await so_fulfilment_service.mo_progress_map(db, [so_id])
+    moves = []
+    for n, line in enumerate(lines, start=1):
+        prev, prog = old.get(str(line.id)), progress.get(str(line.id))
+        if prev is None or prog is None:
+            continue
+        if prog["started"] and abs(float(line.qty or 0) - float(prev[1] or 0)) > 1e-6:
+            raise HTTPException(status_code=400, detail=f"Line {n}: production has started, so its quantity can't change")
+        old_attrs, new_attrs = attrs.get(str(line.id), set()), set(line.attribute_value_ids or [])
+        if (line.color_id, line.labdip_variant_code or None, new_attrs) == (prev[2], prev[3] or None, old_attrs):
+            continue
+        swapped = old_attrs ^ new_attrs
+        if swapped and (await db.execute(
+            select(AttributeValue.id).join(Attribute, Attribute.id == AttributeValue.attribute_id)
+            .filter(AttributeValue.id.in_(swapped), Attribute.system_role == "combo").limit(1)
+        )).scalars().first():
+            raise HTTPException(status_code=400, detail=f"Line {n}: production is planned, so its combo can't change")
+        if prog["color_locked"]:
+            raise HTTPException(status_code=400, detail=f"Line {n}: dyeing has started, so its colour can't change")
+        held = (await db.execute(
+            select(StockReservation.id).filter(
+                StockReservation.sales_order_line_id == prev[0], StockReservation.status == "ACTIVE",
+            ).limit(1)
+        )).scalars().first()
+        if held:
+            raise HTTPException(status_code=400, detail=f"Line {n}: stock is allocated in the old colour; release it before changing the colour")
+        moves.append(([uuid.UUID(m["mo_id"]) for m in prog["mos"]], line, old_attrs - new_attrs, new_attrs - old_attrs))
+    return moves
+
+
+async def _move_shade(db: AsyncSession, mo_ids: list, color_id, labdip_code, dropped: set, added: set) -> None:
+    """Re-shade a line's root MOs (colour code + Colors attribute), the PR entries they
+    were made from, and re-pick the planned recipe on their not-yet-started dyeing WOs.
+    Only roots carry the shade; greige and beams below them are undyed."""
+    from app.api.work_orders import _match_recipe_by_color
+    recipe = await _match_recipe_by_color(db, color_id)
+    added_vals = (await db.execute(select(AttributeValue).filter(AttributeValue.id.in_(added)))).scalars().all() if added else []
+    mos = (await db.execute(
+        select(ManufacturingOrder).options(selectinload(ManufacturingOrder.attribute_values))
+        .filter(ManufacturingOrder.id.in_(mo_ids))
+    )).unique().scalars().all()
+    for mo in mos:
+        if mo.production_run_id:
+            entries = (await db.execute(select(PRBomEntry).where(
+                PRBomEntry.pr_id == mo.production_run_id,
+                PRBomEntry.bom_id == mo.bom_id,
+                PRBomEntry.color_id.is_not_distinct_from(mo.color_id),
+                PRBomEntry.labdip_variant_code.is_not_distinct_from(mo.labdip_variant_code),
+            ))).scalars().all()
+            for e in entries:
+                e.color_id, e.labdip_variant_code = color_id, labdip_code
+                kept_ids = [a for a in (e.attribute_value_ids or []) if uuid.UUID(a) not in dropped]
+                e.attribute_value_ids = kept_ids + [str(a) for a in added if str(a) not in kept_ids]
+        mo.color_id = color_id
+        mo.labdip_variant_code = labdip_code
+        mo.attribute_values = [v for v in mo.attribute_values if v.id not in dropped] + [
+            v for v in added_vals if v not in mo.attribute_values
+        ]
+    dye_wcs = select(WorkCenter.id).where(WorkCenter.center_type.in_(so_fulfilment_service.DYE_CENTER_TYPES))
+    await db.execute(
+        sa_update(WorkOrder)
+        .where(WorkOrder.manufacturing_order_id.in_(mo_ids), WorkOrder.status == "PENDING",
+               WorkOrder.work_center_id.in_(dye_wcs))
+        .values(planned_recipe_id=recipe.id if recipe else None)
+    )
+
 
 async def _close_reservations(db: AsyncSession, so_id, new_status: str) -> int:
     """Mark this SO's ACTIVE stock reservations RELEASED/CANCELLED. Returns the count."""

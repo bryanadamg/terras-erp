@@ -56,6 +56,7 @@ from app.models.packing import PackingCompletion, PackingOrder
 from app.models.pick_list import PickList, PickListLine
 from app.models.reservation import StockReservation
 from app.models.sales import SalesOrder, SalesOrderLine
+from app.models.shipment import Shipment
 from app.models.size import Size
 from app.models.stock_balance import StockBalance
 from app.models.work_order import WorkOrder
@@ -428,11 +429,19 @@ async def fulfilment_map(db: AsyncSession, so_ids: list) -> dict:
     # bulk qty nor restates the counted cartons through an estimate.
     # One row per pick line (not a SQL sum): each carton's count is restated in
     # the line's own unit, so a Gross box shipped on a Pic line adds Pic.
+    # The same sums are also kept per shipment under `by_shipment` ({code: {date,
+    # dispatched, dispatched_alt}}) for the export's one-row-per-shipment split;
+    # each shipment's figures add up to the line's own.
     uncounted: dict = {}
-    for sol_id, qty, alt, *carton in (
+    for sol_id, qty, alt, ship_code, ship_date, *carton in (
         await db.execute(
-            select(PickListLine.sales_order_line_id, PickListLine.qty_picked, Batch.alt_qty, *carton_cols)
+            select(
+                PickListLine.sales_order_line_id, PickListLine.qty_picked, Batch.alt_qty,
+                Shipment.code, func.coalesce(Shipment.delivery_date, Shipment.dispatched_at),
+                *carton_cols,
+            )
             .join(PickList, PickListLine.pick_list_id == PickList.id)
+            .outerjoin(Shipment, Shipment.id == PickList.shipment_id)
             .outerjoin(Batch, Batch.id == PickListLine.batch_id)
             .outerjoin(PackingOrder, PackingOrder.id == Batch.packing_order_id)
             .filter(
@@ -444,12 +453,24 @@ async def fulfilment_map(db: AsyncSession, so_ids: list) -> dict:
         key = str(sol_id)
         if key not in out:
             continue
-        out[key]["dispatched"] += _f(qty)
+        ship = out[key].setdefault("by_shipment", {}).setdefault(ship_code, {
+            "date": ship_date, "dispatched": 0.0, "uncounted": 0.0,
+            "dispatched_alt": 0.0 if out[key]["alt_uom"] else None,
+        })
+        for stat in (out[key], ship):
+            stat["dispatched"] += _f(qty)
         if alt is None:
             uncounted[key] = uncounted.get(key, 0.0) + _f(qty)
+            ship["uncounted"] += _f(qty)
         else:
             _add_carton_alt(out[key], "dispatched_alt", alt, tuple(carton), alt_spec[key])
+            _add_carton_alt(ship, "dispatched_alt", alt, tuple(carton), alt_spec[key])
     for key, stat in out.items():
+        for ship in stat.get("by_shipment", {}).values():
+            n = ship.pop("uncounted")
+            if ship["dispatched_alt"] is not None:
+                bulk = _to_alt(n, stat["ordered_base"], stat["ordered_alt"])
+                ship["dispatched_alt"] = round(ship["dispatched_alt"] + _f(bulk), 2)
         if stat["dispatched_alt"] is None:
             continue
         bulk = _to_alt(uncounted.get(key, 0.0), stat["ordered_base"], stat["ordered_alt"])
@@ -678,6 +699,7 @@ _WO_RUNNING = "IN_PROGRESS"
 # An MO with no work orders at all can only be read off its own status; DELIVERED
 # means the planned qty was met and the order merely isn't closed yet.
 _MO_DONE = ("COMPLETED", "DELIVERED")
+DYE_CENTER_TYPES = ("DYEING", "CELUP")
 
 
 def _stage_label(wo) -> str | None:
@@ -764,6 +786,23 @@ def _mo_progress_node(mo, made: float = 0.0) -> dict:
     }
 
 
+def _edit_locks(mo, node: dict) -> dict:
+    """What a sales-order edit may still change on the line behind this root MO.
+
+    `started`: anything made in its tree, so the ordered qty is fixed. `color_locked`:
+    the root (dyed) output or its dyeing step has begun. Greige and beams below it
+    are undyed, so until then the shade can still move.
+    """
+    return {
+        "started": node["made"] > 0 or any(c["made"] > 0 for c in node["components"]),
+        "color_locked": node["made"] > 0 or any(
+            w.status not in ("PENDING", "CANCELLED")
+            and (w.work_center.center_type if w.work_center else "") in DYE_CENTER_TYPES
+            for w in (mo.work_orders or [])
+        ),
+    }
+
+
 def _fold_components(node: dict, comps: list) -> dict:
     """Fold pegged component output into the order's headline percentage.
 
@@ -845,6 +884,8 @@ def _aggregate_mo_progress(nodes: list) -> dict:
         "components_total": sum(n["components_total"] for n in nodes),
         "current_stage": lead["current_stage"] if lead else None,
         "current_stage_running": bool(lead and lead["current_stage_running"]),
+        "started": any(n.get("started") for n in nodes),
+        "color_locked": any(n.get("color_locked") for n in nodes),
         "mos": nodes,
     }
 
@@ -1021,6 +1062,7 @@ async def mo_progress_map(db: AsyncSession, so_ids: list) -> dict:
             _mo_progress_node(mo, made_by_mo.get(mo.id, 0.0)),
             _component_coverage(mo.id, edges, info, made_by_mo),
         )
+        node.update(_edit_locks(mo, node))
         for r in claimants:
             by_line.setdefault(str(r[0]), []).append(node)
 

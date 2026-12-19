@@ -27,6 +27,7 @@ import { API_BASE } from '../shared/apiBase';
 import { rowMatches } from '../shared/searchMatch';
 import { PrintChip } from '../manufacturing/WorkOrderPanel';
 import ColumnsButton from '../shared/ColumnsButton';
+import DateRangeFilter from '../shared/DateRangeFilter';
 const SuratJalanPrintModal = dynamic(() => import('./SuratJalanPrintModal'), { ssr: false });
 
 
@@ -37,7 +38,7 @@ const xpInput: React.CSSProperties = lvInput();
 const xpTableHeader: React.CSSProperties = { ...lvTh(), ...lvThead(), position: 'sticky', top: 0 };
 // One grid now carries both grains. Nine columns:
 // checkbox · Document · Reference · Customer · Vehicle · Cartons · Status · Checked by · menu
-const COLS = 8;
+const COLS = 9;
 const xpBtn = (extra: React.CSSProperties = {}): React.CSSProperties => lvBtn('default', extra);
 const xpBtnGreen = (extra: React.CSSProperties = {}) => lvBtn('success', extra);
 const rowStyle = (idx: number): React.CSSProperties => lvRow(idx);
@@ -93,7 +94,7 @@ const subRef: React.CSSProperties = { fontSize: 10, color: '#666666', marginTop:
  */
 export default function DispatchView() {
     const { partners, attributes, companyProfile, itemIndex, authFetch } = useData();
-    const { formatDate: tzDate, formatDateTime: tzDateTime } = useTimezone();
+    const { formatDate: tzDate, formatDateTime: tzDateTime, timezone } = useTimezone();
     const { showToast } = useToast();
     const { confirm } = useConfirm();
     const { hasPermission } = useUser();
@@ -108,6 +109,9 @@ export default function DispatchView() {
     const [deck, setDeck] = useState<any[]>([]);
     const [deckLoading, setDeckLoading] = useState(true);
     const [statusFilter, setStatusFilter] = useState('');
+    // Surat Jalan delivery-date window for the shipments.
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
     // One expansion at a time across both grains, so the key carries its type:
     // `pl:<id>` or `shp:<id>`.
     const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -144,7 +148,7 @@ export default function DispatchView() {
         pageSize: PAGE_SIZE,
         // DECK filters the deck block client-side, so the shipment query stays
         // unfiltered — flipping to that segment and back costs no refetch.
-        params: { status: statusFilter === DECK_FILTER ? '' : statusFilter },
+        params: { status: statusFilter === DECK_FILTER ? '' : statusFilter, date_from: dateFrom, date_to: dateTo, tz: timezone },
     });
 
     const skel = useTableSkeletonMetrics('shipments', listBodyRef, shipments.length > 0);
@@ -163,10 +167,11 @@ export default function DispatchView() {
     // array, so it filters here — otherwise a search would silently ignore half the
     // table. Matches the echoed input rather than the debounced value: the deck is
     // already in memory, so there is nothing to wait for.
+    // A deck pick list has no Surat Jalan date yet, so a date window hides the deck.
     const deckRows = useMemo(() => {
-        if (!showDeck) return [];
+        if (!showDeck || dateFrom || dateTo) return [];
         return deck.filter(d => rowMatches(d, searchInput));
-    }, [deck, showDeck, searchInput]);
+    }, [deck, showDeck, searchInput, dateFrom, dateTo]);
 
     // Keeps the pick-list rows themselves — staging posts their ids and the header
     // count sums their cartons. Fed the *visible* rows so select-all takes what is
@@ -293,6 +298,7 @@ export default function DispatchView() {
                     value={statusFilter}
                     onChange={setStatusFilter}
                 />
+                <DateRangeFilter from={dateFrom} to={dateTo} onChange={(f, t) => { setDateFrom(f); setDateTo(t); }} />
                 <ToolbarCount right>
                     {statusFilter === DECK_FILTER ? `${deckRows.length} on deck` : `${total} shipment(s)`}
                 </ToolbarCount>
@@ -350,6 +356,7 @@ export default function DispatchView() {
                                     disabled={!sel.pageEligibleCount} onChange={sel.togglePage} />
                             </th>
                             <th style={xpTableHeader}>Document</th>
+                            <th style={xpTableHeader}>Date</th>
                             <th style={xpTableHeader}>Customer</th>
                             <th style={xpTableHeader}>Vehicle</th>
                             <th style={{ ...xpTableHeader, textAlign: 'right' }}>Cartons</th>
@@ -396,6 +403,7 @@ export default function DispatchView() {
                                                 <div style={subRef}>{[d.sales_order_code, d.customer_po_ref].filter(Boolean).join(' · ')}</div>
                                             )}
                                         </td>
+                                        <td style={td}>{EMPTY_DASH}</td>
                                         <td style={td}>{d.customer_name || EMPTY_DASH}</td>
                                         <td style={td}>{EMPTY_DASH}</td>
                                         <td style={{ ...td, textAlign: 'right' }}>{d.carton_count}</td>
@@ -447,6 +455,7 @@ export default function DispatchView() {
                                                     title={shp.delivery_note_printed_at ? `Surat Jalan printed ${tzDateTime(shp.delivery_note_printed_at)}` : 'Surat Jalan not printed yet'} />
                                             </span>
                                         </td>
+                                        <td style={td}>{shp.delivery_date ? tzDate(shp.delivery_date) : EMPTY_DASH}</td>
                                         <td style={td}>{shp.customer_name || EMPTY_DASH}</td>
                                         <td style={td}>{shp.vehicle_plate || EMPTY_DASH}</td>
                                         <td style={{ ...td, textAlign: 'right' }}>{shp.carton_count}</td>

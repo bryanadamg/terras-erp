@@ -11,7 +11,7 @@ import { workCenterChipStyle, xpFont, colorHexFor, CodeChip, CODE_FONT, TableSke
 import { expandedRowFrame, rowStateBg, Table } from '@bryanadamg/terras-ui/components/Table';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
 import { TINT, tintTitle, FieldList, type DetailField } from '../shared/RequestDetailPanel';
-import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
+import { SKEL_PAGE_ROWS, SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
 import Pager from '../shared/Pager';
 import { lvThead, LV_STICKY_THEAD, ExpanderCell, lvZebra, TableEmpty, Dash, ResizableTable } from '../shared/listViewTheme';
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHECK_COL_W, EXPANDER_COL_W as LV_EXPANDER_COL_W } from '@bryanadamg/terras-ui/components/Table';
@@ -49,6 +49,8 @@ function hasTeknisFor(b: any): boolean {
 }
 
 // ── Expanded-row workspace styles ────────────────────────────────────────────
+// Placeholder rows for the BOM Structure pane while its /tree fetch runs: [indent level, label width]
+const TREE_SKEL: [number, string][] = [[1, '70%'], [2, '55%'], [2, '62%'], [3, '45%'], [1, '66%'], [2, '50%'], [1, '58%']];
 // A fixed-height workspace: all three cards run to the bottom of the row (it reads as
 // one framed tool, not three floating boxes) and each scrolls its own overflow.
 const PANE_H = 420;
@@ -109,6 +111,8 @@ export default function BOMView({
     const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
     // Cache of fetched BOM trees: rootBomId -> { bomId: bomObj } flat map
     const [bomTreeCache, setBomTreeCache] = useState<Record<string, Record<string, any>>>({});
+    // Root BOM ids whose /tree fetch is in flight — the structure pane shows a skeleton meanwhile
+    const [bomTreeLoading, setBomTreeLoading] = useState<Record<string, boolean>>({});
 
     // Inline detail panel state
     const [expandedBOMRows, setExpandedBOMRows] = useState<Record<string, boolean>>({});
@@ -130,10 +134,11 @@ export default function BOMView({
             if (opening) {
                 setSelectedBOMNodes(p => ({ ...p, [bomId]: bomId }));
                 // Fetch and cache the full tree so sub-BOMs are available even across pages
-                if (!bomTreeCache[bomId] && onFetchBOMTree) {
+                if (!bomTreeCache[bomId] && !bomTreeLoading[bomId] && onFetchBOMTree) {
+                    setBomTreeLoading(l => ({ ...l, [bomId]: true }));
                     onFetchBOMTree(bomId).then((tree: any) => {
                         if (tree) setBomTreeCache(c => ({ ...c, [bomId]: flattenBOMTree(tree) }));
-                    });
+                    }).catch(() => {}).finally(() => setBomTreeLoading(l => ({ ...l, [bomId]: false })));
                 }
             }
             return { ...prev, [bomId]: opening };
@@ -426,7 +431,8 @@ export default function BOMView({
         // Beam BOM: each component line's qty holds that yarn's warp-ends count (independent of % / kg).
         const beamBom = getItemEnds(displayBOM.item_id) != null || (displayBOM.work_center_name || '').toUpperCase().includes('BEAM');
         const totalLineEnds = lines.reduce((sum: number, l: any) => sum + (Number(l.qty) || 0), 0);
-        const nodeCount = countTreeNodes(bom);
+        const treeLoading = !!bomTreeLoading[bomId];
+        const nodeCount = treeLoading ? 0 : countTreeNodes(bom);
         const parentName = isRootSelected ? '' : findParentName(bom, selectedBomId);
 
         // Measurement / size grids in the details card: a compact terras Table.
@@ -481,7 +487,7 @@ export default function BOMView({
                         {/* LEFT: Tree */}
                         <FormSection
                             title={tintTitle(<><i className="bi bi-diagram-3-fill" style={{ marginRight: 4 }} />BOM Structure</>)}
-                            right={<span style={{ fontSize: 9, color: 'var(--terras-chip-blue-text, #0d2a6e)' }}>{nodeCount} nodes</span>}
+                            right={treeLoading ? <SkeletonBar width={40} height={8} /> : <span style={{ fontSize: 9, color: 'var(--terras-chip-blue-text, #0d2a6e)' }}>{nodeCount} nodes</span>}
                             style={{ ...PANE, width: 320, flexShrink: 0 }} bodyStyle={PANE_BODY}
                         >
                             <div className={isRootSelected ? undefined : 'bom-tree-hover'} onClick={() => selectDetailNode(bomId, bom.id)} style={{ ...treeRow(isRootSelected), cursor: 'pointer' }}>
@@ -491,7 +497,14 @@ export default function BOMView({
                                 </span>
                                 <span style={isRootSelected ? onSolidChip : toneChip('green')}>ROOT</span>
                             </div>
-                            {buildTreeNodes(bom, 1, new Set(), bomId, selectedBomId)}
+                            {treeLoading
+                                ? TREE_SKEL.map(([level, w], i) => (
+                                    <div key={i} style={{ ...treeRow(false), padding: `3px 6px 3px ${5 + level * 14}px` }}>
+                                        <SkeletonBar width={11} height={11} />
+                                        <SkeletonBar width={w} height={8} />
+                                    </div>
+                                ))
+                                : buildTreeNodes(bom, 1, new Set(), bomId, selectedBomId)}
                         </FormSection>
 
                         {/* CENTER: Components of the selected node */}

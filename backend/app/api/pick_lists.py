@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, cast, String, or_
 from sqlalchemy.orm import selectinload
 from typing import Optional
-from datetime import datetime
+from datetime import date, datetime
 import uuid
 
 from app.db.session import get_async_db
@@ -661,12 +661,21 @@ async def list_pick_lists(
     status: Optional[str] = None,
     sales_order_id: Optional[uuid.UUID] = None,
     search: Optional[str] = None,
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
+    tz: str = "Asia/Jakarta",
     window: PageWindow = Depends(PageParams(default_size=100)),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_any_permission(*PICK_LIST_READ)),
 ):
+    from app.services.xlsx_service import utc_day_filter, zone_or_400
     query = select(PickList).options(*_load_options())
     count_query = select(func.count(PickList.id))
+    # A pick list's date is the day it was cut, as the register's Date column shows.
+    days = utc_day_filter(PickList.created_at, date_from, date_to, zone_or_400(tz))
+    if days:
+        query = query.filter(*days)
+        count_query = count_query.filter(*days)
     if status:
         query = query.filter(PickList.status == status)
         count_query = count_query.filter(PickList.status == status)

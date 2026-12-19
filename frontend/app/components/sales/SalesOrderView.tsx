@@ -370,6 +370,8 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   const [lastDeliveryDates, setLastDeliveryDates] = useState({ due_date: '', internal_confirmation_date: '' });
   const [qtyMeter, setQtyMeter] = useState('');
   const [qtyGrossYd, setQtyGrossYd] = useState('');
+  // Index of the saved line loaded back into the Line Items form for editing.
+  const [editLineIdx, setEditLineIdx] = useState<number | null>(null);
   const [kgAuto, setKgAuto] = useState(true);
 
   const [isConfigOpen, setIsConfigOpen] = useState(false);
@@ -426,13 +428,17 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       // line), so a freshly added line needs it too or its size never shows.
       const sizeOpt = getSizeOptions(newLine.item_id, newLine.bom_id, newLine.attribute_value_ids)
           .find((o: any) => o.value === (newLine.size_token || (newLine.bom_size_id ? `bs:${newLine.bom_size_id}` : '')));
-      setNewSO({ ...newSO, lines: [...newSO.lines, { ...newLine,
+      const built = { ...newLine,
           size_display: sizeOpt?.token ? sizeOpt.name : '',
           bom_id: newLine.bom_id || null,
           size_id: newLine.size_id || null,
           size_label: newLine.size_label || null,
           bom_size_id: newLine.bom_size_id || null,
-      }] });
+      };
+      setNewSO({ ...newSO, lines: editLineIdx === null
+          ? [...newSO.lines, built]
+          : newSO.lines.map((l: any, i: number) => i === editLineIdx ? built : l) });
+      setEditLineIdx(null);
       const nextDates = { due_date: newLine.due_date, internal_confirmation_date: newLine.internal_confirmation_date };
       setLastDeliveryDates(nextDates);
       setNewLine({ item_id: '', qty: 0, due_date: nextDates.due_date, attribute_value_ids: [], ket_stock: '', internal_confirmation_date: nextDates.internal_confirmation_date, qty_kg: '', qty2: '', uom2: '', uom2_factor: null, bom_id: '', size_token: '', size_id: '', size_label: '', bom_size_id: '', color_id: '', color_label: '', color_hex: '', labdip_variant_code: '', labdip_item_id: '', labdip_label: '', no_color_swatch: false });
@@ -452,6 +458,27 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
 
   const handleRemoveLine = (index: number) => {
       setNewSO({ ...newSO, lines: newSO.lines.filter((_, i) => i !== index) });
+      if (editLineIdx !== null) cancelEditLine();
+  };
+
+  // Load a saved line back into the Line Items form, so its colour / colour code
+  // can be changed with the same pickers a new line uses. Once production is
+  // behind the line its item stays put and its qty fields are locked.
+  const handleEditLine = (index: number) => {
+      const l: any = newSO.lines[index];
+      const yd = parseFloat(l.qty) || 0;
+      setNewLine({ ...l, qty_kg: l.qty_kg ?? '', qty2: l.qty2 ?? '' });
+      setQtyMeter(yd > 0 ? String(Math.round(yd * 0.9144 * 100) / 100) : '');
+      setQtyGrossYd(yd > 0 ? String(Math.round(yd / 144 * 10000) / 10000) : '');
+      setKgAuto(false);
+      setEditLineIdx(index);
+  };
+  const cancelEditLine = () => {
+      setEditLineIdx(null);
+      setNewLine({ item_id: '', qty: 0, due_date: lastDeliveryDates.due_date, attribute_value_ids: [], ket_stock: '', internal_confirmation_date: lastDeliveryDates.internal_confirmation_date, qty_kg: '', qty2: '', uom2: '', uom2_factor: null, bom_id: '', size_token: '', size_id: '', size_label: '', bom_size_id: '', color_id: '', color_label: '', color_hex: '', labdip_variant_code: '', labdip_item_id: '', labdip_label: '', no_color_swatch: false });
+      setQtyMeter('');
+      setQtyGrossYd('');
+      setKgAuto(true);
   };
 
   const handleLineDateChange = (index: number, field: 'due_date' | 'internal_confirmation_date', value: string) => {
@@ -852,6 +879,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       setQtyMeter('');
       setQtyGrossYd('');
       setKgAuto(true);
+      setEditLineIdx(null);
   };
 
   const handleEditOpen = (so: any) => {
@@ -862,6 +890,11 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
           customer_name: so.customer_name,
           order_date: so.order_date ? so.order_date.split('T')[0] : new Date().toISOString().split('T')[0],
           lines: (so.lines || []).map((l: any) => ({
+              id: l.id,
+              // Edit gates from the list's production progress (the server re-checks).
+              has_production: !!l.mo_progress,
+              qty_locked: !!l.mo_progress?.started,
+              color_locked: !!l.mo_progress?.color_locked,
               item_id: l.item_id,
               qty: l.qty,
               due_date: l.due_date ? l.due_date.split('T')[0] : '',
@@ -906,7 +939,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
           customer_po_ref: newSO.customer_po_ref || null,
           order_date: newSO.order_date || null,
           lines: newSO.lines.map((line: any) => {
-              const { color_label, color_hex, labdip_label, size_token, size_display, ...rest } = line;
+              const { color_label, color_hex, labdip_label, size_token, size_display, has_production, qty_locked, color_locked, ...rest } = line;
               return {
                   ...rest,
                   due_date: line.due_date || null,
@@ -1649,6 +1682,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                onChange={handleLineItemChange}
                                onSearch={onSearchItems}
                                placeholder="Select Item…"
+                               disabled={editLineIdx !== null && !!(newLine as any).has_production}
                            />
                        </div>
 
@@ -1656,8 +1690,10 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                        <div className="col-12">
                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6}}>
 
-                               {/* Left: Qty inputs panel */}
-                               <div style={{ background: 'var(--terras-toolbar-bg, #f5f4ef)', border: '1px solid var(--terras-table-line, #d6d3ce)', padding: '6px 8px'}}>
+                               {/* Left: Qty inputs panel — locked once production is behind the line being edited */}
+                               <fieldset disabled={editLineIdx !== null && !!(newLine as any).qty_locked}
+                                   title={editLineIdx !== null && (newLine as any).qty_locked ? 'Production has started on this line, so its quantity is fixed' : undefined}
+                                   style={{ minWidth: 0, margin: 0, background: 'var(--terras-toolbar-bg, #f5f4ef)', border: '1px solid var(--terras-table-line, #d6d3ce)', padding: '6px 8px', opacity: editLineIdx !== null && (newLine as any).qty_locked ? 0.6 : 1 }}>
 
                                    {/* LENGTH GROUP */}
                                    <TintCard title="Length" style={{ marginBottom: 8 }} bodyStyle={{ padding: '0 8px 8px' }}>
@@ -1770,7 +1806,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                                </div>;
                                        })()}
                                    </div>
-                               </div>
+                               </fieldset>
 
                                {/* Right: Dates + Stock Notes */}
                                <div style={{ display: 'flex', flexDirection: 'column', gap: 5}}>
@@ -2009,14 +2045,20 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                onClick={handleAddLine} disabled={addLineDisabled}
                                title={addLineTitle}
                            >
-                               <i className="bi bi-plus-lg" style={{ marginRight: 5 }}></i>Add Line to Order
+                               <i className={`bi ${editLineIdx === null ? 'bi-plus-lg' : 'bi-check-lg'}`} style={{ marginRight: 5 }}></i>{editLineIdx === null ? 'Add Line to Order' : `Update Line ${editLineIdx + 1}`}
                            </button>
+                       {editLineIdx !== null && (
+                           <button type="button" className={XP_BTN} onClick={cancelEditLine}
+                               style={{ ...xpBtn(), width: '100%', padding: '3px 0', marginTop: 3, textAlign: 'center' as const }}>
+                               Cancel line edit
+                           </button>
+                       )}
                    </div>
 
                    {/* Lines list */}
                    <div>
                        {newSO.lines.map((line: any, idx) => (
-                           <div key={idx} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'3px 6px',background:lvZebra(idx),border:'1px solid var(--terras-table-line, #d6d3ce)',marginBottom:2,fontFamily:xpFont,fontSize:'11px',flexWrap:'wrap' as const,gap:4}}>
+                           <div key={idx} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'3px 6px',background:editLineIdx === idx ? 'var(--terras-chip-amber-bg, #fff8dc)' : lvZebra(idx),border:'1px solid var(--terras-table-line, #d6d3ce)',marginBottom:2,fontFamily:xpFont,fontSize:'11px',flexWrap:'wrap' as const,gap:4}}>
                                <div>
                                    <span style={{fontWeight:'bold'}}>{getItemName(line.item_id, line.item_name)}</span>
                                    <CodeChip code={getItemCode(line.item_id, line.item_code)} tier={2} style={{ marginLeft: 8 }} />
@@ -2063,7 +2105,8 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                                style={xpInput({width:70, textAlign:'right'})}
                                                value={line.qty || ''}
                                                onChange={e => handleLineQtyChange(idx, e.target.value)}
-                                               title="Quantity ordered (Yd)"
+                                               disabled={!!line.qty_locked}
+                                               title={line.qty_locked ? 'Production has started on this line, so its quantity is fixed' : 'Quantity ordered (Yd)'}
                                            />
                                            <span style={{color:'var(--terras-win-text-3, #777)',fontSize:'10px',fontWeight:'normal'}}>Yd</span>
                                        </div>
@@ -2086,12 +2129,14 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                                        placeholder="0"
                                                        value={line.qty2 ?? ''}
                                                        onChange={e => handleLineAltChange(idx, { qty2: e.target.value })}
+                                                       disabled={!!line.qty_locked}
                                                        title="Quantity in the alternate unit the customer ordered in"
                                                    />
                                                    <select
                                                        style={{ fontFamily:xpFont, fontSize:'11px', border:'1px solid #7f9db9', height:'20px', borderRadius:0, padding:'1px 2px', background:'var(--terras-table-bg, #fff)', outline:'none', color:'var(--terras-win-text, #000)', width:66 }}
                                                        value={line.uom2 || ''}
                                                        onChange={e => handleLineAltChange(idx, { uom2: e.target.value })}
+                                                       disabled={!!line.qty_locked}
                                                        title="Alternate unit"
                                                    >
                                                        <option value="">Unit</option>
@@ -2102,6 +2147,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                                            style={{ fontFamily:xpFont, fontSize:'11px', border:'1px solid #7f9db9', height:'20px', borderRadius:0, padding:'1px 2px', background: line.uom2_factor ? 'var(--terras-chip-amber-bg, #fff8e8)' : 'var(--terras-table-bg, #fff)', outline:'none', color:'var(--terras-win-text, #000)', width:96 }}
                                                            value={line.uom2_factor ?? ''}
                                                            onChange={e => handleLineAltChange(idx, { uom2_factor: e.target.value ? parseFloat(e.target.value) : null })}
+                                                           disabled={!!line.qty_locked}
                                                            title={`How much one ${line.uom2 || 'alt unit'} is`}
                                                        >
                                                            <option value="">factor</option>
@@ -2125,9 +2171,18 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                    </div>
                                    <div style={{display:'flex',flexDirection:'column',gap:1}}>
                                        <span style={{fontSize:'9px'}} aria-hidden="true">&nbsp;</span>
+                                       <div style={{display:'flex'}}>
+                                       {!line.color_locked && (
+                                           <button type="button" style={{...xpBtn(),border:'1px solid transparent',background:'transparent',padding:'1px 5px',height:'20px',lineHeight:'16px'}} className={XP_BTN}
+                                               onClick={() => handleEditLine(idx)}
+                                               title={line.qty_locked ? 'Change this line\'s colour / colour code (quantity is fixed: production has started)' : 'Edit this line'}>
+                                               <i className="bi bi-pencil"></i>
+                                           </button>
+                                       )}
                                        <button type="button" style={{...xpBtn(),border:'1px solid transparent',background:'transparent',padding:'1px 5px',height:'20px',lineHeight:'16px'}} className={XP_BTN} onClick={() => handleRemoveLine(idx)}>
                                            <i className="bi bi-x-circle" style={{color:'var(--terras-status-red, #c00000)'}}></i>
                                        </button>
+                                       </div>
                                    </div>
                                </div>
                            </div>

@@ -196,15 +196,23 @@ class Run:
         have = set((await self.db.execute(select(Color.code))).scalars())
         # `Colors` variant values by name, case-insensitive — the sheet's Color variant column.
         variants = {v.strip().lower(): i for v, i in (await self._attr_values("color")).items()}
+        color_attr = (await self.db.execute(select(Attribute.id).filter(Attribute.system_role == "color"))).scalar()
         for c in _read(self.dir, "colors"):
             variant = (c.get("variant") or "").strip()
             if c["code"] in have:
                 self.report["colors"]["matched"] += 1
             elif c["status"] == "MATCHED":
                 self.reject("colors", c["code"], "matched colour no longer exists")
-            elif variant and variant.lower() not in variants:
-                self.reject("colors", c["code"], f"colour variant {variant} not found under Item Attributes > Colors")
+            elif variant and variant.lower() not in variants and color_attr is None:
+                self.reject("colors", c["code"], "no Colors attribute under Item Attributes")
             else:
+                if variant and variant.lower() not in variants:
+                    # A shade whose variant isn't there yet adds it, so the client needn't import variants first.
+                    av = AttributeValue(attribute_id=color_attr, value=variant)
+                    self.db.add(av)
+                    await self.db.flush()
+                    variants[variant.lower()] = av.id
+                    self.report["colors"]["variants_created"] += 1
                 await color_service.create_color(
                     self.db, code=c["code"], name=c["name"], status="active",
                     notes=f"legacy:{c['legacy_code']}" if c.get("legacy_code") else None,

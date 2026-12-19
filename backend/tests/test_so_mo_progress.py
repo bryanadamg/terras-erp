@@ -309,3 +309,24 @@ def test_an_mo_for_another_order_or_item_pegs_to_nothing():
     rows = [_line_row("l1")]
     assert sf._mo_claimants(rows, _no_token, "so2", "i1", "b1", "s1", "", "c1") == []
     assert sf._mo_claimants(rows, _no_token, "so1", "i2", "b1", "s1", "", "c1") == []
+
+
+# --- what a sales-order edit may still change -------------------------------
+
+def test_greige_made_fixes_qty_but_leaves_the_shade_open():
+    mo = _mo([_wo(1, "PENDING", "DYEING")])
+    node = sf._mo_progress_node(mo, made=0)
+    node["components"] = [{"made": 40.0}]  # greige woven, nothing dyed
+    assert sf._edit_locks(mo, node) == {"started": True, "color_locked": False}
+
+
+def test_dyeing_begun_or_output_logged_locks_the_shade():
+    running = _mo([_wo(1, "IN_PROGRESS", "DYEING")])
+    assert sf._edit_locks(running, sf._mo_progress_node(running))["color_locked"] is True
+    made = _mo([_wo(1, "PENDING", "DYEING")])
+    assert sf._edit_locks(made, sf._mo_progress_node(made, made=5))["color_locked"] is True
+
+
+def test_nothing_made_leaves_the_line_open():
+    mo = _mo([_wo(1, "IN_PROGRESS", "WEAVING")])
+    assert sf._edit_locks(mo, sf._mo_progress_node(mo)) == {"started": False, "color_locked": False}

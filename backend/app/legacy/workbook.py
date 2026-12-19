@@ -80,7 +80,7 @@ NOTES = {
     "Colour": "Colour code that exists, or one on the Colours sheet.",
     "Legacy item": "Old-system item code. Empty means Item code.",
     "Legacy ref": "Unique per row. Empty is generated from location, lot and item.",
-    "Color variant": "Value of the Colors attribute under Item Attributes the shade is produced as.",
+    "Color variant": "Value of the Colors attribute under Item Attributes the shade is produced as; a new one is created there if missing.",
 }
 
 
