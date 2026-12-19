@@ -121,7 +121,7 @@ def test_only_the_ticked_sheets_run(client, async_db_session, auth_headers, tmp_
 
 def test_colours_import_with_their_variant(client, async_db_session, auth_headers, tmp_path):
     """The Colours sheet links each shade to the `Colors` variant value it is
-    produced as; an unknown variant name is reported against its row."""
+    produced as; a variant name not there yet is created under Colors."""
     from app.models.attribute import Attribute, AttributeValue
     from app.models.color import Color
     tag = uuid.uuid4().hex[:6].upper()
@@ -144,18 +144,21 @@ def test_colours_import_with_their_variant(client, async_db_session, auth_header
     path = tmp_path / "c.xlsx"
     write_workbook({"colors": [
         {"code": f"DIC{tag}", "name": f"DIC{tag}", "variant": f"merah {tag}", "legacy_code": "LD"},
-        {"code": f"DIX{tag}", "name": f"DIX{tag}", "variant": "No Such Shade", "legacy_code": None},
+        {"code": f"DIX{tag}", "name": f"DIX{tag}", "variant": f"Biru {tag}", "legacy_code": None},
     ]}, str(path))
     body = _post(client, auth_headers, "run", path.read_bytes()).json()
     colours = _sheet(body, "Colours")
     assert colours["selected"] is True
-    assert colours["counts"]["created"] == 1
-    assert [(p["row"], p["key"]) for p in colours["problems"]] == [(3, f"DIX{tag}")]
+    assert colours["counts"]["created"] == 2
+    assert colours["counts"]["variants_created"] == 1
+    assert colours["problems"] == []
 
-    async def linked():
+    async def linked(code):
         return (await async_db_session.execute(
-            select(Color.variant_attribute_value_id).filter(Color.code == f"DIC{tag}"))).scalar()
-    assert client.portal.call(linked) == av_id
+            select(AttributeValue.value, AttributeValue.id).join(Color, Color.variant_attribute_value_id == AttributeValue.id)
+            .filter(Color.code == code))).one()
+    assert client.portal.call(linked, f"DIC{tag}")[1] == av_id
+    assert client.portal.call(linked, f"DIX{tag}")[0] == f"Biru {tag}"
 
 
 def test_non_xlsx_is_400(client, auth_headers):
