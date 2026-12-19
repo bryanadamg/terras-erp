@@ -15,6 +15,17 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-19
+
+### Added
+- A sales order line woven to greige but not yet dyed can change its colour and colour code, carried onto its orders, while its quantity stays fixed
+- The Sales Orders Excel export gives a line shipped more than once one row per shipment, with its shipment number, ship date and only what that shipment carried
+- Pick Lists and Dispatch show each document's date and filter by a From/To date range in your own days
+- Data Import's Colours sheet creates a colour variant missing under Item Attributes instead of refusing the shade
+
+### Changed
+- An expanded BOM shows a skeleton tree in its structure pane while the full tree loads
+
 ## [1.29.2] - 2026-12-18
 
 ### Added
