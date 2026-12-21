@@ -508,6 +508,19 @@ const translations = {
         'wq_mat_free': 'left after that',
         'wq_mat_short': 'still missing for the orders that wait',
         'wq_mat_orders': 'waiting / total that need it',
+        // Weigh scale on the production log (USB-serial, Chrome/Edge)
+        'scale_title': 'Scale',
+        'scale_off': 'not connected',
+        'scale_connect': 'Connect scale',
+        'scale_use': 'Use weight',
+        'scale_waiting': 'Waiting for a stable weight…',
+        'scale_stable': 'stable',
+        'scale_moving': 'moving',
+        'scale_unstable': "The weight didn't settle. Steady the load and try again, or type it in.",
+        'scale_busy': 'The scale is open in another tab or window.',
+        'scale_lost': 'Scale disconnected. Plug it back in and press Connect.',
+        'scale_kg_hint': 'Keep the scale set to kg.',
+        'scale_print_hint': 'Press PRINT on the scale to fill the qty.',
     },
     id: {
         'dashboard': 'Dasbor',
@@ -996,6 +1009,19 @@ const translations = {
         'wq_mat_free': 'sisa setelah itu',
         'wq_mat_short': 'masih kurang untuk order yang menunggu',
         'wq_mat_orders': 'order menunggu / total yang membutuhkan',
+        // Timbangan di log produksi (USB-serial, Chrome/Edge)
+        'scale_title': 'Timbangan',
+        'scale_off': 'belum terhubung',
+        'scale_connect': 'Hubungkan timbangan',
+        'scale_use': 'Pakai berat',
+        'scale_waiting': 'Menunggu berat stabil…',
+        'scale_stable': 'stabil',
+        'scale_moving': 'bergerak',
+        'scale_unstable': 'Berat tidak stabil. Tahan beban lalu coba lagi, atau ketik manual.',
+        'scale_busy': 'Timbangan sedang dipakai di tab atau jendela lain.',
+        'scale_lost': 'Timbangan terputus. Colokkan lagi lalu tekan Hubungkan.',
+        'scale_kg_hint': 'Pastikan timbangan diset ke kg.',
+        'scale_print_hint': 'Tekan PRINT di timbangan untuk mengisi qty.',
     }
 };
 
