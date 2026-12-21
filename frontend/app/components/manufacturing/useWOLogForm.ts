@@ -66,9 +66,13 @@ export function useWOLogForm(mo: any, workOrder?: any) {
     // matter what was typed). `resolve` covers items seen in any page so far, so a
     // BOM line or an already-picked substitute keeps its name/code once the result
     // window moves past it.
-    const { results: itemResults, onSearch: onSearchItems, resolve: resolveItem } = useItemSearch({ seed: items });
+    const { results: itemResults, onSearch: onSearchItems, resolve: resolveItem, ensure: ensureItems } = useItemSearch({ seed: items });
 
     const findItem = (itemId: string) => resolveItem(itemId) || (items || []).find((i: any) => i.id === itemId);
+    // The produced item's own record: its uom labels the qty field and gates the
+    // weigh scale. Pages that don't load every item (Work Orders, the scanner)
+    // would otherwise never find it, so fetch just this one.
+    useEffect(() => { if (mo?.item_id) ensureItems([mo.item_id]); }, [mo?.item_id, ensureItems]);
     const isBeamItem = (itemId: string) => isBeamItemRecord(findItem(itemId));
     // WOs created without a machine have no input/output location — stock
     // movement would silently be skipped. Force a machine pick here so the
