@@ -148,7 +148,7 @@ const WO_COL_W: (number | string)[] = [
     98,                 // Actual Start
     98,                 // Actual End
     98,                 // Created
-    112,                // Status
+    140,                // Status — IN PROGRESS chip + staging icon
     78,                 // Actions
 ];
 
@@ -797,7 +797,7 @@ export default function WorkOrderListView({
                     {/* Table */}
                     <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, ...({ background: '#fff' }) }}>
                         <ResizableTable data-cols="work-orders" defaults={WO_COL_W}
-                            style={{ width: '100%', minWidth: 1870, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
+                            style={{ width: '100%', minWidth: 1898, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
                         >
                             <thead>
                                 <tr>
@@ -1057,15 +1057,12 @@ export default function WorkOrderListView({
                                                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, cursor: 'pointer' }}
                                                             >
                                                                 <StatusChip status={wo.status || 'PENDING'} />
-                                                                {/* Staged/partial read as a labelled chip so they
-                                                                    stand out from the row; not-staged stays a faint icon. */}
-                                                                {hasStaging && (wo.staging_status === 'STAGED' || wo.staging_status === 'PARTIAL') ? (
-                                                                    <StatusChip status={wo.staging_status}
-                                                                        label={wo.staging_status === 'STAGED' ? 'Staged' : 'Partial'}
-                                                                        title={stagingLabel} style={{ flexShrink: 0 }} />
-                                                                ) : hasStaging && (
-                                                                    <i className="bi bi-box-seam" title={stagingLabel}
-                                                                        style={{ fontSize: 12, color: stagingColor, flexShrink: 0 }} />
+                                                                {/* One colored box per staging state — filled when materials are issued
+                                                                    (blue staged / amber partial), grey outline when nothing is staged yet. */}
+                                                                {hasStaging && (
+                                                                    <i className={`bi ${wo.staging_status === 'STAGED' || wo.staging_status === 'PARTIAL' ? 'bi-box-seam-fill' : 'bi-box-seam'}`}
+                                                                        title={stagingLabel}
+                                                                        style={{ fontSize: 15, color: stagingColor, flexShrink: 0 }} />
                                                                 )}
                                                             </div>
                                                         );
