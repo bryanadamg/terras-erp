@@ -434,6 +434,10 @@ export function useWOLogForm(mo: any, workOrder?: any) {
 
     /** Clear the per-entry fields for the next log on the same WO (the scanner
      *  stays on the WO; operator and machine carry over). */
+    // The weigh scale reads kg only (its frames carry no unit), so it is offered
+    // for kg items alone; every other unit keeps the plain typed field.
+    const scaleUsable = (findItem(mo.item_id)?.uom || '').trim().toLowerCase() === 'kg';
+
     const resetAfterLog = () => {
         setQtyCompleted('');
         setQtyCones('');
@@ -461,7 +465,7 @@ export function useWOLogForm(mo: any, workOrder?: any) {
         moSizeLabel,
         // output
         isLotOutput, isBeamOutput, lotLabel, lotPrefix, putawayDest, needsMachine,
-        machineScopeLabel, wcOptions,
+        machineScopeLabel, wcOptions, scaleUsable,
         // progress + history
         totalCompleted, target, remaining, pct, woTarget, woDone, woRemaining, woPct,
         woBags, bagSeqById, newBag,

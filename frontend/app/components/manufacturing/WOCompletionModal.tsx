@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { useTimezone } from '../../context/TimezoneContext';
 import { useToast } from '../shared/Toast';
@@ -10,6 +10,7 @@ import { useWOLogForm } from './useWOLogForm';
 import ModalWrapper from '../shared/ModalWrapper';
 import BagLabelPrintModal from './BagLabelPrintModal';
 import VoidLogDialog, { VOID_TITLE } from './VoidLogDialog';
+import ScaleWeight from '../shared/scale/ScaleWeight';
 import { ProgressBar, LegendPanel, CodeChip, xpFont, CHIP_RADIUS, xpBtn as xpBtnBase, XP_BTN } from '../shared/xpTheme';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { LV_STICKY_THEAD, lvPickerRow } from '../shared/listViewTheme';
@@ -58,10 +59,12 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
         itemResults, onSearchItems, findItem, sourceAvailable,
         batchesByItem, reservedByItem, consumedBatches, setConsumedBatches, isMultiLot, lotGroup,
         moSizeLabel,
-        isLotOutput, lotLabel, lotPrefix, putawayDest, needsMachine, machineScopeLabel, wcOptions,
+        isLotOutput, lotLabel, lotPrefix, putawayDest, needsMachine, machineScopeLabel, wcOptions, scaleUsable,
         totalCompleted, target, remaining, pct, woTarget, woDone, woRemaining, woPct,
         woBags, bagSeqById, newBag, validate, payload,
     } = useWOLogForm(mo, workOrder);
+    // Back to the qty field after "Use weight", so Enter logs it as when typed.
+    const qtyRef = useRef<HTMLInputElement>(null);
 
     // No-WO (whole MO) log only: substitutes typed in by hand.
     const [actualItems, setActualItems] = useState<ActualItem[]>([]);
@@ -216,6 +219,7 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                     )}
                                 </label>
                                 <input
+                                    ref={qtyRef}
                                     type="number"
                                     style={{ ...xpInput, fontSize: 13, height: 22 }}
                                     value={qtyCompleted}
@@ -227,6 +231,9 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                     required
                                 />
                             </div>
+                            {scaleUsable && (
+                                <ScaleWeight onWeight={kg => { setQtyCompleted(kg.toFixed(2)); qtyRef.current?.focus(); }} />
+                            )}
                             {isLotOutput && (
                                 <div>
                                     <label style={{ ...xpLabel, fontWeight: 'bold' }}>{lotLabel} No.</label>
