@@ -15,7 +15,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { centerTypeRank, isContainerWC, isLoomType, LOOM_WC_TYPES, isMachineWC, isTypeWC, machinesUnderWC, woHasStaging, woScanStages } from '../shared/workCenterTree';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import TreeSelect, { buildLocationPickerTree } from '../shared/TreeSelect';
-import { STATUS_COLORS as STATUS_BORDER, workCenterChipStyle, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, CHIP_RADIUS, XP_BTN, xpBtn, LocationChip } from '../shared/xpTheme';
+import { STATUS_COLORS as STATUS_BORDER, workCenterChipStyle, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, StagingIcon, CHIP_RADIUS, XP_BTN, xpBtn, LocationChip } from '../shared/xpTheme';
 import { BTN_TONES, field as xpInputBase } from '@bryanadamg/terras-ui/styles';
 
 const xpInput: React.CSSProperties = xpInputBase({ padding: '0 4px' });
@@ -748,9 +748,6 @@ export default function WorkOrderPanel({
                                     {/* Status badge — click to change; staging shown as an icon alongside (matches Work Orders list) */}
                                     {(() => {
                                         const hasStaging = woHasStaging(wo);
-                                        const stagingLabel = wo.staging_status === 'STAGED' ? 'Staged — materials issued'
-                                            : wo.staging_status === 'PARTIAL' ? 'Partially staged' : 'Not staged';
-                                        const stagingColor = wo.staging_status === 'STAGED' ? '#0058e6' : wo.staging_status === 'PARTIAL' ? '#b8860b' : '#999';
                                         return (
                                             <div
                                                 className={canLog(wo) ? 'xp-menu-trigger' : undefined}
@@ -758,13 +755,7 @@ export default function WorkOrderPanel({
                                                 style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: canLog(wo) ? 'pointer' : 'default', justifySelf: 'start' }}
                                             >
                                                 <StatusChip status={wo.status || 'PENDING'} />
-                                                {/* One colored box per staging state — filled when materials are issued
-                                                    (blue staged / amber partial), grey outline when nothing is staged yet. */}
-                                                {hasStaging && (
-                                                    <i className={`bi ${wo.staging_status === 'STAGED' || wo.staging_status === 'PARTIAL' ? 'bi-box-seam-fill' : 'bi-box-seam'}`}
-                                                        title={stagingLabel}
-                                                        style={{ fontSize: 15, color: stagingColor, flexShrink: 0 }} />
-                                                )}
+                                                {hasStaging && <StagingIcon status={wo.staging_status} />}
                                             </div>
                                         );
                                     })()}

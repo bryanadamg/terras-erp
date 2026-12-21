@@ -17,7 +17,7 @@ const BagScanStageModal = dynamic(() => import('./BagScanStageModal'), { ssr: fa
 import { getChipStyle, PrintChips } from './WorkOrderPanel';
 import Pager from '../shared/Pager';
 import { useData } from '../../context/DataContext';
-import { XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPStatusBar, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, CHIP_RADIUS, colorLabel } from '../shared/xpTheme';
+import { XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPStatusBar, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, StagingIcon, CHIP_RADIUS, colorLabel } from '../shared/xpTheme';
 import { useSortable, ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { field as xpInputBase, toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
@@ -1047,9 +1047,6 @@ export default function WorkOrderListView({
                                                 <td style={tdBase} onClick={e => e.stopPropagation()}>
                                                     {(() => {
                                                         const hasStaging = woHasStaging(wo);
-                                                        const stagingLabel = wo.staging_status === 'STAGED' ? 'Staged — materials issued'
-                                                            : wo.staging_status === 'PARTIAL' ? 'Partially staged' : 'Not staged';
-                                                        const stagingColor = wo.staging_status === 'STAGED' ? '#0058e6' : wo.staging_status === 'PARTIAL' ? '#b8860b' : '#999';
                                                         return (
                                                             <div
                                                                 className="xp-menu-trigger"
@@ -1057,13 +1054,7 @@ export default function WorkOrderListView({
                                                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, cursor: 'pointer' }}
                                                             >
                                                                 <StatusChip status={wo.status || 'PENDING'} />
-                                                                {/* One colored box per staging state — filled when materials are issued
-                                                                    (blue staged / amber partial), grey outline when nothing is staged yet. */}
-                                                                {hasStaging && (
-                                                                    <i className={`bi ${wo.staging_status === 'STAGED' || wo.staging_status === 'PARTIAL' ? 'bi-box-seam-fill' : 'bi-box-seam'}`}
-                                                                        title={stagingLabel}
-                                                                        style={{ fontSize: 15, color: stagingColor, flexShrink: 0 }} />
-                                                                )}
+                                                                {hasStaging && <StagingIcon status={wo.staging_status} />}
                                                             </div>
                                                         );
                                                     })()}
