@@ -5,14 +5,14 @@ from sqlalchemy import select, func, or_
 
 from app.db.session import get_async_db
 from app.models.combo import Combo
-from app.models.attribute import Attribute, AttributeValue
+from app.models.attribute import AttributeValue
 from app.models.bom import bom_values, bom_line_values
 from app.models.sales import sales_order_line_values
 from app.models.manufacturing import manufacturing_order_values
 from app.models.sample import sample_attribute_values
 from app.models.auth import User
 from app.api.auth import get_current_user, require_permission
-from app.services import audit_service
+from app.services import audit_service, combo_service
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
 from app.schemas import ComboCreate, ComboUpdate, ComboResponse, ComboListResponse
@@ -23,17 +23,6 @@ router = APIRouter()
 # A combo whose mirrored AttributeValue appears in any of these cannot be hard-deleted.
 _VALUE_TABLES = [bom_values, bom_line_values, sales_order_line_values,
                  manufacturing_order_values, sample_attribute_values]
-
-
-async def _combo_attribute_id(db: AsyncSession) -> uuid.UUID | None:
-    """Return the id of the seeded `Combo` variant attribute (system_role='combo').
-    Combo gates BOM selection through this attribute, so the library mirrors each combo
-    to one of its AttributeValues (unlike the Color library, which uses a separate
-    reference attribute). Never edit/rename this attribute directly."""
-    result = await db.execute(
-        select(Attribute.id).filter(Attribute.system_role == "combo")
-    )
-    return result.scalars().first()
 
 
 async def _usage_count(db: AsyncSession, attribute_value_id: uuid.UUID | None) -> int:
@@ -115,19 +104,7 @@ async def create_combo(
     if existing.scalars().first():
         raise HTTPException(status_code=400, detail="Combo code already exists")
 
-    combo = Combo(**payload.model_dump())
-    db.add(combo)
-    await db.flush()
-
-    # Mirror: create + link a value of the `Combo` variant attribute so BOM/SO/sample
-    # gating keeps resolving. The value label is the combo name.
-    attr_id = await _combo_attribute_id(db)
-    if attr_id is not None:
-        av = AttributeValue(attribute_id=attr_id, value=payload.name)
-        db.add(av)
-        await db.flush()
-        combo.attribute_value_id = av.id
-
+    combo = await combo_service.create_combo(db, **payload.model_dump())
     await db.commit()
     result = await db.execute(select(Combo).filter(Combo.id == combo.id))
     c = result.scalars().first()

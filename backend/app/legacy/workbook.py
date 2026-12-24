@@ -47,6 +47,9 @@ SHEETS = [
     SheetSpec("Colours", "colors", (("Code", "code"), ("Name", "name"), ("Color variant", "variant"),
                                     ("Legacy code", "legacy_code")),
               ("Code", "Name"), "code"),
+    # Client-filled only: the legacy bundle has no combos.
+    SheetSpec("Combos", "combos", (("Code", "code"), ("Name", "name"), ("Description", "description")),
+              ("Code", "Name"), "code"),
     # Weight/unit + its unit (g/y, gsm, ...): what the item form's Weight section holds.
     SheetSpec("Items - finished goods", "items_fg",
               _ITEM_COLUMNS + (("Weight/unit", "weight_per_unit"), ("Weight unit", "weight_unit")),
@@ -59,6 +62,8 @@ NOTES = {
     "Code": "Unique code. A code that already exists is left unchanged.",
     "Name": "Display name.",
     ("Suppliers", "Name"): "Partner name. A name that already exists is left unchanged.",
+    ("Combos", "Name"): "Name the combo shows as on BOMs and orders. Each combo needs its own name.",
+    "Description": "Optional.",
     "Type": "SUPPLIER or CUSTOMER. Empty means SUPPLIER.",
     "Address": "Optional.", "Phone": "Optional.", "Fax": "Optional.", "Email": "Optional.",
     "Contact": "Contact person name. Optional.",
@@ -112,6 +117,7 @@ def _select(bundle: dict) -> dict[str, list]:
         "opening_stock": [r for r in bundle.get("opening_stock", [])
                           if _under(cat.get(r["item_code"]), ("Raw Material",))],
         "colors": list(bundle.get("colors", [])),
+        "combos": list(bundle.get("combos", [])),
         "items_fg": [i for i in items if _under(i.get("category"), FG_CATEGORIES)],
     }
 

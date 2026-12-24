@@ -28,14 +28,16 @@ from app.models.attribute import Attribute, AttributeValue
 from app.models.bom import BOM, BOMLine
 from app.models.category import Category
 from app.models.color import Color
+from app.models.combo import Combo
 from app.models.dyeing_setting import DyeRecipe
 from app.models.item import Item
 from app.models.location import Location
 from app.models.partner import Partner
 from app.models.size import Size
-from app.services import audit_service, color_service, dye_recipe_service
+from app.services import audit_service, color_service, combo_service, dye_recipe_service
 
 PHASES = ["categories", "values", "locations", "partners", "items", "colors", "recipes", "boms"]
+SHEET_PHASES = ["combos"]   # Data Import only: a legacy bundle directory has no combos.json
 
 
 def _read(bundle, name: str):
@@ -221,6 +223,27 @@ class Run:
                 have.add(c["code"])
                 self.report["colors"]["created"] += 1
 
+    async def combos(self):
+        rows = (await self.db.execute(select(Combo.code, Combo.name))).all()
+        have = {code for code, _ in rows}
+        # Pickers show a combo by name, so a second code under the same name is refused.
+        names = {name.strip().lower(): code for code, name in rows}
+        has_attr = (await self.db.execute(select(Attribute.id).filter(Attribute.system_role == "combo"))).first()
+        for c in _read(self.dir, "combos"):
+            name = c["name"].lower()
+            if c["code"] in have:
+                self.report["combos"]["matched"] += 1
+            elif name in names:
+                self.reject("combos", c["code"], f"name {c['name']} is already used by combo {names[name]}")
+            elif has_attr is None:
+                self.reject("combos", c["code"], "no Combo attribute under Item Attributes")
+            else:
+                await combo_service.create_combo(self.db, code=c["code"], name=c["name"],
+                                                 description=c.get("description"), status="active")
+                have.add(c["code"])
+                names[name] = c["code"]
+                self.report["combos"]["created"] += 1
+
     async def recipes(self):
         colors = await self.ids(Color, "code")
         items = await self.ids(Item, "code")
@@ -309,6 +332,8 @@ async def _finish_phase(run: Run, phase: str, dry_run: bool):
             data = {"source": "legacy_import", "entity": phase}
             if phase == "colors":
                 await manager.broadcast({"type": "COLOR_UPDATE", "data": data})
+            elif phase == "combos":
+                await manager.broadcast({"type": "COMBO_UPDATE", "data": data})
             elif phase == "boms":
                 await manager.broadcast({"type": "BOM_UPDATE", "data": data})
             else:
@@ -323,10 +348,11 @@ async def load_masters(db: AsyncSession, bundle_dir, *, dry_run: bool, rejects: 
     `only` runs just those phases (in the fixed order), `categories` limits items and
     BOMs to those category subtrees — for migrating piece by piece. Reject details are
     appended to `rejects` when a list is passed."""
-    unknown = [p for p in (only or []) if p not in PHASES]
+    known = PHASES + SHEET_PHASES
+    unknown = [p for p in (only or []) if p not in known]
     if unknown:
-        raise ValueError(f"unknown phase(s): {', '.join(unknown)} — choose from {', '.join(PHASES)}")
-    phases = [p for p in PHASES if not only or p in only]
+        raise ValueError(f"unknown phase(s): {', '.join(unknown)} — choose from {', '.join(known)}")
+    phases = [p for p in known if p in only] if only else PHASES
     run = Run(db, bundle_dir, phases, categories, user_id)
     if rejects is not None:
         run.rejects = rejects

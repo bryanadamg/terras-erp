@@ -11,7 +11,7 @@ from app.legacy.load import load_masters, load_opening_stock
 from app.legacy.workbook import SHEETS, read_workbook
 
 # Colours before stock: an opening-stock row may name a colour the sheet creates.
-ORDER = ["Suppliers", "Colours", "Items - raw", "Items - finished goods", "Opening stock"]
+ORDER = ["Suppliers", "Colours", "Combos", "Items - raw", "Items - finished goods", "Opening stock"]
 SPEC = {s.title: s for s in SHEETS}
 # The item form's Weight unit choices (InventoryView), keyed case-insensitively.
 WEIGHT_UNITS = {u.lower(): u for u in ("g/y", "gsm", "g/m²", "oz/yd²")}
@@ -55,6 +55,10 @@ def _validate(title: str, rows: list[dict]) -> tuple[list[dict], list[dict]]:
                 r["weight_unit"] = WEIGHT_UNITS[r["weight_unit"].lower()]
             elif r.get("weight_per_unit"):
                 r["weight_unit"] = "g/y"   # the item form's default
+        elif title in ("Colours", "Combos") and len(r["code"]) > 64:
+            bad = "Code must be 64 characters or fewer"
+        elif title in ("Colours", "Combos") and len(r["name"]) > 255:
+            bad = "Name must be 255 characters or fewer"
         elif title == "Opening stock" and not r["qty"] > 0:
             bad = "Qty must be more than 0"
         if bad:
@@ -75,6 +79,8 @@ async def _run_sheet(db: AsyncSession, title: str, rows: list[dict], *, commit: 
     elif title == "Colours":
         bundle = {"colors": walk([dict(r, status="NEW") for r in rows])}
         counts = (await load_masters(db, bundle, only=["colors"], **common))["colors"]
+    elif title == "Combos":
+        counts = (await load_masters(db, {"combos": walk(rows)}, only=["combos"], **common))["combos"]
     elif title.startswith("Items"):
         bundle = {"items": walk([dict(r, status="NEW", material=None, sizes=[]) for r in rows])}
         counts = (await load_masters(db, bundle, only=["items"], **common))["items"]
