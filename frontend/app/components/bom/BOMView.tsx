@@ -10,7 +10,7 @@ import { useData } from '../../context/DataContext';
 import { workCenterChipStyle, xpFont, colorHexFor, CodeChip, CODE_FONT, TableSkeleton, useTableSkeletonMetrics, CHIP_RADIUS, VariantChip, BUTTON_RADIUS, XP_BTN, XPActionButton, useFloatingMenu, MenuTriggerButton, FloatingMenu } from '../shared/xpTheme';
 import { expandedRowFrame, rowStateBg, Table } from '@bryanadamg/terras-ui/components/Table';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
-import { TINT, tintTitle, FieldList, type DetailField } from '../shared/RequestDetailPanel';
+import { FieldList, type DetailField } from '../shared/RequestDetailPanel';
 import { SKEL_PAGE_ROWS, SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
 import Pager from '../shared/Pager';
 import { lvThead, LV_STICKY_THEAD, ExpanderCell, lvZebra, TableEmpty, Dash, ResizableTable } from '../shared/listViewTheme';
@@ -54,7 +54,7 @@ const TREE_SKEL: [number, string][] = [[1, '70%'], [2, '55%'], [2, '62%'], [3, '
 // A fixed-height workspace: all three cards run to the bottom of the row (it reads as
 // one framed tool, not three floating boxes) and each scrolls its own overflow.
 const PANE_H = 420;
-const PANE: React.CSSProperties = { ...TINT, margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column' };
+const PANE: React.CSSProperties = { margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column' };
 const PANE_BODY: React.CSSProperties = { padding: 0, overflowY: 'auto', minHeight: 0, flex: 1 };
 type Tone = 'blue' | 'green' | 'amber' | 'red' | 'gray';
 const toneChip = (f: Tone): React.CSSProperties => ({
@@ -486,8 +486,9 @@ export default function BOMView({
 
                         {/* LEFT: Tree */}
                         <FormSection
-                            title={tintTitle(<><i className="bi bi-diagram-3-fill" style={{ marginRight: 4 }} />BOM Structure</>)}
-                            right={treeLoading ? <SkeletonBar width={40} height={8} /> : <span style={{ fontSize: 9, color: 'var(--terras-chip-blue-text, #0d2a6e)' }}>{nodeCount} nodes</span>}
+                            tone="blue"
+                            title={<><i className="bi bi-diagram-3-fill" style={{ marginRight: 4 }} />BOM Structure</>}
+                            right={treeLoading ? <SkeletonBar width={40} height={8} /> : <span style={{ fontSize: 9 }}>{nodeCount} nodes</span>}
                             style={{ ...PANE, width: 320, flexShrink: 0 }} bodyStyle={PANE_BODY}
                         >
                             <div className={isRootSelected ? undefined : 'bom-tree-hover'} onClick={() => selectDetailNode(bomId, bom.id)} style={{ ...treeRow(isRootSelected), cursor: 'pointer' }}>
@@ -509,14 +510,15 @@ export default function BOMView({
 
                         {/* CENTER: Components of the selected node */}
                         <FormSection
-                            title={tintTitle(
+                            tone="blue"
+                            title={
                                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                                     <i className={`bi ${isRootSelected ? 'bi-box-seam' : 'bi-layers'}`} />
                                     {displayBOM.item_name || displayBOM.item_code}
                                     {(displayBOM.attribute_value_ids || []).length > 0 && <span style={{ textTransform: 'none', letterSpacing: 0 }}>{renderVariantChips(displayBOM.attribute_value_ids)}</span>}
                                 </span>
-                            )}
-                            right={!isRootSelected && parentName ? <span style={{ fontSize: 9, color: 'var(--terras-chip-blue-text, #0d2a6e)' }}>Sub-assembly of <b>{parentName}</b></span> : undefined}
+                            }
+                            right={!isRootSelected && parentName ? <span style={{ fontSize: 9 }}>Sub-assembly of <b>{parentName}</b></span> : undefined}
                             style={{ ...PANE, flex: 1, minWidth: 0 }} bodyStyle={{ ...PANE_BODY, overflowY: 'hidden', display: 'flex', flexDirection: 'column' }}
                         >
                             {lines.length === 0 ? (
@@ -582,7 +584,8 @@ export default function BOMView({
 
                         {/* RIGHT: BOM details */}
                         <FormSection
-                            title={tintTitle(<><i className="bi bi-clipboard" style={{ marginRight: 4 }} />BOM Details</>)}
+                            tone="blue"
+                            title={<><i className="bi bi-clipboard" style={{ marginRight: 4 }} />BOM Details</>}
                             right={<XPActionButton icon="bi-printer" title="Print BOM" onClick={() => setPrintBOM(displayBOM)} />}
                             style={{ ...PANE, width: 290, flexShrink: 0 }} bodyStyle={{ ...PANE_BODY, padding: '6px 10px' }}
                         >

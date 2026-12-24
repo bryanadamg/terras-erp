@@ -59,43 +59,26 @@ interface Props {
     height?: number;                        // fixed panel height; panes scroll internally past it
 }
 
-// Cards nested in a list row take a tinted header instead of the solid form blue:
-// solid bars stacked under the list's own chrome read too heavy. The header reads its
-// ground from this var, so overriding it on the card restyles just that bar.
-// The default section edge is near-white and vanishes on a white ground, so the card
-// takes a blue-grey edge derived from the same chip family as its header.
-export const TINT = {
-    '--terras-form-section-blue': 'var(--terras-chip-blue-bg, #dce4f5)',
-    '--terras-form-section-border': 'color-mix(in srgb, var(--terras-chip-blue-border, #3a5faa) 40%, var(--terras-table-bg, #fff))',
-    // FormSection's XP bevel (inset white highlight + 1px drop) shows as a white frame
-    // inside the tinted header's corners — a flat card doesn't want it.
-    boxShadow: 'none',
-} as React.CSSProperties;
-const CARD: React.CSSProperties = { ...TINT, margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column' };
+const CARD: React.CSSProperties = { margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column' };
 // Label beside value, two pairs per line — scans faster than label-over-value here.
 const FIELD_LABEL: React.CSSProperties = { width: 110, flexShrink: 0, fontSize: 'var(--terras-fs-sm, 10px)', fontWeight: 'bold', color: 'var(--terras-win-text-2, #333)' };
 const FIELD_VALUE: React.CSSProperties = { margin: 0, minWidth: 0, fontSize: 'var(--terras-fs-base, 11px)', color: 'var(--terras-win-text, #000)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' };
-export const tintTitle = (t: React.ReactNode) => <span style={{ color: 'var(--terras-chip-blue-text, #0d2a6e)' }}>{t}</span>;
 
 /**
- * Tinted FormSection card — the modern section box for nested panels and dialogs
- * (BOM designer/automator). `tone` picks the chip family for header, edge and title;
- * `bodyStyle` defaults to a top inset only, for children that pad themselves.
+ * Toned FormSection card — the section box for nested panels and dialogs
+ * (BOM designer/automator). Adds only the flex-column layout its callers
+ * share; `bodyStyle` defaults to a top inset only, for children that pad themselves.
  */
 export function TintCard({ title, right, tone = 'blue', style, bodyStyle, children }: {
     title: React.ReactNode; right?: React.ReactNode; tone?: 'blue' | 'amber' | 'green' | 'red' | 'gray';
     style?: React.CSSProperties; bodyStyle?: React.CSSProperties; children: React.ReactNode;
 }) {
-    const toneVars = tone === 'blue' ? TINT : {
-        ...TINT,
-        '--terras-form-section-blue': `var(--terras-chip-${tone}-bg)`,
-        '--terras-form-section-border': `color-mix(in srgb, var(--terras-chip-${tone}-border) 40%, var(--terras-table-bg, #fff))`,
-    } as React.CSSProperties;
     return (
         <FormSection
-            title={<span style={{ color: `var(--terras-chip-${tone}-text)` }}>{title}</span>}
+            tone={tone}
+            title={title}
             right={right}
-            style={{ ...toneVars, margin: 0, display: 'flex', flexDirection: 'column', ...style }}
+            style={{ margin: 0, display: 'flex', flexDirection: 'column', ...style }}
             bodyStyle={{ padding: '8px 0 0', flex: 1, ...bodyStyle }}
         >
             {children}
@@ -137,7 +120,7 @@ export default function RequestDetailPanel({
 
     return (
         <div style={outer}>
-            <FormSection title={tintTitle(leftTitle)} style={{ ...CARD, width: leftWidth, flexShrink: 0, ...(fixed ? { maxHeight: '100%' } : {}) }} bodyStyle={{ padding: 0, ...scroll }}>
+            <FormSection tone="blue" title={leftTitle} style={{ ...CARD, width: leftWidth, flexShrink: 0, ...(fixed ? { maxHeight: '100%' } : {}) }} bodyStyle={{ padding: 0, ...scroll }}>
                 <Table style={{ tableLayout: 'fixed', borderLeft: 'none', borderTop: 'none' }}>
                     <colgroup>
                         {columns.map((col, i) => <col key={i} style={col.width ? { width: col.width } : undefined} />)}
@@ -173,7 +156,7 @@ export default function RequestDetailPanel({
 
             <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, ...(fixed ? { overflowY: 'auto', maxHeight: '100%' } : {}) }}>
                 {sections.map((sec, si) => (
-                    <FormSection key={si} title={tintTitle(sec.title)} style={{ ...TINT, margin: 0, flexShrink: 0 }} bodyStyle={{ padding: '6px 10px' }}>
+                    <FormSection key={si} tone="blue" title={sec.title} style={{ margin: 0, flexShrink: 0 }} bodyStyle={{ padding: '6px 10px' }}>
                         <FieldList fields={sec.fields} />
                     </FormSection>
                 ))}

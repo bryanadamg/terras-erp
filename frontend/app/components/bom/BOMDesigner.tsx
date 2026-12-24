@@ -8,7 +8,7 @@ import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import { useToast } from '../shared/Toast';
 import { CodeChip, CODE_FONT, xpFont, CHIP_RADIUS, BUTTON_RADIUS, xpBtn as xpBtnBase, XP_BTN } from '../shared/xpTheme';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
-import { TINT, tintTitle, TintCard } from '../shared/RequestDetailPanel';
+import { TintCard } from '../shared/RequestDetailPanel';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { API_BASE, STATIC_BASE } from '../shared/apiBase';
 import { isBeamItemRecord } from '../shared/beamItem';
@@ -1303,9 +1303,10 @@ export default function BOMDesigner({
                 {/* ===== LEFT PANEL: Tree ===== */}
                 <div style={{ width: 220, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 0 10px 10px' }}>
                     <FormSection
-                        title={tintTitle(<><i className="bi bi-diagram-3" style={{ marginRight: 4 }} />Structure</>)}
-                        right={<span style={{ fontSize: 9, color: 'var(--terras-chip-blue-text, #0d2a6e)' }}>{nodeCount} nodes</span>}
-                        style={{ ...TINT, margin: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+                        tone="blue"
+                        title={<><i className="bi bi-diagram-3" style={{ marginRight: 4 }} />Structure</>}
+                        right={<span style={{ fontSize: 9 }}>{nodeCount} nodes</span>}
+                        style={{ margin: 0, flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
                         bodyStyle={{ padding: 0, flex: 1, minHeight: 0, overflowY: 'auto' }}
                     >
                         <TreeView
