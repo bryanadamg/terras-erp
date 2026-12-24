@@ -1,12 +1,13 @@
 'use client';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useUser } from '../../context/UserContext';
 import ModalWrapper from '../shared/ModalWrapper';
-import { StatusChip, CodeChip, XP_BTN, useFloatingMenu, MenuTriggerButton, FloatingMenu } from '../shared/xpTheme';
+import { StatusChip, CodeChip, XP_BTN, useFloatingMenu, MenuTriggerButton, FloatingMenu, SkeletonValue, TableSkeleton, useTableSkeletonMetrics } from '../shared/xpTheme';
 import { SearchField, ToolbarButton, viewShellStyle } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import {
     LV_XP_FONT, lvInput, lvBtn, lvPrimaryBtn, lvLabel, lvTh, lvTd, lvSep, lvRow, lvThead, TableEmpty,
 } from '../shared/listViewTheme';
@@ -101,6 +102,9 @@ export default function PackagingTypesView({ types, loading, onCreate, onEdit, o
         if (ok) onDelete(t);
     };
 
+    const bodyRef = useRef<HTMLTableSectionElement>(null);
+    const skel = useTableSkeletonMetrics('packaging-types', bodyRef, types.length > 0);
+
     const emptyMessage = search.trim()
         ? 'No packaging type matches that search.'
         : 'No packaging types yet. Add the boxes the floor packs into, with the weight of each empty box.';
@@ -110,7 +114,7 @@ export default function PackagingTypesView({ types, loading, onCreate, onEdit, o
             <div style={xpToolbar({ padding: '4px 8px' })}>
                 <SearchField value={search} onChange={setSearch} placeholder="Search code or name…" width={240} />
                 <ToolbarCount right>
-                    {filtered.length === types.length
+                    {loading && !types.length ? <SkeletonValue width={48} /> : filtered.length === types.length
                         ? `${types.length} type${types.length !== 1 ? 's' : ''}`
                         : `${filtered.length} of ${types.length} types`}
                 </ToolbarCount>
@@ -142,11 +146,10 @@ export default function PackagingTypesView({ types, loading, onCreate, onEdit, o
                             <th style={{ ...lvTh(), width: 80, textAlign: 'right', borderRight: 'none' }}>Actions</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        {filtered.length === 0 && (
-                            <TableEmpty colSpan={6} tdStyle={lvTd()}
-                                message={loading ? 'Loading…' : emptyMessage} />
-                        )}
+                    <tbody ref={bodyRef}>
+                        {filtered.length === 0 && (loading
+                            ? <TableSkeleton rows={SKEL_PAGE_ROWS} cols={6} tdStyle={lvTd()} rowHeight={skel.rowHeight} fillHeight={skel.fillHeight} />
+                            : <TableEmpty colSpan={6} tdStyle={lvTd()} message={emptyMessage} />)}
                         {filtered.map((t: any, idx: number) => (
                             <tr key={t.id} style={lvRow(idx)}>
                                 <td style={lvTd()}><CodeChip code={t.code} tone="accent" /></td>

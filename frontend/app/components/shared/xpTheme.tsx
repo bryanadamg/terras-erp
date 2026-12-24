@@ -12,7 +12,7 @@ import UIActionButton from '@bryanadamg/terras-ui/components/ActionButton';
 import UIEmptyState from '@bryanadamg/terras-ui/components/EmptyState';
 import {
     SKEL_PAGE_ROWS,
-    TableSkeleton as UITableSkeleton, TableBlockSkeleton as UITableBlockSkeleton,
+    SkeletonBar, TableSkeleton as UITableSkeleton, TableBlockSkeleton as UITableBlockSkeleton,
 } from '@bryanadamg/terras-ui/components/Skeleton';
 import UIChip from '@bryanadamg/terras-ui/components/Chip';
 import {
@@ -1205,6 +1205,15 @@ export function TableSkeleton({ tdStyle, ...rest }: {
 }) {
     const base = tdStyle ?? { padding: '4px 6px', borderBottom: '1px solid #c0bdb5' };
     return <UITableSkeleton {...rest} tdStyle={{ fontSize: 11, ...base }} stripe={SKEL_STRIPE} />;
+}
+
+/** Stand-in for one figure or word, exactly a line tall so the text landing moves nothing. */
+export function SkeletonValue({ width = 32, height = 9 }: { width?: number; height?: number }) {
+    return (
+        <span style={{ display: 'inline-flex', alignItems: 'center', height: '1lh', verticalAlign: 'top' }}>
+            <SkeletonBar width={width} height={height} />
+        </span>
+    );
 }
 
 // ── Skeletons for non-list shapes ───────────────────────────────────────────

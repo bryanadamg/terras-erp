@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
 import { useRememberedTab } from '../../hooks/useRememberedTab';
@@ -11,9 +11,10 @@ import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { Tabs, TabDef } from '../shared/Tabs';
 import Pager from '../shared/Pager';
 import ModalWrapper from '../shared/ModalWrapper';
-import { XPActionButton, useFloatingMenu, MenuTriggerButton, FloatingMenu, xpFont, CHIP_RADIUS, XP_BTN } from '../shared/xpTheme';
+import { XPActionButton, useFloatingMenu, MenuTriggerButton, FloatingMenu, xpFont, CHIP_RADIUS, XP_BTN, SkeletonValue, TableSkeleton, useTableSkeletonMetrics } from '../shared/xpTheme';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
 import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
+import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { lvBtn, lvPrimaryBtn, lvInput, lvLabel, lvTh, lvTd, lvSep, lvRow, lvThead } from '../shared/listViewTheme';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { isLoomType } from '../shared/workCenterTree';
@@ -121,7 +122,7 @@ function buildTree(wcs: any[]): WCRow[] {
 
 type TabKey = 'work_centers' | 'operations';
 
-export default function RoutingView({ workCenters, operations, locations, onCreateWorkCenter, onUpdateWorkCenter, onDeleteWorkCenter, onCreateOperation, onDeleteOperation }: any) {
+export default function RoutingView({ workCenters, operations, locations, loading, onCreateWorkCenter, onUpdateWorkCenter, onDeleteWorkCenter, onCreateOperation, onDeleteOperation }: any) {
   const { t } = useLanguage();
   const { hasPermission } = useUser();
   const canCreate = hasPermission('routing.create');
@@ -135,6 +136,10 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
   ];
 
   const [activeTab, setActiveTab] = useRememberedTab<TabKey>('routing', 'work_centers', TABS.map(t => t.key));
+  const wcBodyRef = useRef<HTMLTableSectionElement>(null);
+  const opBodyRef = useRef<HTMLTableSectionElement>(null);
+  const wcSkel = useTableSkeletonMetrics('work-centers', wcBodyRef, workCenters.length > 0);
+  const opSkel = useTableSkeletonMetrics('operations', opBodyRef, operations.length > 0);
   const [newWorkCenter, setNewWorkCenter] = useState({ ...emptyWC });
   const [newOperation, setNewOperation] = useState({ code: '', name: '' });
   const [wcSearch, setWcSearch] = useState('');
@@ -427,7 +432,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
           <div style={xpToolbar({ padding: '4px 8px' })}>
               <SearchField value={wcSearch} onChange={setWcSearch} placeholder="Search work centers…" width={240} />
               <ToolbarCount right>
-                  {filteredWCRows.length.toLocaleString()} station{filteredWCRows.length !== 1 ? 's' : ''}
+                  {loading.workCenters ? <SkeletonValue width={60} /> : `${filteredWCRows.length.toLocaleString()} station${filteredWCRows.length !== 1 ? 's' : ''}`}
               </ToolbarCount>
               {/* The whole tree (or the search hits) — collapsed groups still export. */}
               <ExportExcelButton grant="routing.export" filename="work-centers"
@@ -467,7 +472,8 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                           <th style={{ ...lvTh(), width: 40, textAlign: 'right', borderRight: 'none' }}></th>
                       </tr>
                   </thead>
-                  <tbody>
+                  <tbody ref={wcBodyRef}>
+                      {loading.workCenters && <TableSkeleton rows={SKEL_PAGE_ROWS} cols={WC_COL_COUNT} tdStyle={lvTd()} rowHeight={wcSkel.rowHeight} fillHeight={wcSkel.fillHeight} />}
                       {pagedWCRows.map(({ wc, level, depth }, i) => {
                           const isContainer = level !== 'MACHINE';
                           const expandable = isContainer && hasChildren(wc.id);
@@ -526,7 +532,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                                   </tr>
                               );
                       })}
-                      {filteredWCRows.length === 0 && (
+                      {!loading.workCenters && filteredWCRows.length === 0 && (
                           <tr><td colSpan={WC_COL_COUNT} style={{ ...lvTd(), borderRight: 'none', textAlign: 'center', padding: 20, color: '#888', fontStyle: 'italic' }}>No work centers defined</td></tr>
                       )}
                   </tbody>
@@ -555,10 +561,12 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                   padding: '2px 8px', display: 'flex', gap: 16,
                   fontFamily: xpFont, fontSize: 11, color: '#333',
               }}>
+                  {!loading.workCenters && <>
                   <span><b>{wcList.length}</b> Total</span>
                   <span><b>{typeNodes.length}</b> Types</span>
                   <span><b>{groupNodes.length}</b> Groups</span>
                   <span><b>{machineNodes.length}</b> Machines</span>
+                  </>}
               </div>
           )}
       </div>
@@ -590,7 +598,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
               <SearchField value={opSearch} onChange={setOpSearch} placeholder="Search operations…" width={240} />
               <span style={lvSep()} />
               <ToolbarCount right>
-                  {filteredOp.length.toLocaleString()} operation{filteredOp.length !== 1 ? 's' : ''}
+                  {loading.operations ? <SkeletonValue width={60} /> : `${filteredOp.length.toLocaleString()} operation${filteredOp.length !== 1 ? 's' : ''}`}
               </ToolbarCount>
               <ExportExcelButton grant="routing.export" filename="operations" rows={filteredOp} disabled={!filteredOp.length} columns={[
                   { label: 'Code', value: (op: any) => op.code },
@@ -608,7 +616,8 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                           <th style={{ ...lvTh(), width: 50, textAlign: 'right', borderRight: 'none' }}></th>
                       </tr>
                   </thead>
-                  <tbody>
+                  <tbody ref={opBodyRef}>
+                      {loading.operations && <TableSkeleton rows={SKEL_PAGE_ROWS} cols={3} tdStyle={lvTd()} rowHeight={opSkel.rowHeight} fillHeight={opSkel.fillHeight} />}
                       {pagedOp.map((op: any, i: number) => (
                           <tr key={op.id} style={lvRow(i)}>
                               <td style={{ ...lvTd(), paddingLeft: 10, fontWeight: 'bold', color: '#1a5e1a'}}>
@@ -623,7 +632,7 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                               </td>
                           </tr>
                       ))}
-                      {filteredOp.length === 0 && (
+                      {!loading.operations && filteredOp.length === 0 && (
                           <tr><td colSpan={3} style={{ ...lvTd(), borderRight: 'none', textAlign: 'center', padding: 20, color: '#888', fontStyle: 'italic' }}>No operations defined</td></tr>
                       )}
                   </tbody>
@@ -638,7 +647,9 @@ export default function RoutingView({ workCenters, operations, locations, onCrea
                   padding: '2px 8px', display: 'flex', gap: 16,
                   fontFamily: xpFont, fontSize: 11, color: '#333',
               }}>
+                  {!loading.operations && <>
                   <span><b>{(operations || []).length}</b> Total</span>
+                  </>}
               </div>
           )}
       </div>

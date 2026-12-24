@@ -2,14 +2,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useConfirm } from '../../context/ConfirmContext';
 import ModalWrapper from '../shared/ModalWrapper';
-import { Chip, XPActionButton, XP_BTN } from '../shared/xpTheme';
+import { Chip, SkeletonValue, XPActionButton, XP_BTN } from '../shared/xpTheme';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
 import { lvInput, lvBtn, lvPrimaryBtn, lvLabel, lvSep } from '../shared/listViewTheme';
 import { ToolbarButton, SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
-import { ColumnPanes, ColumnPane, ColumnRow, ColumnEmpty, DetailPane, DetailHeader, DetailRow, BROWSER_TONES } from '../shared/columnBrowser';
+import { ColumnPanes, ColumnPane, ColumnRow, ColumnEmpty, ColumnSkeleton, DetailPane, DetailHeader, DetailRow, BROWSER_TONES } from '../shared/columnBrowser';
 
 // Attributes with a dedicated management home are hidden here so they are not
 // hand-edited in two places:
@@ -40,6 +40,7 @@ const roleLabel = (role?: string | null) => (role ? ROLE_LABELS[role] || role : 
 
 interface Props {
     attributes: any[];
+    loading: boolean;
     // One flag per backend gate, so a button only shows when its endpoint will accept it.
     can: { create: boolean; edit: boolean; delete: boolean };
     onCreateAttribute: (p: any) => Promise<Response>;
@@ -60,7 +61,7 @@ const nextNumber = (values: string[]) => {
 // place on the right. Replaces a table that
 // capped each row at 8 value chips and routed every edit through a modal.
 export default function AttributesLibraryView({
-    attributes, can,
+    attributes, loading, can,
     onCreateAttribute, onUpdateAttribute, onDeleteAttribute,
     onAddValue, onUpdateValue, onDeleteValue,
 }: Props) {
@@ -164,7 +165,7 @@ export default function AttributesLibraryView({
                 toolbar={<SearchField value={search} onChange={setSearch} placeholder="Search name, role, value…" grow width={400} />}
                 footer={
                     <>
-                        <ToolbarCount>{filtered.length} attribute{filtered.length !== 1 ? 's' : ''}</ToolbarCount>
+                        <ToolbarCount>{loading ? <SkeletonValue width={60} /> : `${filtered.length} attribute${filtered.length !== 1 ? 's' : ''}`}</ToolbarCount>
                         <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 4 }}>
                             {/* One row per value. */}
                             <ExportExcelButton grant="attribute.export" filename="attributes" disabled={!filtered.length}
@@ -182,7 +183,8 @@ export default function AttributesLibraryView({
                     </>
                 }
             >
-                {filtered.length === 0 && <ColumnEmpty>{visible.length === 0 ? 'No attributes defined.' : 'No attributes match.'}</ColumnEmpty>}
+                {loading && <ColumnSkeleton />}
+                {!loading && filtered.length === 0 && <ColumnEmpty>{visible.length === 0 ? 'No attributes defined.' : 'No attributes match.'}</ColumnEmpty>}
                 {filtered.map((a: any) => (
                     <ColumnRow
                         key={a.id}
@@ -203,7 +205,7 @@ export default function AttributesLibraryView({
             </ColumnPane>
 
             {/* ── Right: selected attribute ────────────────────────────────── */}
-            <DetailPane empty={can.create ? 'Select an attribute, or create a new one.' : 'Select an attribute.'}>
+            <DetailPane empty={loading ? null : can.create ? 'Select an attribute, or create a new one.' : 'Select an attribute.'}>
                 {selected && (
                     <>
                         <DetailHeader

@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useConfirm } from '../../context/ConfirmContext';
 import ModalWrapper from '../shared/ModalWrapper';
 import { lvInput, lvBtn, lvPrimaryBtn, lvLabel, lvSep } from '../shared/listViewTheme';
-import { Chip, XPActionButton, XP_BTN } from '../shared/xpTheme';
+import { Chip, SkeletonValue, XPActionButton, XP_BTN } from '../shared/xpTheme';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
 import { FormError } from '@bryanadamg/terras-ui/components/Field';
 import { ToolbarButton, SearchField } from '../shared/shellTheme';
@@ -11,11 +11,12 @@ import ExportExcelButton from '../shared/ExportExcelButton';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import {
-    ColumnPanes, ColumnPane, ColumnRow, ColumnEmpty, DetailPane, DetailHeader, DetailCaption, DetailRow, BROWSER_TONES,
+    ColumnPanes, ColumnPane, ColumnRow, ColumnEmpty, ColumnSkeleton, DetailPane, DetailHeader, DetailCaption, DetailRow, BROWSER_TONES,
 } from '../shared/columnBrowser';
 
 interface Props {
     uoms: any[];
+    loading: boolean;
     // One flag per backend gate, so a button only shows when its endpoint will accept it.
     can: { create: boolean; edit: boolean; delete: boolean };
     onCreateUOM: (name: string) => Promise<Response>;
@@ -33,7 +34,7 @@ const num = (v: any) => String(Number(v));
 // m as the target of Pcs), so the layout never treats system as "base". Each unit
 // shows both directions: what one of it holds, and what packs into it.
 // Chrome: shared/columnBrowser.tsx master/detail, same as the Attributes tab.
-export default function UOMLibraryView({ uoms, can, onCreateUOM, onDeleteUOM, onSaveUOMFactor, onDeleteUOMFactor }: Props) {
+export default function UOMLibraryView({ uoms, loading, can, onCreateUOM, onDeleteUOM, onSaveUOMFactor, onDeleteUOMFactor }: Props) {
     const { confirm } = useConfirm();
 
     const [search, setSearch] = useState('');
@@ -173,7 +174,7 @@ export default function UOMLibraryView({ uoms, can, onCreateUOM, onDeleteUOM, on
                 toolbar={<SearchField value={search} onChange={setSearch} placeholder="Search units…" grow width={400} />}
                 footer={
                     <>
-                        <ToolbarCount>{filtered.length} unit{filtered.length !== 1 ? 's' : ''}</ToolbarCount>
+                        <ToolbarCount>{loading ? <SkeletonValue width={60} /> : `${filtered.length} unit${filtered.length !== 1 ? 's' : ''}`}</ToolbarCount>
                         <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 4 }}>
                             <ExportExcelButton grant="uom.export" filename="units" rows={filtered} disabled={!filtered.length} columns={[
                                 { label: 'Unit', value: (u: any) => u.name },
@@ -187,13 +188,14 @@ export default function UOMLibraryView({ uoms, can, onCreateUOM, onDeleteUOM, on
                     </>
                 }
             >
-                {ordered.length === 0 && <ColumnEmpty>{all.length === 0 ? 'No units defined.' : 'No units match.'}</ColumnEmpty>}
+                {loading && <ColumnSkeleton />}
+                {!loading && ordered.length === 0 && <ColumnEmpty>{all.length === 0 ? 'No units defined.' : 'No units match.'}</ColumnEmpty>}
                 {filteredSystem.length > 0 && <>{groupHeader('System units', filteredSystem.length)}{filteredSystem.map(listRow)}</>}
                 {filteredCustom.length > 0 && <>{groupHeader('Custom units', filteredCustom.length)}{filteredCustom.map(listRow)}</>}
             </ColumnPane>
 
             {/* ── Right: selected unit ─────────────────────────────────────── */}
-            <DetailPane empty="Select a unit.">
+            <DetailPane empty={loading ? null : 'Select a unit.'}>
                 {selected && (
                     <>
                         <DetailHeader

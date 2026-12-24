@@ -10,7 +10,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { useToast } from '../shared/Toast';
 import { useConfirm } from '../../context/ConfirmContext';
 import { LotChip, LotChips, LotChipRow } from '../shared/LotChips';
-import { XPStatusBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, StatusChip, Chip, statusTint, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, CODE_FONT, CHIP_RADIUS, XP_BTN, ProgressBar } from '../shared/xpTheme';
+import { XPStatusBar, XPEmptyState, SkeletonValue, TableSkeleton, TableBlockSkeleton, useTableSkeletonMetrics, StatusChip, Chip, statusTint, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, CODE_FONT, CHIP_RADIUS, XP_BTN, ProgressBar } from '../shared/xpTheme';
 import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import { ExpandedRowPanel, rowStateBg, useSortable } from '@bryanadamg/terras-ui/components/Table';
 import { progressToneColor } from '@bryanadamg/terras-ui/components/ProgressBar';
@@ -617,7 +617,7 @@ export default function PickListView() {
                     />
                 );
             })()}
-            <XPStatusBar right={`${openCount} open · ${dispatchedCount} dispatched`}>
+            <XPStatusBar right={loading && !pickLists.length ? undefined : `${openCount} open · ${dispatchedCount} dispatched`}>
                 {tab === 'topick'
                     ? (pickableLoading ? 'Scoring open orders...' : `${pickableSOs.length} open order(s) · ${readyCount} ready to pick`)
                     : (loading ? 'Loading...' : `${plTotal} pick list(s)`)}
@@ -800,9 +800,9 @@ function SOPickerBoard({ pickableSOs, loading, tzDate, canManage, onRefresh, onP
                     value={readyOnly ? 'ready' : 'all'}
                     onChange={v => setReadyOnly(v === 'ready')}
                     options={[
-                        { value: 'all', label: 'All orders', count: pickableSOs.length,
+                        { value: 'all', label: 'All orders', count: loading ? undefined : pickableSOs.length,
                           title: 'Every open order with anything outstanding' },
-                        { value: 'ready', label: 'Ready to pick', count: readyCount,
+                        { value: 'ready', label: 'Ready to pick', count: loading ? undefined : readyCount,
                           title: 'Hide orders with nothing packed yet — nothing there can be picked today' },
                     ]}
                 />
@@ -812,7 +812,7 @@ function SOPickerBoard({ pickableSOs, loading, tzDate, canManage, onRefresh, onP
                     since a carton is never split.
                 </span>
                 <ToolbarCount right>
-                    {filtered.length.toLocaleString()} order{filtered.length !== 1 ? 's' : ''}
+                    {loading ? <SkeletonValue width={48} /> : `${filtered.length.toLocaleString()} order${filtered.length !== 1 ? 's' : ''}`}
                 </ToolbarCount>
                 <ExportExcelButton grant="pick_list.export" filename="to-pick" rows={sorted} disabled={!sorted.length} columns={[
                     { label: 'Sales Order', value: so => so.po_number },
@@ -833,7 +833,7 @@ function SOPickerBoard({ pickableSOs, loading, tzDate, canManage, onRefresh, onP
             </div>
             <div style={{ flex: 1, overflowY: 'auto', background: '#fff', minHeight: 0, fontFamily: xpFont }}>
                 {loading
-                    ? <div style={{ fontSize: 11, color: '#888', padding: '12px 8px' }}>Scoring open orders...</div>
+                    ? <TableBlockSkeleton cols={9} rows={SKEL_PAGE_ROWS} rowHeight={36} />
                     : sorted.length === 0
                     ? <XPEmptyState icon="bi-inbox" message={search.trim() ? "No orders match your search." : readyOnly ? "No orders ready to pick right now." : "No open sales orders with anything outstanding."} />
                     : (

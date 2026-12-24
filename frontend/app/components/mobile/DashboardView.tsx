@@ -3,11 +3,12 @@
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from '../../context/LanguageContext';
-import { familyColor, familyTint, ProgressBar, StatusChip, type StatusFamily, CodeChip, CODE_FONT } from '../shared/xpTheme';
+import { familyColor, familyTint, ProgressBar, StatusChip, type StatusFamily, CodeChip, CODE_FONT, SkeletonValue } from '../shared/xpTheme';
 import { MobileCaption, MobileList, MobileRow } from '@bryanadamg/terras-ui/components/MobileList';
 import { StatTile, StatGrid } from '@bryanadamg/terras-ui/components/StatTile';
 import { Button } from '@bryanadamg/terras-ui/components/Button';
 import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
+import { ListSkeleton } from '@bryanadamg/terras-ui/components/Skeleton';
 
 // Severity families for the action-item rows — same five as STATUS_FAMILY.
 const SEV_FAMILY: Record<'crit' | 'warn' | 'info', StatusFamily> = { crit: 'red', warn: 'amber', info: 'blue' };
@@ -20,20 +21,21 @@ const CARD: React.CSSProperties = {
     borderRadius: 8,
 };
 
-function PctBar({ label, pct, good }: { label: string; pct: number; good: boolean }) {
-    const tone: StatusFamily = good ? 'green' : 'amber';
+/** `pct` undefined = not served to this role, which is not 100%. */
+function PctBar({ label, pct, good, pending }: { label: string; pct?: number; good: number; pending: boolean }) {
+    const tone: StatusFamily = pct === undefined ? 'gray' : pct > good ? 'green' : 'amber';
     return (
         <div style={{ ...CARD, padding: '8px 10px', flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--terras-mobile-text-3, #6b7486)', marginBottom: 3 }}>{label}</div>
-            <div style={{ fontFamily: CODE_FONT, fontSize: 20, fontWeight: 'bold', color: familyColor(tone), lineHeight: 1 }}>{pct.toFixed(0)}%</div>
+            <div style={{ fontFamily: CODE_FONT, fontSize: 20, fontWeight: 'bold', color: familyColor(tone), lineHeight: 1 }}>{pending ? <SkeletonValue width={48} height={15} /> : pct === undefined ? '—' : `${pct.toFixed(0)}%`}</div>
             <div style={{ marginTop: 4 }}>
-                <ProgressBar pct={pct} tone={tone} height={7} title={label} />
+                <ProgressBar pct={pct ?? 0} tone={tone} height={7} title={label} />
             </div>
         </div>
     );
 }
 
-export default function MobileDashboardView({ items, stockBalance, workOrders, salesOrders, kpis, summary, itemIndex }: any) {
+export default function MobileDashboardView({ items, stockBalance, workOrders, kpis, summary, itemIndex, loading }: any) {
     const router = useRouter();
     const { t } = useLanguage();
     const today = new Date();
@@ -43,18 +45,17 @@ export default function MobileDashboardView({ items, stockBalance, workOrders, s
         itemIndex?.[String(id)]?.name || (items || []).find((i: any) => i.id === id)?.name || id;
 
     const metrics = {
-        totalItems: kpis?.total_items ?? (items || []).length,
-        lowStock:   kpis?.low_stock   ?? 0,
-        activeWO:   kpis?.active_wo   ?? 0,
-        pendingWO:  kpis?.pending_wo  ?? 0,
-        openOrders: kpis?.open_sos    ?? (summary?.open_so_count ?? (salesOrders || []).filter((s: any) => s.status === 'PENDING').length),
+        totalItems: kpis?.total_items,
+        lowStock:   kpis?.low_stock,
+        activeWO:   kpis?.active_wo,
+        pendingWO:  kpis?.pending_wo,
+        openOrders: kpis?.open_sos ?? summary?.open_so_count,
     };
 
-    // `??`, not `hasSummary ?`: /dashboard/summary now omits the block a role has
-    // no permission for, so a served summary can legitimately lack these keys and
-    // `summary.production_yield` would render NaN%.
-    const prodYield = summary?.production_yield ?? 100;
-    const deliveryReadiness = summary?.delivery_readiness ?? 100;
+    // Undefined until served, and for good where /dashboard/summary omits the block
+    // a role has no permission for. Shown as a dash, never as 0 or 100%.
+    const prodYield = summary?.production_yield;
+    const deliveryReadiness = summary?.delivery_readiness;
 
     const overdueWOs = (workOrders || []).filter((w: any) =>
         ['IN_PROGRESS', 'PENDING'].includes(w.status) &&
@@ -110,7 +111,7 @@ export default function MobileDashboardView({ items, stockBalance, workOrders, s
         { label: t('active_wo'),   value: metrics.activeWO,   icon: 'bi-gear-fill',         alert: false },
         { label: t('pending_wo'),  value: metrics.pendingWO,  icon: 'bi-clock-history',     alert: false },
         { label: t('open_orders'), value: metrics.openOrders, icon: 'bi-bag-fill',          alert: false },
-        { label: t('samples'),     value: kpis?.active_samples ?? 0, icon: 'bi-eyedropper',  alert: false },
+        { label: t('samples'),     value: kpis?.active_samples, icon: 'bi-eyedropper',  alert: false },
     ];
 
     const activeCount = (workOrders || []).filter((w: any) => ['IN_PROGRESS', 'PENDING'].includes(w.status)).length;
@@ -124,15 +125,15 @@ export default function MobileDashboardView({ items, stockBalance, workOrders, s
                 {kpiCards.map(k => (
                     <StatTile
                         key={k.label}
-                        value={k.value}
+                        value={loading.dashboard && k.value === undefined ? <SkeletonValue height={13} /> : k.value ?? '—'}
                         family={k.alert ? 'red' : undefined}
                         label={<><i className={`bi ${k.icon}`} style={{ marginRight: 4 }} aria-hidden="true" />{k.label}</>}
                     />
                 ))}
             </StatGrid>
             <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                <PctBar label={t('production_yield')} pct={prodYield} good={prodYield > 90} />
-                <PctBar label={t('delivery_readiness')} pct={deliveryReadiness} good={deliveryReadiness > 80} />
+                <PctBar label={t('production_yield')} pct={prodYield} good={90} pending={loading.dashboard && !summary} />
+                <PctBar label={t('delivery_readiness')} pct={deliveryReadiness} good={80} pending={loading.dashboard && !summary} />
             </div>
 
             {/* Needs Attention */}
@@ -166,7 +167,9 @@ export default function MobileDashboardView({ items, stockBalance, workOrders, s
             >
                 {t('work_orders')}
             </MobileCaption>
-            {activeWOList.length === 0 ? (
+            {loading.dashboardWorkOrders && activeWOList.length === 0 ? (
+                <MobileList><ListSkeleton rows={5} padding="12px" /></MobileList>
+            ) : activeWOList.length === 0 ? (
                 <MobileList><EmptyState message={t('no_active_production')} /></MobileList>
             ) : (
                 <>

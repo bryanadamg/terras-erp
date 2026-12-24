@@ -3,12 +3,13 @@
 import { Fragment, useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '../shared/Toast';
-import { STATUS_COLORS, StatusChip, CodeChip, statusColor, familyColor } from '../shared/xpTheme';
+import { STATUS_COLORS, StatusChip, CodeChip, statusColor, familyColor, SkeletonValue } from '../shared/xpTheme';
 import { SearchField } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { MobileList, MobileRow, MobileCaption } from '@bryanadamg/terras-ui/components/MobileList';
 import { Button } from '@bryanadamg/terras-ui/components/Button';
 import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
+import { ListSkeleton } from '@bryanadamg/terras-ui/components/Skeleton';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 import { StatTile, StatGrid } from '@bryanadamg/terras-ui/components/StatTile';
@@ -41,7 +42,8 @@ export default function MobileManufacturingView({
     const [filter, setFilter]           = useState<StatusFilter>('ALL');
     // The box searches the server like the desktop tab does (child MO / WO card /
     // lot / SO codes resolve to their root), not just the loaded page in memory.
-    const { pagination } = useData();
+    const { pagination, loading: dataLoading } = useData();
+    const loading = dataLoading.manufacturingOrders;
     const [search, setSearch]           = useState(pagination.moSearch || '');
     useDebouncedCommit(search, pagination.moSearch, pagination.setMoSearch);
     // A deep link lands after mount; it then commits through the same debounce.
@@ -175,11 +177,11 @@ export default function MobileManufacturingView({
                 <div style={{ flex: 1, minWidth: 0 }}>
                     <SearchField value={search} onChange={setSearch} placeholder="Search MO code or item..." style={{ width: '100%' }} />
                 </div>
-                <ToolbarCount>{filtered.length} MOs</ToolbarCount>
+                <ToolbarCount>{loading ? <SkeletonValue width={48} /> : `${filtered.length} MOs`}</ToolbarCount>
             </div>
             <div style={{ marginBottom: 10 }}>
                 <FilterChipBar
-                    options={STATUS_TABS.map(tab => ({ value: tab, label: tabLabel[tab], count: counts[tab] }))}
+                    options={STATUS_TABS.map(tab => ({ value: tab, label: tabLabel[tab], count: loading ? undefined : counts[tab] }))}
                     value={filter}
                     onChange={v => setFilter(v as StatusFilter)}
                     style={{ width: '100%' }}
@@ -187,7 +189,9 @@ export default function MobileManufacturingView({
             </div>
 
             {/* MO List */}
-            {filtered.length === 0 ? (
+            {loading ? (
+                <MobileList><ListSkeleton rows={8} padding="12px" /></MobileList>
+            ) : filtered.length === 0 ? (
                 <EmptyState message="No manufacturing orders found" />
             ) : (
                 <MobileList>
