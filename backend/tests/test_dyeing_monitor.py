@@ -279,8 +279,10 @@ def test_date_range_uses_local_days_and_export_matches(user_factory, client, aut
         run = await async_db_session.get(DyeingRun, uuid.UUID(run_id))
         run.started_at = datetime(2026, 3, 10, 22, 0, tzinfo=timezone.utc)
         run.completed_at = datetime(2026, 3, 10, 23, 30, tzinfo=timezone.utc)
+        wo = await async_db_session.get(WorkOrder, uuid.UUID(wo_id))
+        wo.staging_status = "PARTIAL"
         await async_db_session.flush()
-        return (await async_db_session.get(WorkOrder, uuid.UUID(wo_id))).code
+        return wo.code
     wo_code = client.portal.call(_close)
 
     def ids(day):
@@ -289,6 +291,8 @@ def test_date_range_uses_local_days_and_export_matches(user_factory, client, aut
 
     assert ids("2026-03-11") == [run_id]
     assert ids("2026-03-10") == []
+    row = client.get("/api/dyeing/monitor", params={"search": wo_code}, headers=auth_headers).json()["items"][0]
+    assert row["wo_staging_status"] == "PARTIAL"
 
     _, viewer = user_factory(["dyeing_monitor.view"], "dye-viewer")
     q = {"search": wo_code, "start_date": "2026-03-11", "end_date": "2026-03-11", "tz": "Asia/Jakarta"}

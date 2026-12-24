@@ -95,6 +95,7 @@ def _wo_fields(wo: WorkOrder | None) -> dict:
         "work_order_id": str(wo.id) if wo else None,
         "wo_code": wo.code if wo else None,
         "wo_status": wo.status if wo else None,
+        "wo_staging_status": wo.staging_status if wo else None,
         "wo_actual_end_date": wo.actual_end_date if wo else None,
         "mo_code": mo.code if mo else None,
         "item_code": mo.item_code if mo else None,

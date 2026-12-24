@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
-import { ProgressBar, StatusChip, XPEmptyState, XPActionButton, TableSkeleton, CodeChip, WorkCenterChip, familyColor, xpFont, xpSelect } from '../shared/xpTheme';
+import { ProgressBar, StatusChip, StagingIcon, XPEmptyState, XPActionButton, TableSkeleton, CodeChip, WorkCenterChip, familyColor, xpFont, xpSelect } from '../shared/xpTheme';
 import { ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { field as xpInput } from '@bryanadamg/terras-ui/styles';
 import { centerTypeOfWC, isMachineWC, isTypeWC } from '../shared/workCenterTree';
@@ -39,7 +39,7 @@ const COL_W: (number | string)[] = [
     '12%',             // Item
     300,               // Variant — size + shade + code chips on one line
     80,                // Vessel
-    96,                // Status
+    124,               // Status — clock chip + staging box
     110,               // Speed
     64,                // Run
     190,               // Output vs WO
@@ -265,7 +265,7 @@ export default function DyeingMonitorView() {
                 {Toolbar}
                 <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#ffffff' }}>
                     <ResizableTable data-cols="dyeing-monitor" defaults={COL_W}
-                        style={{ width: '100%', minWidth: 1620, borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: xpFont, fontSize: 11, background: '#fff' }}>
+                        style={{ width: '100%', minWidth: 1648, borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: xpFont, fontSize: 11, background: '#fff' }}>
                         <thead>
                             <tr>
                                 <th style={thStyle} />
@@ -341,7 +341,10 @@ export default function DyeingMonitorView() {
                                                     : '—'}
                                             </td>
                                             <td style={tdBase}>
-                                                <StatusChip status={r.clock} label={clockLabel(r.clock)} />
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+                                                    <StatusChip status={r.clock} label={clockLabel(r.clock)} />
+                                                    {r.work_order_id && <StagingIcon status={r.wo_staging_status} />}
+                                                </div>
                                             </td>
                                             <td style={{ ...tdBase, textAlign: 'right' }}>
                                                 {r.rate_yd_per_min != null
