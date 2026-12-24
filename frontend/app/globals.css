@@ -215,7 +215,7 @@ body,
 }
 
 /* The header's QR / Feedback buttons and the language select are terras-ui's
-   ghost `HeaderButton` / `HeaderSelect` and the logout control is its
+   frosted `HeaderButton` / `HeaderSelect` and the logout control is its
    `LogoutButton` (MainLayout.tsx) — each carries its own face off the
    --terras-header-btn-* / --terras-logout-* tokens, so nothing here paints them. */
 
