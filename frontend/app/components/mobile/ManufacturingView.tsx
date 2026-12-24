@@ -3,13 +3,13 @@
 import { Fragment, useState, useMemo, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '../shared/Toast';
-import { STATUS_COLORS, StatusChip, CodeChip, statusColor, familyColor, SkeletonValue } from '../shared/xpTheme';
+import { STATUS_COLORS, StatusChip, CodeChip, statusColor, familyColor } from '../shared/xpTheme';
 import { SearchField } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { MobileList, MobileRow, MobileCaption } from '@bryanadamg/terras-ui/components/MobileList';
 import { Button } from '@bryanadamg/terras-ui/components/Button';
 import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
-import { ListSkeleton } from '@bryanadamg/terras-ui/components/Skeleton';
+import { MobileListSkeleton, SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 import { StatTile, StatGrid } from '@bryanadamg/terras-ui/components/StatTile';
@@ -190,7 +190,7 @@ export default function MobileManufacturingView({
 
             {/* MO List */}
             {loading ? (
-                <MobileList><ListSkeleton rows={8} padding="12px" /></MobileList>
+                <MobileListSkeleton />
             ) : filtered.length === 0 ? (
                 <EmptyState message="No manufacturing orders found" />
             ) : (

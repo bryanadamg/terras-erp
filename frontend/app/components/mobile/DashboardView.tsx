@@ -3,12 +3,12 @@
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from '../../context/LanguageContext';
-import { familyColor, familyTint, ProgressBar, StatusChip, type StatusFamily, CodeChip, CODE_FONT, SkeletonValue } from '../shared/xpTheme';
+import { familyColor, familyTint, ProgressBar, StatusChip, type StatusFamily, CodeChip, CODE_FONT } from '../shared/xpTheme';
 import { MobileCaption, MobileList, MobileRow } from '@bryanadamg/terras-ui/components/MobileList';
 import { StatTile, StatGrid } from '@bryanadamg/terras-ui/components/StatTile';
 import { Button } from '@bryanadamg/terras-ui/components/Button';
 import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
-import { ListSkeleton } from '@bryanadamg/terras-ui/components/Skeleton';
+import { MobileListSkeleton, SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 
 // Severity families for the action-item rows — same five as STATUS_FAMILY.
 const SEV_FAMILY: Record<'crit' | 'warn' | 'info', StatusFamily> = { crit: 'red', warn: 'amber', info: 'blue' };
@@ -168,7 +168,7 @@ export default function MobileDashboardView({ items, stockBalance, workOrders, k
                 {t('work_orders')}
             </MobileCaption>
             {loading.dashboardWorkOrders && activeWOList.length === 0 ? (
-                <MobileList><ListSkeleton rows={5} padding="12px" /></MobileList>
+                <MobileListSkeleton rows={5} />
             ) : activeWOList.length === 0 ? (
                 <MobileList><EmptyState message={t('no_active_production')} /></MobileList>
             ) : (

@@ -6,7 +6,8 @@ import { ShellWindow, SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
-import { XPActionButton, SkeletonValue } from '../shared/xpTheme';
+import { SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
+import { XPActionButton } from '../shared/xpTheme';
 import {
   ColumnPanes, ColumnPane, ColumnAddBar, ColumnInput, ColumnRenameRow, ColumnRow, ColumnCount,
   ColumnEmpty, ColumnSkeleton, ColumnStatusBar,

@@ -6,11 +6,12 @@ import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTimezone } from '../../context/TimezoneContext';
-import { xpFont, StatusChip, CodeChip, CODE_FONT, SkeletonValue, TableSkeleton } from '../shared/xpTheme';
+import { xpFont, StatusChip, CodeChip, CODE_FONT, TableSkeleton } from '../shared/xpTheme';
 import { NAV_SECTIONS, navLabel, NavSection } from '../shared/navConfig';
 import { lvThead, lvZebra } from '../shared/listViewTheme';
 import { TITLE_TONES, ShellWindow } from '../shared/shellTheme';
 import UIWindow from '@bryanadamg/terras-ui/components/Window';
+import { SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Section Home — a focused mini-dashboard per sidebar section, off DataContext's

@@ -3,11 +3,11 @@ import React, { useState, useMemo, useRef } from 'react';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useUser } from '../../context/UserContext';
 import ModalWrapper from '../shared/ModalWrapper';
-import { StatusChip, CodeChip, XP_BTN, useFloatingMenu, MenuTriggerButton, FloatingMenu, SkeletonValue, TableSkeleton, useTableSkeletonMetrics } from '../shared/xpTheme';
+import { StatusChip, CodeChip, XP_BTN, useFloatingMenu, MenuTriggerButton, FloatingMenu, TableSkeleton, useTableSkeletonMetrics } from '../shared/xpTheme';
 import { SearchField, ToolbarButton, viewShellStyle } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
-import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
+import { SKEL_PAGE_ROWS, SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 import {
     LV_XP_FONT, lvInput, lvBtn, lvPrimaryBtn, lvLabel, lvTh, lvTd, lvSep, lvRow, lvThead, TableEmpty,
 } from '../shared/listViewTheme';

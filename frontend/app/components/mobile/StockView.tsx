@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { CodeChip, CODE_FONT, SkeletonValue } from '../shared/xpTheme';
+import { CodeChip, CODE_FONT } from '../shared/xpTheme';
 import { SearchField } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { MobileCaption, MobileList, MobileRow } from '@bryanadamg/terras-ui/components/MobileList';
 import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
-import { ListSkeleton } from '@bryanadamg/terras-ui/components/Skeleton';
+import { MobileListSkeleton, SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 
 interface StockEntry {
     item_id: string;
@@ -82,7 +82,7 @@ export default function MobileStockView({ items, locations, stockBalance, loadin
             </div>
 
             {loading ? (
-                <MobileList><ListSkeleton rows={8} padding="12px" /></MobileList>
+                <MobileListSkeleton />
             ) : filtered.length === 0 ? (
                 <MobileList><EmptyState message="No items found" /></MobileList>
             ) : (

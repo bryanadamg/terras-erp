@@ -3,11 +3,12 @@
 import React, { useState } from 'react';
 import { useUser } from '../../context/UserContext';
 import { useConfirm } from '../../context/ConfirmContext';
-import { XPActionButton, SkeletonValue } from '../shared/xpTheme';
+import { XPActionButton } from '../shared/xpTheme';
 import { SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import { SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 import {
     ColumnPanes, ColumnPane, ColumnAddBar, ColumnInput, ColumnRenameRow, ColumnRow, ColumnCount,
     ColumnEmpty, ColumnSkeleton, ColumnStatusBar,
