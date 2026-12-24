@@ -75,7 +75,7 @@ function buildSection(key: string, d: any, tzDate: (v: string | Date) => string)
       // correct source.
       const activeSamples = kpis.active_samples;
       const rows: ListRow[] = [...salesOrders].sort(byDateDesc).slice(0, 6).map((s) => ({
-        code: s.code || s.id, primary: partnerName(s.partner_id ?? s.customer_id) || '—',
+        code: s.po_number, primary: s.customer_name || '—',
         status: s.status, right: s.created_at ? tzDate(s.created_at) : '',
       }));
       return {
@@ -94,7 +94,7 @@ function buildSection(key: string, d: any, tzDate: (v: string | Date) => string)
       const receiving = countOf(d.poStatusCounts, 'RECEIVING');
       const suppliers = partners.filter((p) => p.type === 'SUPPLIER' && p.active).length;
       const rows: ListRow[] = [...purchaseOrders].sort(byDateDesc).slice(0, 6).map((p) => ({
-        code: p.code || p.id, primary: partnerName(p.partner_id ?? p.supplier_id) || '—',
+        code: p.po_number, primary: partnerName(p.supplier_id) || '—',
         status: p.status, right: p.created_at ? tzDate(p.created_at) : '',
       }));
       return {
