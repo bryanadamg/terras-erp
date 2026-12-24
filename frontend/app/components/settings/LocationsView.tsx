@@ -6,10 +6,11 @@ import { ShellWindow, SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
+import { SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 import { XPActionButton } from '../shared/xpTheme';
 import {
   ColumnPanes, ColumnPane, ColumnAddBar, ColumnInput, ColumnRenameRow, ColumnRow, ColumnCount,
-  ColumnEmpty, ColumnStatusBar,
+  ColumnEmpty, ColumnSkeleton, ColumnStatusBar,
 } from '../shared/columnBrowser';
 
 const byName = (a: any, b: any) => a.name.localeCompare(b.name);
@@ -20,6 +21,7 @@ const LEVELS = ['warehouse', 'zone', 'bin'] as const;
 // to re-parent them; the quarantine hold flag lives on the store.
 export default function LocationsView({
   locations,
+  loading,
   onCreateLocation,
   onUpdateLocation,
   onDeleteLocation,
@@ -305,7 +307,7 @@ export default function LocationsView({
       <div style={xpToolbar({ flexShrink: 0, padding: '4px 8px' })}>
         <SearchField value={searchTerm} onChange={setSearchTerm} placeholder="Search code or name…" width={240} />
         <ToolbarCount right>
-          {all.filter(l => l.location_type === 'warehouse').length} stores · {all.filter(l => l.location_type === 'bin').length} bins
+          {loading ? <SkeletonValue width={90} /> : <>{all.filter(l => l.location_type === 'warehouse').length} stores · {all.filter(l => l.location_type === 'bin').length} bins</>}
         </ToolbarCount>
         <ExportExcelButton grant="location.export" filename="locations" disabled={!all.length}
           rows={all.filter(l => !keep || keep.has(l.id)).sort((a, b) => (a.full_path || a.name).localeCompare(b.full_path || b.name))}
@@ -320,11 +322,11 @@ export default function LocationsView({
 
       <ColumnPanes>
         <ColumnPane
-          label="Stores" title="Stores" count={stores.length}
+          label="Stores" title="Stores" count={loading ? undefined : stores.length}
           onAdd={canCreate ? () => openAdd(0) : undefined} addTitle="New store"
           adding={addBar(0)}
         >
-          {stores.length ? stores.map(storeRow) : <ColumnEmpty>{q ? 'No matches.' : 'No stores yet.'}</ColumnEmpty>}
+          {loading ? <ColumnSkeleton /> : stores.length ? stores.map(storeRow) : <ColumnEmpty>{q ? 'No matches.' : 'No stores yet.'}</ColumnEmpty>}
         </ColumnPane>
 
         <ColumnPane

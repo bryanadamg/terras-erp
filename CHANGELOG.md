@@ -15,6 +15,25 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-24
+
+### Added
+- Logging production of a kg item can take its quantity from a USB weigh scale: connect it on the log form (desktop or scanner, in Chrome or Edge), watch the live weight, and Use weight once it has settled; typing the quantity still works
+- The Dyeing Monitor, Dyeing Orders and Setting Orders show each work order's staging box beside its status, and both order lists refresh when lots are staged
+- Data Import takes a Combos sheet, adding each new combo to the Combo library and the Combo attribute, and refuses a colour or combo whose code or name is too long
+
+### Changed
+- A work order's staging shows as one coloured box beside its status (blue staged, amber partly staged, grey not yet issued), with the state explained on hover
+- Date filters share one From/To control across lists and reports, and stack on a phone
+- Screens show placeholders while loading instead of zeros or empty messages
+
+### Fixed
+- Restoring a snapshot is all-or-nothing and takes a safety snapshot first, so a failed or mistaken restore no longer loses data or uploaded files
+- A work order's staging chip no longer slides under the row's action buttons
+- Section pages (Sales, Procurement, Inventory, Production) load their own figures when opened directly instead of showing 0, and Sales and Procurement count every order rather than one page
+- The Sales and Procurement section pages list recent orders by order number and customer or supplier instead of a raw ID
+- The production log shows the item's unit beside the quantity on Work Orders and the scanner
+
 ## [1.30.0] - 2026-12-19
 
 ### Added

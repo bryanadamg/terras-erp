@@ -151,6 +151,10 @@ jobs:
         working-directory: frontend
         run: npx tsc --noEmit
 
+      - name: Unit tests
+        working-directory: frontend
+        run: node --test "app/**/*.test.mjs"
+
       - name: Lint
         working-directory: frontend
         # Errors fail the job; the exhaustive-deps backlog is warnings for now.

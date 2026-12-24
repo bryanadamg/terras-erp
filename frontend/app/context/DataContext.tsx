@@ -28,6 +28,8 @@ const LOADING_KEY: Record<string, string> = {
     'production-runs': 'productionRuns', 'stock-ledger': 'stockEntries',
     'sales-orders': 'salesOrders', 'purchase-orders': 'purchaseOrders', samples: 'samples',
     'audit-logs': 'auditLogs', partners: 'partners',
+    locations: 'locations', attributes: 'attributes', categories: 'categories', uoms: 'uoms',
+    'work-centers': 'workCenters', operations: 'operations',
 };
 
 // One entry of the full item index (/items/lookup — EVERY item, not the paginated
@@ -232,6 +234,8 @@ interface DataContextType {
         stockBalance: boolean; stockEntries: boolean; salesOrders: boolean; purchaseOrders: boolean;
         samples: boolean; auditLogs: boolean; partners: boolean; dashboard: boolean;
         dashboardWorkOrders: boolean;
+        locations: boolean; attributes: boolean; categories: boolean; uoms: boolean;
+        workCenters: boolean; operations: boolean;
     };
 
     /**
@@ -623,11 +627,17 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     // index used to be thrown away and re-pulled (4.8 MB at scale).
                     itemIndexRef.current = data.itemIndex || {};
                     isInitialLoadRef.current = false; masterFetched = true;
-                    // Master data served from cache issues no /partners request, so the
-                    // domain would otherwise never leave its loading state.
-                    setLoadedOnce(prev => ({ ...prev, partners: true }));
+                    // Master data served from cache issues no requests, so these
+                    // domains would otherwise never leave their loading state.
+                    setLoadedOnce(prev => ({
+                        ...prev, partners: true, locations: true, attributes: true, categories: true,
+                        uoms: true, workCenters: true, operations: true,
+                    }));
                 }
             }
+
+            // A section page (/sections/sales) reads the feeds of the pages under it.
+            const section = fetchTarget.startsWith('sections/') ? fetchTarget.slice('sections/'.length) : '';
 
             const requests: Promise<any>[] = [];
             const requestTypes: string[] = [];
@@ -699,7 +709,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             // KPIs + dashboard summary (server-side aggregates: warehouse distribution,
             // low-stock names, delivery readiness, recent movements, yield — so the
             // dashboard no longer ships the full stock-balance + all sales-orders).
-            if (fetchTarget === 'dashboard' || fetchTarget === '') {
+            if (fetchTarget === 'dashboard' || fetchTarget === '' || section === 'sales' || section === 'inventory') {
                 requests.push(authFetch(`${API_BASE}/dashboard/kpis`, { headers }));
                 requestTypes.push('kpis');
                 requests.push(authFetch(`${API_BASE}/dashboard/summary`, { headers }));
@@ -720,14 +730,14 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             // windowed it was also *wrong* for both: a PR outside the newest 50 lost
             // its chip and read as "not covered", letting the user double-create.
             const isDashboard = fetchTarget === 'dashboard' || fetchTarget === '';
-            if (fetchTarget.includes('manufacturing') || fetchTarget.includes('production-runs') || isDashboard || fetchTarget.includes('reports')) {
+            if (fetchTarget.includes('manufacturing') || fetchTarget.includes('production-runs') || isDashboard || fetchTarget.includes('reports') || section === 'production') {
                 const moSkip = (woPage - 1) * pageSize;
                 const moSlim = isDashboard ? '&slim=true' : '';
                 requests.push(authFetch(`${API_BASE}/manufacturing-orders?skip=${moSkip}&limit=${pageSize}${moSlim}${moFilterQuery}`, { headers }));
                 requestTypes.push(isDashboard ? 'manufacturing-orders-slim' : 'manufacturing-orders');
                 if (!isDashboard) myMoGen = ++moGenRef.current;
             }
-            if (fetchTarget.includes('manufacturing') || fetchTarget.includes('production-runs') || fetchTarget.includes('reports')) {
+            if (fetchTarget.includes('manufacturing') || fetchTarget.includes('production-runs') || fetchTarget.includes('reports') || section === 'production') {
                 const prSkip = (prPage - 1) * pageSize;
                 myPrGen = ++prGenRef.current;
                 heldPrPending = true;
@@ -750,7 +760,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             // page reads samples but not salesOrders; customers page reads neither
             // (only partners, fetched separately in master data) — each used to
             // pull both regardless of which one it actually needed.
-            if (fetchTarget.includes('sales-orders')) {
+            if (fetchTarget.includes('sales-orders') || section === 'sales') {
                 requests.push(authFetch(`${API_BASE}/sales-orders?${soQuery(soPage)}`, { headers }));
                 requestTypes.push('sales-orders');
                 mySoGen = ++soGenRef.current;
@@ -760,7 +770,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             // fetches through loadSamples() with the active page/filter query.
 
             // Procurement
-            if (fetchTarget.includes('purchase-orders') || fetchTarget.includes('suppliers')) {
+            if (fetchTarget.includes('purchase-orders') || fetchTarget.includes('suppliers') || section === 'procurement') {
                 requests.push(authFetch(`${API_BASE}/purchase-orders?${poQuery(poPage)}`, { headers }));
                 requestTypes.push('purchase-orders');
             }
@@ -775,7 +785,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
             }
 
             // Admin / Audit
-            if (fetchTarget.includes('audit-logs')) {
+            if (fetchTarget.includes('audit-logs') || section === 'administration') {
                 const audSkip = (auditPage - 1) * pageSize;
                 requests.push(authFetch(`${API_BASE}/audit-logs?skip=${audSkip}&limit=${pageSize}&entity_type=${auditType}`, { headers }));
                 requestTypes.push('audit-logs');
@@ -1652,6 +1662,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         purchaseOrders: !loadedOnce.purchaseOrders, samples: !loadedOnce.samples, auditLogs: !loadedOnce.auditLogs,
         partners: !loadedOnce.partners, dashboard: !loadedOnce.dashboard,
         dashboardWorkOrders: !loadedOnce.dashboardWorkOrders,
+        locations: !loadedOnce.locations, attributes: !loadedOnce.attributes,
+        categories: !loadedOnce.categories, uoms: !loadedOnce.uoms,
+        workCenters: !loadedOnce.workCenters, operations: !loadedOnce.operations,
     }), [loadedOnce, prPending, bomPending, stockPending]);
 
     const value = React.useMemo(() => ({

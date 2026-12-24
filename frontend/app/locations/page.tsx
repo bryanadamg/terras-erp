@@ -6,7 +6,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import { API_BASE } from '../components/shared/apiBase';
 
 export default function LocationsPage() {
-    const { locations, fetchData, authFetch } = useData();
+    const { locations, loading, fetchData, authFetch } = useData();
     const { confirm } = useConfirm();
 
     const fetchLocations = async (): Promise<any[]> => {
@@ -46,6 +46,7 @@ export default function LocationsPage() {
     return (
             <LocationsView
                 locations={locations}
+                loading={loading.locations}
                 onCreateLocation={handleCreateLocation}
                 onUpdateLocation={handleUpdateLocation}
                 onDeleteLocation={handleDeleteLocation}

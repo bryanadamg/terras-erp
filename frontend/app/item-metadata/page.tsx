@@ -7,7 +7,7 @@ import { useToast } from '../components/shared/Toast';
 import { API_BASE } from '../components/shared/apiBase';
 
 export default function ItemMetadataPage() {
-    const { categories, uoms, attributes, refreshItemMetadata, authFetch } = useData();
+    const { categories, uoms, attributes, loading, refreshItemMetadata, authFetch } = useData();
     const { confirm } = useConfirm();
     const { showToast } = useToast();
 
@@ -139,6 +139,7 @@ export default function ItemMetadataPage() {
                 categories={categories}
                 uoms={uoms}
                 attributes={attributes}
+                loading={loading}
                 onCreateCategory={handleCreateCategory}
                 onDeleteCategory={handleDeleteCategory}
                 onRenameCategory={handleRenameCategory}

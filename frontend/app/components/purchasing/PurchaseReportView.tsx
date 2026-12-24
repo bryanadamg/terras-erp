@@ -15,7 +15,8 @@ import { saveResponse } from '../shared/download';
 import { API_BASE } from '../shared/apiBase';
 import { fmtMoney, qtyFmt } from '../shared/format';
 import { xpFont, xpBtn, xpSelect, xpSep, XPEmptyState, CodeChip, StatusChip, TableSkeleton, XP_BTN } from '../shared/xpTheme';
-import { field as xpInput, toolbar as sharedXpToolbar } from '@bryanadamg/terras-ui/styles';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
+import { toolbar as sharedXpToolbar } from '@bryanadamg/terras-ui/styles';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import TreeSelect, { buildLocationFilterTree, expandLocationFilterValue, buildCategoryTree, expandCategoryFilterValue } from '../shared/TreeSelect';
@@ -109,7 +110,6 @@ export default function PurchaseReportView() {
     const td = lvTdRuled();
     const num: React.CSSProperties = { ...td, textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
     const money = (n: any) => (n == null ? <Dash /> : fmtMoney(Number(n)));
-    const lbl: React.CSSProperties = { fontFamily: xpFont, fontSize: '11px', color: '#444' };
 
     const cols = kind === 'lines'
         ? ['Date', 'PO Number', 'Supplier', 'Item', 'Category', 'Ordered', 'Received', 'Unit Price', 'Amount excl. VAT', 'Status']
@@ -167,10 +167,7 @@ export default function PurchaseReportView() {
                 )}
             </div>
             <div style={sharedXpToolbar({ padding: '4px 6px', gap: '5px', flexWrap: 'wrap' })} className="no-print">
-                <span style={lbl}>From:</span>
-                <input type="date" style={xpInput({ width: 122 })} value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
-                <span style={lbl}>To:</span>
-                <input type="date" style={xpInput({ width: 122 })} value={dateTo} onChange={e => setDateTo(e.target.value)} />
+                <DateRange from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
                 <ToolbarCount>{rows.length.toLocaleString()} row{rows.length === 1 ? '' : 's'} · Rp {fmtMoney(amount)}</ToolbarCount>
                 <div style={{ flex: 1 }} />
                 <ColumnsButton table="purchase-report" />

@@ -47,7 +47,8 @@ def _sheet_bytes(title, header, rows):
 def test_round_trip_keeps_every_field(tmp_path):
     path = tmp_path / "w.xlsx"
     counts = write_workbook(BUNDLE, str(path))
-    assert counts == {"Suppliers": 1, "Items - raw": 2, "Opening stock": 1, "Colours": 1, "Items - finished goods": 1}
+    assert counts == {"Suppliers": 1, "Items - raw": 2, "Opening stock": 1, "Colours": 1, "Combos": 0,
+                      "Items - finished goods": 1}
     rows, problems = read_workbook(path.read_bytes())
     assert problems == []
     assert rows["partners"] == [{"name": "PT Benang Jaya", "type": "SUPPLIER", "address": "Jl. 1", "phone": "022",

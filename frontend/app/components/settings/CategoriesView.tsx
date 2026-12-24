@@ -8,9 +8,10 @@ import { SearchField } from '../shared/shellTheme';
 import ExportExcelButton from '../shared/ExportExcelButton';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
+import { SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 import {
     ColumnPanes, ColumnPane, ColumnAddBar, ColumnInput, ColumnRenameRow, ColumnRow, ColumnCount,
-    ColumnEmpty, ColumnStatusBar,
+    ColumnEmpty, ColumnSkeleton, ColumnStatusBar,
 } from '../shared/columnBrowser';
 
 type Category = {
@@ -25,6 +26,7 @@ type Category = {
 
 interface CategoriesViewProps {
     categories: Category[];
+    loading: boolean;
     onCreateCategory: (name: string, parentId?: string) => Promise<any>;
     onDeleteCategory: (id: string) => Promise<void>;
     onRenameCategory: (id: string, name: string) => Promise<void>;
@@ -54,6 +56,7 @@ function keepWithAncestors(cats: Category[], term: string): Set<string> {
 // where you add to that level.
 export default function CategoriesView({
     categories,
+    loading,
     onCreateCategory,
     onDeleteCategory,
     onRenameCategory,
@@ -186,7 +189,7 @@ export default function CategoriesView({
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
             <div style={xpToolbar({ flexShrink: 0, padding: '4px 8px' })}>
                 <SearchField value={search} onChange={setSearch} placeholder="Search categories…" width={240} />
-                <ToolbarCount right>{all.length} categor{all.length === 1 ? 'y' : 'ies'}</ToolbarCount>
+                <ToolbarCount right>{loading ? <SkeletonValue width={70} /> : `${all.length} categor${all.length === 1 ? 'y' : 'ies'}`}</ToolbarCount>
                 <ExportExcelButton<Category> grant="category.export" filename="categories" disabled={!all.length}
                     rows={all.filter(c => !keep || keep.has(c.id)).sort((a, b) => (a.path_names || [a.name]).join('/').localeCompare((b.path_names || [b.name]).join('/')))}
                     columns={[
@@ -209,7 +212,7 @@ export default function CategoriesView({
                             last={level === MAX_DEPTH}
                             label={`Level ${level}`}
                             title={level === 1 ? 'Categories' : parent ? parent.name : `Level ${level}`}
-                            count={reachable ? rows.length : undefined}
+                            count={reachable && !loading ? rows.length : undefined}
                             dimmed={!reachable}
                             onAdd={canCreate && reachable ? () => { setRenaming(null); setAdding(isAdding ? null : { level, value: '' }); } : undefined}
                             addTitle={parent ? `New subcategory of ${parent.name}` : 'New top-level category'}
@@ -227,6 +230,7 @@ export default function CategoriesView({
                         >
                             {!reachable
                                 ? <ColumnEmpty>Select a level {level - 1} category.</ColumnEmpty>
+                                : loading ? <ColumnSkeleton />
                                 : rows.length === 0
                                     ? <ColumnEmpty>{keep ? 'No matches.' : parent ? `No subcategories in ${parent.name}${canCreate ? ' — add one with +' : ''}.` : 'No categories defined.'}</ColumnEmpty>
                                     : rows.map(c => row(c, level))}

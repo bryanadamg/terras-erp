@@ -23,6 +23,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { useUser } from '../../context/UserContext';
 import { useWOLogForm } from '../manufacturing/useWOLogForm';
 import BagLabelPrintModal from '../manufacturing/BagLabelPrintModal';
+import ScaleWeight from '../shared/scale/ScaleWeight';
 
 const xpInput: React.CSSProperties = xpInputBase({ fontSize: 13, height: 'auto', padding: '6px 8px', width: '100%', boxSizing: 'border-box' });
 const fieldLabel: React.CSSProperties = { fontSize: 11, fontWeight: 'bold', marginBottom: 4 };
@@ -130,6 +131,11 @@ export default function MobileWOLogForm({ mo, wo, onRefresh }: {
                         placeholder="Masukkan qty aktual..."
                         style={{ ...xpInput, fontSize: 20, padding: '8px 10px', border: '2px solid #7f9db9' }}
                     />
+                    {f.scaleUsable && (
+                        <div style={{ marginTop: 8 }}>
+                            <ScaleWeight variant="mobile" onWeight={kg => f.setQtyCompleted(kg.toFixed(2))} />
+                        </div>
+                    )}
                 </div>
 
                 {/* Lot/beam number (lot output) */}

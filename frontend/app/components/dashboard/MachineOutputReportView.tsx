@@ -33,7 +33,7 @@ import { useUser } from '../../context/UserContext';
 import { useToast } from '../shared/Toast';
 import { saveResponse } from '../shared/download';
 import { xpFont, xpSelect, xpSep, TableBlockSkeleton, XPEmptyState, WorkCenterChip, StatusChip, ProgressBar } from '../shared/xpTheme';
-import { field as xpInput } from '@bryanadamg/terras-ui/styles';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import { useSortable, ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import TreeSelect, { TreeSelectOption } from '../shared/TreeSelect';
 import { childrenOfWC, isMachineWC, isTypeWC } from '../shared/workCenterTree';
@@ -1067,10 +1067,7 @@ export default function MachineOutputReportView() {
 
                         {/* Line 2: date range + actions */}
                         <div style={toolbar}>
-                            <span style={lbl}>{t('from')}:</span>
-                            <input type="date" style={xpInput({ width: 122 })} value={startDate} onChange={e => setStartDate(e.target.value)} />
-                            <span style={lbl}>{t('to')}:</span>
-                            <input type="date" style={xpInput({ width: 122 })} value={endDate} onChange={e => setEndDate(e.target.value)} />
+                            <DateRange fromLabel={t('from')} toLabel={t('to')} from={startDate} to={endDate} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
                             <SegmentedBar actions={presetActions} />
                             {!isPrep && !isTuning && (
                                 <SearchField value={itemInput} onChange={setItemInput} placeholder="Search item..." icon="bi-box" width={180} />

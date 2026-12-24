@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { xpFont, CODE_FONT, CHIP_RADIUS, XP_BTN, colorLabel, CodeChip, StatusChip, ProgressBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPActionButton, FORM_SECTION_BLUE } from '../shared/xpTheme';
+import { xpFont, CODE_FONT, CHIP_RADIUS, XP_BTN, colorLabel, CodeChip, StatusChip, StagingIcon, ProgressBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPActionButton, FORM_SECTION_BLUE } from '../shared/xpTheme';
 import { rowStateBg, ExpandedRowPanel, useSortable } from '@bryanadamg/terras-ui/components/Table';
 import { field as xpInputBase, toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
@@ -175,13 +175,13 @@ const DY_COL_W: (number | string)[] = [
     86,                 // Target / Done
     58,                 // Baths
     74,                 // Shade
-    104,                // Status
+    140,                // Status — IN PROGRESS chip + staging box
     52,                 // Actions
 ];
 
 export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabProps) {
     const { formatCustom: tzFmt } = useTimezone();
-    const { workCenters, attributes } = useData();
+    const { workCenters, attributes, subscribeLiveEvents } = useData();
     const { hasPermission } = useUser();
     // Setup (bath, ropes, chemicals) and the shade are separate jobs. The shade is
     // dye_order.record_shade's; closing a bath still running is the monitor's Stop,
@@ -244,7 +244,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     // is the WO table filtered to dyeing, so it must not re-derive its own shape.
     const {
         rows: workOrders, total: woTotal, loading: woLoading,
-        page, setPage, searchInput, setSearch,
+        page, setPage, searchInput, setSearch, refetch,
     } = usePaginatedFetch<any>({
         endpoint: `${API_BASE}/work-orders`,
         authFetch,
@@ -255,6 +255,10 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
         // silently cover only the loaded half.
         params: { center_type: 'DYEING', status: filterStatus, work_center_id: filterWC, order_by: 'color' },
     });
+
+    // Lots are staged from the Work Orders screen or a scanner, so the staging box
+    // only stays true if this list follows those events.
+    useEffect(() => subscribeLiveEvents(['production'], () => refetch()), [subscribeLiveEvents, refetch]);
 
     // ── Baths for the visible page, in one call ───────────────────────────────
     // Keyed by WO id. Fetched for the whole page rather than per expanded row: the
@@ -957,7 +961,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
             {/* Table */}
             <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, background: '#fff' }}>
                 <ResizableTable data-cols="dyeing-orders" defaults={DY_COL_W}
-                    style={{ width: '100%', minWidth: 1560, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
+                    style={{ width: '100%', minWidth: 1596, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
                 >
                     <thead>
                         <tr>
@@ -1209,7 +1213,10 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                 : <span style={{ color: '#bbb' }}>—</span>}
                                         </td>
                                         <td style={tdBase}>
-                                            <StatusChip status={wo.status || 'PENDING'} />
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+                                                <StatusChip status={wo.status || 'PENDING'} />
+                                                <StagingIcon status={wo.staging_status} />
+                                            </div>
                                         </td>
                                         <td style={{ ...tdBase, textAlign: 'right', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
                                             {/* The shade is the only thing this tab writes. It acts on the

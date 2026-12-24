@@ -9,6 +9,7 @@ import { xpBtn, xpFont, XP_BTN, StatusChip, XPEmptyState } from '../shared/xpThe
 import { SearchField } from '../shared/shellTheme';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { DetailGrid, Detail } from '@bryanadamg/terras-ui/components/DetailGrid';
+import { AvatarFrame } from '@bryanadamg/terras-ui/components/Sidebar';
 import PixelAvatar from '../shared/PixelAvatar';
 import UserFormModal, { UserFormPayload } from './UserFormModal';
 import PermissionBreakdown from './PermissionBreakdown';
@@ -291,9 +292,9 @@ function UserDetail({ user, isSelf, allPermissions, lastLoginExact, onEdit, onSe
         <>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontFamily: xpFont }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{ border: '1px solid', borderColor: '#fff #888 #888 #fff', background: '#e0dcd4', padding: 2, opacity: user.is_active ? 1 : 0.5 }}>
+                    <AvatarFrame size={52} style={{ opacity: user.is_active ? 1 : 0.5 }}>
                         <PixelAvatar avatarId={user.avatar_id} seed={user.username} template={user.role?.default_avatar_id} size={44} />
-                    </div>
+                    </AvatarFrame>
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 16, fontWeight: 'bold' }}>{user.full_name}{isSelf && <span style={{ fontSize: 10, fontWeight: 'normal', color: '#888' }}> (you)</span>}</div>
                         <div style={{ fontFamily: 'Consolas, "Courier New", monospace', fontSize: 11, color: '#666', marginTop: 2 }}>@{user.username}</div>

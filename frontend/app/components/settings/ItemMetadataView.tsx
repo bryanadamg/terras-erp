@@ -12,6 +12,7 @@ interface Props {
     categories: any[];
     uoms: any[];
     attributes: any[];
+    loading: { categories: boolean; uoms: boolean; attributes: boolean };
     onCreateCategory: (name: string, parentId?: string) => Promise<any>;
     onDeleteCategory: (id: string) => Promise<void>;
     onRenameCategory: (id: string, name: string) => Promise<void>;
@@ -34,7 +35,7 @@ type Tab = 'attributes' | 'categories' | 'uom';
 // of three separately-styled stacked cards. Each tab's own view owns its table/toolbar;
 // this shell only owns the title bar + tab strip.
 export default function ItemMetadataView({
-    categories, uoms, attributes,
+    categories, uoms, attributes, loading,
     onCreateCategory, onDeleteCategory, onRenameCategory,
     onCreateUOM, onDeleteUOM, onSaveUOMFactor, onDeleteUOMFactor,
     onCreateAttribute, onUpdateAttribute, onDeleteAttribute,
@@ -71,6 +72,7 @@ export default function ItemMetadataView({
                 {tab === 'attributes' && (
                     <AttributesLibraryView
                         attributes={attributes || []}
+                        loading={loading.attributes}
                         can={canFor('attribute')}
                         onCreateAttribute={onCreateAttribute}
                         onUpdateAttribute={onUpdateAttribute}
@@ -83,6 +85,7 @@ export default function ItemMetadataView({
                 {tab === 'categories' && (
                     <CategoriesView
                         categories={categories || []}
+                        loading={loading.categories}
                         onCreateCategory={onCreateCategory}
                         onDeleteCategory={onDeleteCategory}
                         onRenameCategory={onRenameCategory}
@@ -91,6 +94,7 @@ export default function ItemMetadataView({
                 {tab === 'uom' && (
                     <UOMLibraryView
                         uoms={uoms || []}
+                        loading={loading.uoms}
                         can={canFor('uom')}
                         onCreateUOM={onCreateUOM}
                         onDeleteUOM={onDeleteUOM}

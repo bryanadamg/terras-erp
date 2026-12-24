@@ -11,8 +11,8 @@ import { ShellWindow } from '../components/shared/shellTheme';
 
 export default function DashboardPage() {
     const {
-        items, stockBalance, dashboardWorkOrders, salesOrders, dashboardKPIs,
-        dashboardSummary, itemIndex, fetchData,
+        items, stockBalance, dashboardWorkOrders, dashboardKPIs,
+        dashboardSummary, itemIndex, fetchData, loading,
     } = useData();
     const { currentUser } = useUser();
     const isMobile = useIsMobile();
@@ -32,10 +32,10 @@ export default function DashboardPage() {
                 items={items}
                 stockBalance={stockBalance}
                 workOrders={dashboardWorkOrders}
-                salesOrders={salesOrders}
                 kpis={dashboardKPIs}
                 summary={dashboardSummary}
                 itemIndex={itemIndex}
+                loading={loading}
             />
         );
     }

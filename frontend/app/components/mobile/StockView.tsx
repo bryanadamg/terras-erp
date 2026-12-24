@@ -6,6 +6,7 @@ import { SearchField } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { MobileCaption, MobileList, MobileRow } from '@bryanadamg/terras-ui/components/MobileList';
 import { EmptyState } from '@bryanadamg/terras-ui/components/EmptyState';
+import { MobileListSkeleton, SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 
 interface StockEntry {
     item_id: string;
@@ -18,9 +19,10 @@ interface MobileStockViewProps {
     items: any[];
     locations: any[];
     stockBalance: StockEntry[];
+    loading: boolean;
 }
 
-export default function MobileStockView({ items, locations, stockBalance }: MobileStockViewProps) {
+export default function MobileStockView({ items, locations, stockBalance, loading }: MobileStockViewProps) {
     const [search, setSearch] = useState('');
     const [expandedItem, setExpandedItem] = useState<string | null>(null);
 
@@ -76,10 +78,12 @@ export default function MobileStockView({ items, locations, stockBalance }: Mobi
                 <div style={{ flex: 1, minWidth: 0 }}>
                     <SearchField value={search} onChange={setSearch} placeholder="Search item or SKU..." style={{ width: '100%' }} />
                 </div>
-                <ToolbarCount>{filtered.length} items</ToolbarCount>
+                <ToolbarCount>{loading ? <SkeletonValue width={48} /> : `${filtered.length} items`}</ToolbarCount>
             </div>
 
-            {filtered.length === 0 ? (
+            {loading ? (
+                <MobileListSkeleton />
+            ) : filtered.length === 0 ? (
                 <MobileList><EmptyState message="No items found" /></MobileList>
             ) : (
                 <MobileList>

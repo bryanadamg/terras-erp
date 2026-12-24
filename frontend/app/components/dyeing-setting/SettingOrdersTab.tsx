@@ -7,7 +7,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import Pager from '../shared/Pager';
 import ModalWrapper from '../shared/ModalWrapper';
 import { API_BASE } from '../shared/apiBase';
-import { CodeChip, xpFont, CODE_FONT, StatusChip, XP_BTN, CHIP_RADIUS, colorLabel, ProgressBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPActionButton } from '../shared/xpTheme';
+import { CodeChip, xpFont, CODE_FONT, StatusChip, StagingIcon, XP_BTN, CHIP_RADIUS, colorLabel, ProgressBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPActionButton } from '../shared/xpTheme';
 import { rowStateBg, ExpandedRowPanel, useSortable } from '@bryanadamg/terras-ui/components/Table';
 import { field as xpInputBase, toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
@@ -111,12 +111,12 @@ const ST_COL_W: (number | string)[] = [
     86,                 // Target / Done
     58,                 // Runs
     120,                // Output Lot
-    104,                // Status
+    140,                // Status — IN PROGRESS chip + staging box
     52,                 // Actions
 ];
 
 export default function SettingOrdersTab({ items, authFetch }: Props) {
-    const { workCenters } = useData();
+    const { workCenters, subscribeLiveEvents } = useData();
     const { formatCustom: tzFmt } = useTimezone();
     const { hasPermission } = useUser();
     const canManage = hasPermission('setting_order.edit');
@@ -147,7 +147,7 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
     // filtered to setting, so it must not re-derive its own shape.
     const {
         rows: workOrders, total: woTotal, loading,
-        page, setPage, searchInput, setSearch,
+        page, setPage, searchInput, setSearch, refetch,
     } = usePaginatedFetch<any>({
         endpoint: `${API_BASE}/work-orders`,
         authFetch,
@@ -158,6 +158,10 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
         // silently cover only the loaded half.
         params: { center_type: 'SETTING', status: filterStatus, work_center_id: filterWC, order_by: 'color' },
     });
+
+    // Lots are staged from the Work Orders screen or a scanner, so the staging box
+    // only stays true if this list follows those events.
+    useEffect(() => subscribeLiveEvents(['production'], () => refetch()), [subscribeLiveEvents, refetch]);
 
     // ── Runs for the visible page, in one call ────────────────────────────────
     // Keyed by WO id. Fetched for the whole page rather than per expanded row: the
@@ -582,7 +586,7 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
             {/* Table */}
             <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, background: '#fff' }}>
                 <ResizableTable data-cols="setting-orders" defaults={ST_COL_W}
-                    style={{ width: '100%', minWidth: 1520, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff'}}
+                    style={{ width: '100%', minWidth: 1556, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff'}}
                 >
                     <thead>
                         <tr>
@@ -811,7 +815,10 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
                                                 : <span style={{ color: '#bbb' }}>—</span>}
                                         </td>
                                         <td style={tdBase}>
-                                            <StatusChip status={wo.status || 'PENDING'} />
+                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+                                                <StatusChip status={wo.status || 'PENDING'} />
+                                                <StagingIcon status={wo.staging_status} />
+                                            </div>
                                         </td>
                                         <td style={{ ...tdBase, textAlign: 'right', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
                                             {/* Acts on the WO's open run; every run is reachable in the

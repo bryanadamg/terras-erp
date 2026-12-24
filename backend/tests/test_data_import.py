@@ -277,3 +277,42 @@ def test_combo_finished_goods_carry_the_combo_attribute(client, async_db_session
             select(Item).options(selectinload(Item.attributes)).filter(Item.code == f"DK{tag}"))).scalars().one()
         return [a.system_role for a in item.attributes]
     assert client.portal.call(roles) == ["combo"]
+
+
+def test_combos_import_onto_the_combo_attribute(client, async_db_session, auth_headers, tmp_path):
+    """Each new combo is mirrored to a Combo attribute value like the library's own form;
+    a code already there is left alone and a name already taken is refused."""
+    from app.legacy.workbook import write_workbook
+    from app.models.attribute import Attribute, AttributeValue
+    from app.models.combo import Combo
+    tag = uuid.uuid4().hex[:6].upper()
+
+    async def seed_attribute():
+        if (await async_db_session.execute(select(Attribute).filter(Attribute.system_role == "combo"))).first() is None:
+            async_db_session.add(Attribute(name=f"Combo {tag}", system_role="combo"))
+            await async_db_session.flush()
+    client.portal.call(seed_attribute)
+
+    path = tmp_path / "combos.xlsx"
+    write_workbook({"combos": [
+        {"code": f"K1{tag}", "name": f"Hitam Putih {tag}", "description": "strip"},
+        {"code": f"K2{tag}", "name": f"HITAM PUTIH {tag}"},
+        {"code": f"K3{tag}" + "X" * 64, "name": f"Panjang {tag}"},
+        {"code": f"K4{tag}", "name": f"Merah {tag}"},
+    ]}, str(path))
+    data = path.read_bytes()
+    combos = _sheet(_post(client, auth_headers, "run", data).json(), "Combos")
+    assert combos["counts"]["created"] == 2
+    assert {(p["row"], p["reason"].split()[0]) for p in combos["problems"]} == {(3, "name"), (4, "Code")}
+
+    async def mirrored():
+        return (await async_db_session.execute(
+            select(Combo.code, Combo.description, AttributeValue.value, Attribute.system_role)
+            .join(AttributeValue, AttributeValue.id == Combo.attribute_value_id)
+            .join(Attribute, Attribute.id == AttributeValue.attribute_id)
+            .filter(Combo.code.like(f"K%{tag}")).order_by(Combo.code))).all()
+    assert [tuple(r) for r in client.portal.call(mirrored)] == [
+        (f"K1{tag}", "strip", f"Hitam Putih {tag}", "combo"), (f"K4{tag}", None, f"Merah {tag}", "combo")]
+
+    again = _sheet(_post(client, auth_headers, "run", data).json(), "Combos")
+    assert (again["counts"]["created"], again["counts"]["matched"]) == (0, 2)

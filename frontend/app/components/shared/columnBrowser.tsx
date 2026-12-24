@@ -4,6 +4,7 @@ import { xpFont, XP_BTN } from './xpTheme';
 import { rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { lvInput, lvBtn, lvZebra } from './listViewTheme';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
+import { SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
 
 // ── Column browser ───────────────────────────────────────────────────────────
 // Two layouts share this chrome:
@@ -208,6 +209,19 @@ export function ColumnCount({ n, title }: { n: number; title?: string }) {
 
 export function ColumnEmpty({ children }: { children: React.ReactNode }) {
     return <div style={{ padding: '20px 10px', textAlign: 'center', color: '#888', fontStyle: 'italic', fontFamily: xpFont, fontSize: 11 }}>{children}</div>;
+}
+
+/** A pane's rows while its data is on the way — one bar per `ColumnRow`. */
+export function ColumnSkeleton() {
+    return (
+        <div aria-hidden style={{ fontFamily: xpFont, fontSize: 11 }}>
+            {[62, 48, 71, 55, 66, 43, 74, 51, 60, 46].map((width, i) => (
+                <div key={i} style={{ padding: '4px 11px', borderBottom: '1px solid #eceae2' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', height: '1lh' }}><SkeletonBar width={`${width}%`} height={8} /></span>
+                </div>
+            ))}
+        </div>
+    );
 }
 
 /** Bottom strip: where the selection sits (left) and what it holds (right). */

@@ -66,9 +66,13 @@ export function useWOLogForm(mo: any, workOrder?: any) {
     // matter what was typed). `resolve` covers items seen in any page so far, so a
     // BOM line or an already-picked substitute keeps its name/code once the result
     // window moves past it.
-    const { results: itemResults, onSearch: onSearchItems, resolve: resolveItem } = useItemSearch({ seed: items });
+    const { results: itemResults, onSearch: onSearchItems, resolve: resolveItem, ensure: ensureItems } = useItemSearch({ seed: items });
 
     const findItem = (itemId: string) => resolveItem(itemId) || (items || []).find((i: any) => i.id === itemId);
+    // The produced item's own record: its uom labels the qty field and gates the
+    // weigh scale. Pages that don't load every item (Work Orders, the scanner)
+    // would otherwise never find it, so fetch just this one.
+    useEffect(() => { if (mo?.item_id) ensureItems([mo.item_id]); }, [mo?.item_id, ensureItems]);
     const isBeamItem = (itemId: string) => isBeamItemRecord(findItem(itemId));
     // WOs created without a machine have no input/output location — stock
     // movement would silently be skipped. Force a machine pick here so the
@@ -434,6 +438,10 @@ export function useWOLogForm(mo: any, workOrder?: any) {
 
     /** Clear the per-entry fields for the next log on the same WO (the scanner
      *  stays on the WO; operator and machine carry over). */
+    // The weigh scale reads kg only (its frames carry no unit), so it is offered
+    // for kg items alone; every other unit keeps the plain typed field.
+    const scaleUsable = (findItem(mo.item_id)?.uom || '').trim().toLowerCase() === 'kg';
+
     const resetAfterLog = () => {
         setQtyCompleted('');
         setQtyCones('');
@@ -461,7 +469,7 @@ export function useWOLogForm(mo: any, workOrder?: any) {
         moSizeLabel,
         // output
         isLotOutput, isBeamOutput, lotLabel, lotPrefix, putawayDest, needsMachine,
-        machineScopeLabel, wcOptions,
+        machineScopeLabel, wcOptions, scaleUsable,
         // progress + history
         totalCompleted, target, remaining, pct, woTarget, woDone, woRemaining, woPct,
         woBags, bagSeqById, newBag,

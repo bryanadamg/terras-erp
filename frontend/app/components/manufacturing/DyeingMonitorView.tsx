@@ -4,9 +4,9 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
-import { ProgressBar, StatusChip, XPEmptyState, XPActionButton, TableSkeleton, CodeChip, WorkCenterChip, familyColor, xpFont, xpSelect } from '../shared/xpTheme';
+import { ProgressBar, StatusChip, StagingIcon, XPEmptyState, XPActionButton, TableSkeleton, CodeChip, WorkCenterChip, familyColor, xpFont, xpSelect } from '../shared/xpTheme';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import { ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
-import { field as xpInput } from '@bryanadamg/terras-ui/styles';
 import { centerTypeOfWC, isMachineWC, isTypeWC } from '../shared/workCenterTree';
 import { ShellWindow, SearchField, RefreshButton } from '../shared/shellTheme';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
@@ -39,7 +39,7 @@ const COL_W: (number | string)[] = [
     '12%',             // Item
     300,               // Variant — size + shade + code chips on one line
     80,                // Vessel
-    96,                // Status
+    124,               // Status — clock chip + staging box
     110,               // Speed
     64,                // Run
     190,               // Output vs WO
@@ -230,9 +230,7 @@ export default function DyeingMonitorView() {
                 )}
                 {wcMachines.map((wc: any) => <option key={wc.id} value={wc.id}>{wc.name}</option>)}
             </select>
-            <input type="date" style={xpInput({ width: 122 })} value={startDate} onChange={e => setStartDate(e.target.value)} title={t('from')} />
-            <span style={{ fontSize: 11 }}>–</span>
-            <input type="date" style={xpInput({ width: 122 })} value={endDate} onChange={e => setEndDate(e.target.value)} title={t('to')} />
+            <DateRange fromLabel={t('from')} toLabel={t('to')} from={startDate} to={endDate} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
             <FilterChipBar
                 value={clockFilter}
                 onChange={setClockFilter}
@@ -265,7 +263,7 @@ export default function DyeingMonitorView() {
                 {Toolbar}
                 <div style={{ flex: 1, minHeight: 0, overflow: 'auto', background: '#ffffff' }}>
                     <ResizableTable data-cols="dyeing-monitor" defaults={COL_W}
-                        style={{ width: '100%', minWidth: 1620, borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: xpFont, fontSize: 11, background: '#fff' }}>
+                        style={{ width: '100%', minWidth: 1648, borderCollapse: 'collapse', tableLayout: 'fixed', fontFamily: xpFont, fontSize: 11, background: '#fff' }}>
                         <thead>
                             <tr>
                                 <th style={thStyle} />
@@ -341,7 +339,10 @@ export default function DyeingMonitorView() {
                                                     : '—'}
                                             </td>
                                             <td style={tdBase}>
-                                                <StatusChip status={r.clock} label={clockLabel(r.clock)} />
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
+                                                    <StatusChip status={r.clock} label={clockLabel(r.clock)} />
+                                                    {r.work_order_id && <StagingIcon status={r.wo_staging_status} />}
+                                                </div>
                                             </td>
                                             <td style={{ ...tdBase, textAlign: 'right' }}>
                                                 {r.rate_yd_per_min != null

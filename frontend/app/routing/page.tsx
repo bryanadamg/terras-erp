@@ -6,7 +6,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import { API_BASE } from '../components/shared/apiBase';
 
 export default function RoutingPage() {
-    const { workCenters, operations, locations, refreshRouting, authFetch } = useData();
+    const { workCenters, operations, locations, loading, refreshRouting, authFetch } = useData();
     const { confirm } = useConfirm();
 
     const handleCreateWorkCenter = async (p: any) => {
@@ -41,6 +41,7 @@ export default function RoutingPage() {
             workCenters={workCenters}
             operations={operations}
             locations={locations}
+            loading={loading}
             onCreateWorkCenter={handleCreateWorkCenter}
             onUpdateWorkCenter={handleUpdateWorkCenter}
             onDeleteWorkCenter={handleDeleteWorkCenter}

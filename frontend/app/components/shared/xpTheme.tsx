@@ -567,6 +567,25 @@ export function StatusChip({ status, label, style, tint, title }: { status: stri
     return title ? <Tooltip content={title}>{chip}</Tooltip> : chip;
 }
 
+// Staging state of a work order as one colored box beside its status chip —
+// filled when materials are issued (blue staged / amber partial), grey outline
+// when nothing is staged yet. Hover explains it (a bare `title` shows nothing:
+// GlobalTooltip parks every title).
+const STAGING_ICON: Record<string, { icon: string; color: string; tip: string }> = {
+    STAGED:  { icon: 'bi-box-seam-fill', color: '#0058e6', tip: 'Staged — all materials for this step are issued to the line' },
+    PARTIAL: { icon: 'bi-box-seam-fill', color: '#b8860b', tip: 'Partially staged — some materials are issued to the line, the rest are not yet' },
+};
+const NOT_STAGED = { icon: 'bi-box-seam', color: '#999', tip: 'Not staged — materials for this step are not issued to the line yet' };
+
+export function StagingIcon({ status }: { status?: string | null }) {
+    const s = (status && STAGING_ICON[status]) || NOT_STAGED;
+    return (
+        <Tooltip content={s.tip}>
+            <i className={`bi ${s.icon}`} aria-label={s.tip} style={{ fontSize: 15, color: s.color, flexShrink: 0, cursor: 'help' }} />
+        </Tooltip>
+    );
+}
+
 // Count pill — "<n> approved" as one tinted, bounded unit instead of loose numbers
 // separated by "|". For status-bar tallies where the reader scans for a status and
 // wants its number, not a sentence. Uses the same 5-family tint palette as

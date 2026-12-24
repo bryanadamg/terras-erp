@@ -17,7 +17,7 @@ const BagScanStageModal = dynamic(() => import('./BagScanStageModal'), { ssr: fa
 import { getChipStyle, PrintChips } from './WorkOrderPanel';
 import Pager from '../shared/Pager';
 import { useData } from '../../context/DataContext';
-import { XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPStatusBar, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, CHIP_RADIUS, colorLabel } from '../shared/xpTheme';
+import { XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPStatusBar, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, StagingIcon, CHIP_RADIUS, colorLabel } from '../shared/xpTheme';
 import { useSortable, ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { field as xpInputBase, toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
@@ -148,7 +148,7 @@ const WO_COL_W: (number | string)[] = [
     98,                 // Actual Start
     98,                 // Actual End
     98,                 // Created
-    112,                // Status
+    140,                // Status — IN PROGRESS chip + staging icon
     78,                 // Actions
 ];
 
@@ -797,7 +797,7 @@ export default function WorkOrderListView({
                     {/* Table */}
                     <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, ...({ background: '#fff' }) }}>
                         <ResizableTable data-cols="work-orders" defaults={WO_COL_W}
-                            style={{ width: '100%', minWidth: 1870, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
+                            style={{ width: '100%', minWidth: 1898, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
                         >
                             <thead>
                                 <tr>
@@ -1047,9 +1047,6 @@ export default function WorkOrderListView({
                                                 <td style={tdBase} onClick={e => e.stopPropagation()}>
                                                     {(() => {
                                                         const hasStaging = woHasStaging(wo);
-                                                        const stagingLabel = wo.staging_status === 'STAGED' ? 'Staged — materials issued'
-                                                            : wo.staging_status === 'PARTIAL' ? 'Partially staged' : 'Not staged';
-                                                        const stagingColor = wo.staging_status === 'STAGED' ? '#0058e6' : wo.staging_status === 'PARTIAL' ? '#b8860b' : '#999';
                                                         return (
                                                             <div
                                                                 className="xp-menu-trigger"
@@ -1057,16 +1054,7 @@ export default function WorkOrderListView({
                                                                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, cursor: 'pointer' }}
                                                             >
                                                                 <StatusChip status={wo.status || 'PENDING'} />
-                                                                {/* Staged/partial read as a labelled chip so they
-                                                                    stand out from the row; not-staged stays a faint icon. */}
-                                                                {hasStaging && (wo.staging_status === 'STAGED' || wo.staging_status === 'PARTIAL') ? (
-                                                                    <StatusChip status={wo.staging_status}
-                                                                        label={wo.staging_status === 'STAGED' ? 'Staged' : 'Partial'}
-                                                                        title={stagingLabel} style={{ flexShrink: 0 }} />
-                                                                ) : hasStaging && (
-                                                                    <i className="bi bi-box-seam" title={stagingLabel}
-                                                                        style={{ fontSize: 12, color: stagingColor, flexShrink: 0 }} />
-                                                                )}
+                                                                {hasStaging && <StagingIcon status={wo.staging_status} />}
                                                             </div>
                                                         );
                                                     })()}

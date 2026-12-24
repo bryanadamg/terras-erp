@@ -86,9 +86,9 @@ def _bundle_snapshot(dump_path: Path, arcname: str, zip_path: Path) -> int:
 
 
 def _unpack_snapshot(zip_path: Path, dest: Path, on_file=None) -> Optional[Path]:
-    """Extracts a bundled snapshot: the dump into `dest`, static files back into static/.
-    Merge, never mirror — a local file the bundle doesn't carry is left alone, since an
-    orphaned file is harmless while a deleted one breaks a row that still points at it.
+    """Extracts a bundled snapshot into `dest`: the dump, and the static tree under
+    `dest/static/` — staged, not written over the live uploads, so a restore whose
+    database load fails leaves today's files untouched (see _merge_static).
     Returns the extracted dump path, or None if the zip carries no dump.
     `on_file(done, total)` is called per extracted static file so the caller can report
     real progress rather than guessing at one."""
@@ -107,7 +107,7 @@ def _unpack_snapshot(zip_path: Path, dest: Path, on_file=None) -> Optional[Path]
                 zf.extract(info, dest)
                 dump = dest / name
             elif parts[0] == _STATIC_DIR.name:
-                target = _STATIC_DIR.parent / Path(*parts)
+                target = dest / Path(*parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(info) as src, target.open("wb") as out:
                     shutil.copyfileobj(src, out)
@@ -115,6 +115,27 @@ def _unpack_snapshot(zip_path: Path, dest: Path, on_file=None) -> Optional[Path]
             if on_file:
                 on_file(done, total)
     return dump
+
+def _merge_static(staged: Path) -> int:
+    """Copies a staged static tree over static/. Merge, never mirror — a local file the
+    bundle doesn't carry is left alone, since an orphaned file is harmless while a
+    deleted one breaks a row that still points at it. Returns the file count."""
+    if not staged.is_dir():
+        return 0
+    shutil.copytree(staged, _STATIC_DIR, dirs_exist_ok=True)
+    return sum(1 for f in staged.rglob("*") if f.is_file())
+
+
+def _psql_ready_dump(src: Path, dst: Path) -> None:
+    """Copies a plain dump for psql, minus settings the server doesn't know.
+    ponytail: the api image ships pg_dump 17 against a Postgres 15 server, whose dumps
+    carry `SET transaction_timeout` (a 17-only GUC) — under ON_ERROR_STOP that one line
+    would abort every restore. Drop this filter once the server is on 17+."""
+    with src.open("rb") as fin, dst.open("wb") as fout:
+        for line in fin:
+            if not line.startswith(b"SET transaction_timeout"):
+                fout.write(line)
+
 
 def _label_for_filename(name: str) -> str:
     match = _SNAPSHOT_NAME_RE.match(name)
@@ -281,8 +302,20 @@ class DatabaseManager:
         )
         await proc.communicate()
 
+    async def _safety_snapshot(self, before: str) -> None:
+        """Snapshots the live data before a destructive admin action, so restoring the
+        wrong snapshot or a mistaken wipe can itself be undone. Labelled `pre<action>`,
+        so retention (scheduled-only) never prunes it. Raises when it can't be taken —
+        never destroy data that isn't saved somewhere first."""
+        res = await self.create_snapshot(label=f"pre{before}")
+        if not res.status:
+            raise Exception(f"safety snapshot before {before} failed, nothing was changed: {res.message}")
+
     async def restore_snapshot(self, filename: str) -> DatabaseResponse:
-        """Restores the current database from a snapshot."""
+        """Restores the current database from a snapshot. All-or-nothing: the schema
+        reset and the dump load run in one transaction that stops on the first error,
+        and uploaded files are copied in only once the database is in — so a failed
+        restore leaves both the data and the files exactly as they were."""
         if not self._current_url:
             return DatabaseResponse(message="No active database connection", status=False)
 
@@ -291,84 +324,76 @@ class DatabaseManager:
         if not filepath.exists():
             return DatabaseResponse(message="Snapshot file not found", status=False)
 
-        tmpdir = None
+        tmpdir = tempfile.TemporaryDirectory()
+        tmp = Path(tmpdir.name)
         restored_files = 0
         started = datetime.now()
-        self._restore_state = {"status": "running", "phase": "Reading snapshot", "pct": 2,
+        self._restore_state = {"status": "running", "phase": "Saving current data", "pct": 2,
                                "filename": safe_name, "started_at": started.isoformat()}
         try:
+            if "postgresql" not in self._current_url:
+                raise Exception("Unsupported database provider for restore")
+
+            await self._safety_snapshot("restore")
+
             # .zip = bundle (dump + uploaded files). Bare .sql files still restore as
             # before, so snapshots taken before bundling — and hand-made pg_dumps — keep
             # working; they simply carry no files.
+            dump = filepath
             if filepath.suffix.lower() == ".zip":
-                tmpdir = tempfile.TemporaryDirectory()
-
                 def _progress(done: int, total: int) -> None:
-                    # 5..35% spans the unpack; the share is real (files done / files in
+                    # 10..35% spans the unpack; the share is real (files done / files in
                     # the bundle), only the band it maps onto is fixed.
-                    self._set_restore_phase("Restoring uploaded files", 5 + int(30 * done / max(total, 1)),
+                    self._set_restore_phase("Reading snapshot", 10 + int(25 * done / max(total, 1)),
                                             files_done=done, files_total=total)
 
-                dump = await run_in_threadpool(_unpack_snapshot, filepath, Path(tmpdir.name), _progress)
+                dump = await run_in_threadpool(_unpack_snapshot, filepath, tmp, _progress)
                 if dump is None:
                     raise Exception("Bundle contains no database dump")
-                restored_files = self._restore_state.get("files_total", 1) - 1  # minus the dump entry
-                filepath = dump
+            ready = tmp / "restore.sql"
+            await run_in_threadpool(_psql_ready_dump, dump, ready)
 
             if self._engine:
                 self._engine.dispose()
 
-            if "postgresql" in self._current_url:
-                url = make_url(self._current_url)
+            url = make_url(self._current_url)
+            env = os.environ.copy()
+            if url.password:
+                env["PGPASSWORD"] = url.password
 
-                env = os.environ.copy()
-                if url.password:
-                    env["PGPASSWORD"] = url.password
+            self._set_restore_phase("Closing open connections", 40)
+            await self._terminate_other_connections(url, env)
 
-                self._set_restore_phase("Closing open connections", 40)
-                await self._terminate_other_connections(url, env)
-                self._set_restore_phase("Resetting schema", 45)
+            # pg_dump snapshots are taken without --clean, so the schema is dropped and
+            # recreated first. Both run inside one --single-transaction with
+            # ON_ERROR_STOP: without it psql skips failing statements and still exits 0,
+            # reporting a half-loaded database as restored.
+            self._set_restore_phase("Loading database dump", 50)
+            cmd = [
+                "psql",
+                "-h", url.host or "localhost",
+                "-p", str(url.port or 5432),
+                "-U", url.username or "postgres",
+                "-d", url.database,
+                "-v", "ON_ERROR_STOP=1",
+                "--single-transaction",
+                # client_min_messages: the CASCADE's one NOTICE per table would bury the
+                # actual ERROR in the message shown to the admin.
+                "-c", "SET client_min_messages = warning; DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
+                "-f", str(ready),
+            ]
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                env=env,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE
+            )
+            _, stderr = await proc.communicate()
+            if proc.returncode != 0:
+                raise Exception(f"database load failed, nothing was changed: {stderr.decode().strip()[-2000:]}")
 
-                # pg_dump snapshots are taken without --clean, so restoring onto a
-                # non-empty schema (the normal case) fails almost every CREATE TABLE /
-                # COPY with "already exists" / "duplicate key" — psql swallows these
-                # (no ON_ERROR_STOP) and still exits 0, so the restore silently no-ops.
-                # Drop and recreate the schema first so the dump lands on a clean slate.
-                drop_cmd = [
-                    "psql",
-                    "-h", url.host or "localhost",
-                    "-p", str(url.port or 5432),
-                    "-U", url.username or "postgres",
-                    "-d", url.database,
-                    "-v", "ON_ERROR_STOP=1",
-                    "-c", "DROP SCHEMA public CASCADE; CREATE SCHEMA public;",
-                ]
-                drop_proc = await asyncio.create_subprocess_exec(
-                    *drop_cmd, env=env,
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
-                )
-                _, drop_stderr = await drop_proc.communicate()
-                if drop_proc.returncode != 0:
-                    raise Exception(f"schema reset before restore failed: {drop_stderr.decode()}")
-
-                self._set_restore_phase("Loading database dump", 55)
-                cmd = [
-                    "psql",
-                    "-h", url.host or "localhost",
-                    "-p", str(url.port or 5432),
-                    "-U", url.username or "postgres",
-                    "-d", url.database,
-                    "-f", str(filepath)
-                ]
-                proc = await asyncio.create_subprocess_exec(
-                    *cmd,
-                    env=env,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE
-                )
-                stdout, stderr = await proc.communicate()
-                if proc.returncode != 0:
-                    raise Exception(f"pg_restore failed: {stderr.decode()}")
+            self._set_restore_phase("Restoring uploaded files", 90)
+            restored_files = await run_in_threadpool(_merge_static, tmp / _STATIC_DIR.name)
 
             self._set_restore_phase("Reconnecting", 95)
             res = self.initialize(self._current_url)
@@ -393,8 +418,7 @@ class DatabaseManager:
             }
             return DatabaseResponse(message=f"Restore failed: {str(e)}", status=False)
         finally:
-            if tmpdir:
-                tmpdir.cleanup()
+            tmpdir.cleanup()
 
     async def wipe_and_reset(self) -> DatabaseResponse:
         """Irreversibly drops every table/row in the current database, then rebuilds
@@ -404,6 +428,7 @@ class DatabaseManager:
             return DatabaseResponse(message="No active database connection", status=False)
 
         try:
+            await self._safety_snapshot("wipe")
             if self._engine:
                 self._engine.dispose()
             if self._async_engine:

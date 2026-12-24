@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useToast } from '../shared/Toast';
 import { useUser } from '../../context/UserContext';
 import { xpBtn, xpFont, XP_BTN } from '../shared/xpTheme';
+import { AvatarFrame } from '@bryanadamg/terras-ui/components/Sidebar';
 import PixelAvatar from '../shared/PixelAvatar';
 import { field as xpInput, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
@@ -79,9 +80,9 @@ export function ProfileSection() {
                 display: 'flex', alignItems: 'center', gap: 16, padding: 12, maxWidth: 760,
                 border: '1px solid #c8c4b6', background: '#faf9f4', fontFamily: xpFont,
             }}>
-                <div style={{ border: '1px solid', borderColor: '#fff #888 #888 #fff', background: '#e0dcd4', padding: 2, flexShrink: 0 }}>
+                <AvatarFrame size={72}>
                     <PixelAvatar avatarId={avatarId} seed={username} template={currentUser?.role?.default_avatar_id} size={64} />
-                </div>
+                </AvatarFrame>
                 <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 16, fontWeight: 'bold' }}>{fullName || '—'}</div>
                     <div style={{ fontFamily: 'Consolas, "Courier New", monospace', fontSize: 11, color: '#666' }}>@{username}</div>

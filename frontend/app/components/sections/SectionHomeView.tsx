@@ -3,26 +3,29 @@
 import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useData } from '../../context/DataContext';
+import { useUser } from '../../context/UserContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTimezone } from '../../context/TimezoneContext';
-import { xpFont, StatusChip, CodeChip, CODE_FONT } from '../shared/xpTheme';
+import { xpFont, StatusChip, CodeChip, CODE_FONT, TableSkeleton } from '../shared/xpTheme';
 import { NAV_SECTIONS, navLabel, NavSection } from '../shared/navConfig';
 import { lvThead, lvZebra } from '../shared/listViewTheme';
 import { TITLE_TONES, ShellWindow } from '../shared/shellTheme';
 import UIWindow from '@bryanadamg/terras-ui/components/Window';
+import { SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Section Home — a focused mini-dashboard per sidebar section. Reuses the data
-// already loaded into DataContext (no backend calls). One framework component +
+// Section Home — a focused mini-dashboard per sidebar section, off DataContext's
+// feeds (its fetchData knows which ones each /sections/<key> needs). One framework component +
 // a per-section builder; content is intentionally minimal for v1.
 // Section identity (label/icon/accent) and quick links come from navConfig.
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Tone = 'ok' | 'warn' | 'crit' | undefined;
 
-interface Kpi { label: string; value: number | string; tone?: Tone; tab?: string }
+// `value` undefined = not served to this role; `pending` = not answered yet. Neither is 0.
+interface Kpi { label: string; value: number | string | undefined; pending?: boolean; tone?: Tone; tab?: string }
 interface ListRow { code: string; primary: string; status?: string; right?: string }
-interface SectionList { title: string; cols: string[]; rows: ListRow[] }
+interface SectionList { title: string; cols: string[]; rows: ListRow[]; pending?: boolean }
 interface SectionData { kpis: Kpi[]; list: SectionList | null }
 
 const SECTION_META: Record<string, NavSection> = Object.fromEntries(
@@ -41,18 +44,19 @@ const ACCENT_GRAD: Record<string, string> = {
 function buildSection(key: string, d: any, tzDate: (v: string | Date) => string): SectionData {
   const items: any[]        = d.items || [];
   const locations: any[]    = d.locations || [];
-  const stockBalance: any[] = d.stockBalance || [];
   const stockEntries: any[] = d.stockEntries || [];
   const salesOrders: any[]  = d.salesOrders || [];
   const purchaseOrders: any[] = d.purchaseOrders || [];
   const samples: any[]      = d.samples || [];
   const partners: any[]     = d.partners || [];
   const mos: any[]          = d.manufacturingOrders?.length > 0 ? d.manufacturingOrders : (d.dashboardWorkOrders || []);
-  const prs: any[]          = d.productionRuns || [];
-  const auditLogs: any[]    = d.auditLogs || [];
   const kpis: any           = d.dashboardKPIs || {};
   const summary: any        = d.dashboardSummary || null;
   const itemIndex: any      = d.itemIndex || {};
+  const loading             = d.loading;
+  // Whole-table figure off a list's status_counts; {} means the list was refused.
+  const countOf = (counts: Record<string, number>, ...statuses: string[]) =>
+    Object.keys(counts || {}).length ? statuses.reduce((n, s) => n + (counts[s] || 0), 0) : undefined;
 
   const nameOf = (id: string) =>
     itemIndex?.[String(id)]?.name || items.find((i: any) => i.id === id)?.name || id;
@@ -63,63 +67,51 @@ function buildSection(key: string, d: any, tzDate: (v: string | Date) => string)
 
   switch (key) {
     case 'sales': {
-      // salesOrders is now one server page (see DataContext, `/sales-orders` is
-      // paginated), not the whole table, so this can undercount once the user
-      // has paged/filtered the Sales Orders list elsewhere in the session.
-      // dashboardSummary.open_so_count is PENDING-only (not PENDING+PARTIAL), a
-      // different definition of "open" than this tile has always shown, so it
-      // isn't a drop-in replacement — left as a known approximation for now.
-      const open  = salesOrders.filter((s) => s.status === 'PENDING' || s.status === 'PARTIAL').length;
-      const ready = salesOrders.filter((s) => s.status === 'READY').length;
+      // Whole-table counts: salesOrders itself is one server page.
+      const open  = countOf(d.soStatusCounts, 'PENDING', 'PARTIAL');
+      const ready = countOf(d.soStatusCounts, 'READY');
       const customers = partners.filter((p) => p.type === 'CUSTOMER' && p.active).length;
-      // samples is one server page now, never the whole table — the KPI is the
-      // only correct source, so fall back to 0 rather than a page count.
-      const activeSamples = kpis.active_samples ?? 0;
+      // samples is one server page, never the whole table — the KPI is the only
+      // correct source.
+      const activeSamples = kpis.active_samples;
       const rows: ListRow[] = [...salesOrders].sort(byDateDesc).slice(0, 6).map((s) => ({
-        code: s.code || s.id, primary: partnerName(s.partner_id ?? s.customer_id) || '—',
+        code: s.po_number, primary: s.customer_name || '—',
         status: s.status, right: s.created_at ? tzDate(s.created_at) : '',
       }));
       return {
         kpis: [
-          { label: 'Open Orders',   value: open, tone: open > 0 ? 'warn' : 'ok', tab: 'sales-orders' },
-          { label: 'Ready to Ship', value: ready, tone: ready > 0 ? 'ok' : undefined, tab: 'pick-lists' },
-          { label: 'Customers',     value: customers, tab: 'customers' },
-          { label: 'Active Samples', value: activeSamples, tab: 'samples' },
+          { label: 'Open Orders',   value: open, pending: loading.salesOrders, tone: open ? 'warn' : 'ok', tab: 'sales-orders' },
+          { label: 'Ready to Ship', value: ready, pending: loading.salesOrders, tone: ready ? 'ok' : undefined, tab: 'pick-lists' },
+          { label: 'Customers',     value: customers, pending: loading.partners, tab: 'customers' },
+          { label: 'Active Samples', value: activeSamples, pending: loading.dashboard, tab: 'samples' },
         ],
-        list: { title: 'Recent Sales Orders', cols: ['Code', 'Customer', 'Status', 'Date'], rows },
+        list: { title: 'Recent Sales Orders', cols: ['Code', 'Customer', 'Status', 'Date'], rows, pending: loading.salesOrders },
       };
     }
 
     case 'procurement': {
-      // Same caveat as 'sales' above: purchaseOrders is now one server page (see
-      // DataContext, `/purchase-orders` is paginated), not the whole table, so
-      // these tiles and the recent-PO list can undercount once the user has
-      // paged/filtered the Purchase Orders list elsewhere in the session.
-      // DataContext's poStatusCounts IS whole-table, but this view makes no
-      // backend calls of its own and the /sections/* route doesn't fetch the PO
-      // list, so it would read {} → 0 here — worse than an approximation. Left as
-      // a known approximation until this view gets a summary endpoint.
-      const openPO   = purchaseOrders.filter((p) => p.status === 'DRAFT' || p.status === 'RECEIVING').length;
-      const receiving = purchaseOrders.filter((p) => p.status === 'RECEIVING').length;
+      const openPO   = countOf(d.poStatusCounts, 'DRAFT', 'RECEIVING');
+      const receiving = countOf(d.poStatusCounts, 'RECEIVING');
       const suppliers = partners.filter((p) => p.type === 'SUPPLIER' && p.active).length;
       const rows: ListRow[] = [...purchaseOrders].sort(byDateDesc).slice(0, 6).map((p) => ({
-        code: p.code || p.id, primary: partnerName(p.partner_id ?? p.supplier_id) || '—',
+        code: p.po_number, primary: partnerName(p.supplier_id) || '—',
         status: p.status, right: p.created_at ? tzDate(p.created_at) : '',
       }));
       return {
         kpis: [
-          { label: 'Open POs',   value: openPO, tone: openPO > 0 ? 'warn' : 'ok', tab: 'purchase-orders' },
-          { label: 'Receiving',  value: receiving, tab: 'purchase-orders' },
-          { label: 'Suppliers',  value: suppliers, tab: 'suppliers' },
+          { label: 'Open POs',   value: openPO, pending: loading.purchaseOrders, tone: openPO ? 'warn' : 'ok', tab: 'purchase-orders' },
+          { label: 'Receiving',  value: receiving, pending: loading.purchaseOrders, tab: 'purchase-orders' },
+          { label: 'Suppliers',  value: suppliers, pending: loading.partners, tab: 'suppliers' },
         ],
-        list: { title: 'Recent Purchase Orders', cols: ['Code', 'Supplier', 'Status', 'Date'], rows },
+        list: { title: 'Recent Purchase Orders', cols: ['Code', 'Supplier', 'Status', 'Date'], rows, pending: loading.purchaseOrders },
       };
     }
 
     case 'inventory': {
-      const totalSkus = kpis.total_items ?? items.length;
-      const lowStock  = kpis.low_stock ?? (summary?.low_stock_items?.length ?? 0);
-      const totalQty  = stockBalance.reduce((s: number, b: any) => s + parseFloat(b.qty || 0), 0);
+      const totalSkus = kpis.total_items;
+      const lowStock  = kpis.low_stock;
+      // Not stockBalance: that holds only the items some screen asked for.
+      const totalQty  = summary?.warehouse_distribution?.reduce((s: number, w: any) => s + w.total_qty, 0);
       const locCount  = locations.length;
       const rows: ListRow[] = (summary?.recent_movements?.length
         ? summary.recent_movements.map((m: any) => ({
@@ -133,16 +125,19 @@ function buildSection(key: string, d: any, tzDate: (v: string | Date) => string)
       ).slice(0, 6);
       return {
         kpis: [
-          { label: 'Total SKUs', value: totalSkus, tab: 'inventory' },
-          { label: 'Low Stock',  value: lowStock, tone: lowStock > 0 ? 'crit' : 'ok', tab: 'inventory' },
-          { label: 'Total Qty',  value: Math.round(totalQty).toLocaleString(), tab: 'stock' },
-          { label: 'Locations',  value: locCount, tab: 'locations' },
+          { label: 'Total SKUs', value: totalSkus, pending: loading.dashboard, tab: 'inventory' },
+          { label: 'Low Stock',  value: lowStock, pending: loading.dashboard, tone: lowStock > 0 ? 'crit' : 'ok', tab: 'inventory' },
+          { label: 'Total Qty',  value: totalQty === undefined ? undefined : Math.round(totalQty).toLocaleString(), pending: loading.dashboard, tab: 'stock' },
+          { label: 'Locations',  value: locCount, pending: loading.locations, tab: 'locations' },
         ],
-        list: { title: 'Recent Movements', cols: ['Item', 'Qty'], rows },
+        list: { title: 'Recent Movements', cols: ['Item', 'Qty'], rows, pending: loading.dashboard },
       };
     }
 
     case 'production': {
+      const pendingMOs = loading.manufacturingOrders && mos.length === 0;
+      // Counted off one server page of orders, so a longer list reads "12+".
+      const more = d.pagination.woTotal > mos.length ? '+' : '';
       const active  = mos.filter((m) => m.status === 'IN_PROGRESS').length;
       const pending = mos.filter((m) => m.status === 'PENDING').length;
       const overdue = mos.filter((m) =>
@@ -156,12 +151,12 @@ function buildSection(key: string, d: any, tzDate: (v: string | Date) => string)
         }));
       return {
         kpis: [
-          { label: 'Active',          value: active, tone: 'ok', tab: 'manufacturing-orders' },
-          { label: 'Pending',         value: pending, tab: 'work-orders' },
-          { label: 'Overdue',         value: overdue, tone: overdue > 0 ? 'crit' : 'ok', tab: 'work-orders' },
-          { label: 'Production Runs', value: prs.length, tab: 'production-runs' },
+          { label: 'Active',          value: `${active}${more}`, pending: pendingMOs, tone: 'ok', tab: 'manufacturing-orders' },
+          { label: 'Pending',         value: `${pending}${more}`, pending: pendingMOs, tab: 'work-orders' },
+          { label: 'Overdue',         value: `${overdue}${more}`, pending: pendingMOs, tone: overdue > 0 ? 'crit' : 'ok', tab: 'work-orders' },
+          { label: 'Production Runs', value: d.pagination.prTotal, pending: loading.productionRuns, tab: 'production-runs' },
         ],
-        list: { title: 'Active Manufacturing Orders', cols: ['Code', 'Product', 'Status', 'Target'], rows },
+        list: { title: 'Active Manufacturing Orders', cols: ['Code', 'Product', 'Status', 'Target'], rows, pending: pendingMOs },
       };
     }
 
@@ -175,7 +170,7 @@ function buildSection(key: string, d: any, tzDate: (v: string | Date) => string)
       const movements = summary?.recent_movements?.length ?? stockEntries.length;
       return {
         kpis: [
-          { label: 'Recent Movements', value: movements, tab: 'reports' },
+          { label: 'Recent Movements', value: movements, pending: loading.stockEntries && !summary, tab: 'reports' },
         ],
         list: null,
       };
@@ -183,7 +178,7 @@ function buildSection(key: string, d: any, tzDate: (v: string | Date) => string)
 
     case 'administration': {
       return {
-        kpis: [{ label: 'Audit Entries', value: auditLogs.length, tab: 'audit-logs' }],
+        kpis: [{ label: 'Audit Entries', value: d.pagination.auditTotal, pending: loading.auditLogs, tab: 'audit-logs' }],
         list: null,
       };
     }
@@ -199,6 +194,7 @@ const toneColor = (tone: Tone) =>
 
 export default function SectionHomeView({ sectionKey }: { sectionKey: string }) {
   const data = useData();
+  const { currentUser } = useUser();
   const router = useRouter();
   const { t } = useLanguage();
   const { formatDate: tzDate } = useTimezone();
@@ -210,6 +206,12 @@ export default function SectionHomeView({ sectionKey }: { sectionKey: string }) 
     () => (meta ? meta.items.map((i) => ({ label: navLabel(t, i), tab: i.tab, icon: i.icon })) : []),
     [meta, t]
   );
+
+  // The sidebar only prefetches on hover, which a tap or the keyboard skips.
+  // fetchData dedupes by target, so a cold start costs no second round-trip.
+  const { fetchData } = data;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (currentUser && meta) fetchData(`sections/${sectionKey}`); }, [currentUser, sectionKey]);
 
   // Unknown section → bounce to dashboard.
   useEffect(() => {
@@ -249,7 +251,7 @@ export default function SectionHomeView({ sectionKey }: { sectionKey: string }) 
                 cursor: k.tab ? 'pointer' : 'default',
               }}>
               <div style={{ fontSize: 22, fontWeight: 'bold', fontFamily: CODE_FONT, color: toneColor(k.tone), lineHeight: 1.1 }}>
-                {k.value}
+                {k.pending ? <SkeletonValue width={36} height={16} /> : k.value ?? '—'}
               </div>
               <div style={{ fontSize: 8, color: '#444', textTransform: 'uppercase', letterSpacing: '0.5px', marginTop: 2 }}>
                 {k.label}
@@ -272,10 +274,11 @@ export default function SectionHomeView({ sectionKey }: { sectionKey: string }) 
               ))}</tr>
             </thead>
             <tbody>
-              {section.list.rows.length === 0 && (
+              {section.list.pending && <TableSkeleton rows={6} cols={section.list.cols.length} tdStyle={{ padding: '3px 6px', fontSize: 10 }} />}
+              {!section.list.pending && section.list.rows.length === 0 && (
                 <tr><td colSpan={section.list.cols.length} style={{ padding: '10px', textAlign: 'center', color: '#888', fontStyle: 'italic' }}>No records</td></tr>
               )}
-              {section.list.rows.map((r, i) => (
+              {!section.list.pending && section.list.rows.map((r, i) => (
                 <tr key={i} style={{ background: lvZebra(i) }}>
                   {r.code !== '' && <td style={{ padding: '3px 6px' }}><CodeChip code={r.code} /></td>}
                   <td style={{ padding: '3px 6px' }}>{r.primary}</td>
