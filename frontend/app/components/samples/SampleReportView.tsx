@@ -7,6 +7,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { useToast } from '../shared/Toast';
 import { ShellWindow, RefreshButton } from '../shared/shellTheme';
 import ExportExcelButton, { ExportColumn, xlsDateTime } from '../shared/ExportExcelButton';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import { toolbar as sharedXpToolbar } from '@bryanadamg/terras-ui/styles';
 import { API_BASE } from '../shared/apiBase';
 import { lvTh, lvThead, lvRow, lvBtn, lvInput, lvLabel, lvSep, LvSectionCaption, LV_XP_FONT, LV_MODERN_FONT } from '../shared/listViewTheme';
@@ -191,12 +192,7 @@ export default function SampleReportView() {
 
     const Filters = () => (
         <div style={sharedXpToolbar({ padding: '5px 8px', gap: 5 })}>
-            <span style={inlineLabel}>From</span>
-            <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)}
-                style={lvInput({ width: 128 })} />
-            <span style={inlineLabel}>To</span>
-            <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)}
-                style={lvInput({ width: 128 })} />
+            <DateRange from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
 
             <div style={lvSep()} />
             {([['month', 'This Month'], ['last30', 'Last 30 Days'], ['quarter', 'This Quarter'], ['year', 'This Year']] as [Preset, string][]).map(([p, label]) => (

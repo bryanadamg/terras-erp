@@ -6,6 +6,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { useUser } from '../../context/UserContext';
 import { useData } from '../../context/DataContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import ModalWrapper from '../shared/ModalWrapper';
 import Pager from '../shared/Pager';
@@ -482,22 +483,7 @@ export default function LabDipRequestView({
                 <span style={{ width: 1, height: 20, background: '#a0988c', margin: '0 2px' }} />
                 <FilterChipBar options={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
                 <span style={{ width: 1, height: 20, background: '#a0988c', margin: '0 2px' }} />
-                <span style={{ fontSize: 11, color: '#333' }}>Created</span>
-                <input
-                    type="date"
-                    style={{ ...xpInput(), width: 130 }}
-                    value={createdFrom}
-                    onChange={e => setCreatedFrom(e.target.value)}
-                    title="Created from"
-                />
-                <span style={{ fontSize: 11, color: '#333' }}>–</span>
-                <input
-                    type="date"
-                    style={{ ...xpInput(), width: 130 }}
-                    value={createdTo}
-                    onChange={e => setCreatedTo(e.target.value)}
-                    title="Created to"
-                />
+                <DateRange ariaLabel="Created" fromLabel="Created" toLabel="to" from={createdFrom} to={createdTo} onChange={(from, to) => { setCreatedFrom(from); setCreatedTo(to); }} />
                 {hasActiveFilter && (
                     <button className={XP_BTN} style={xpBtn()} onClick={clearFilters} title="Clear all filters">Clear</button>
                 )}

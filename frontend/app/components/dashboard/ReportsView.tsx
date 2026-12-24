@@ -6,7 +6,7 @@ import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { xpFont, xpBtn, xpSelect, xpSep, CODE_FONT, TableSkeleton, useTableSkeletonMetrics, XPEmptyState, CodeChip, Chip, REF_TONES, XP_BTN } from '../shared/xpTheme';
-import { field as xpInput } from '@bryanadamg/terras-ui/styles';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import { useServerSort } from '@bryanadamg/terras-ui/components/Table';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { LotChips, lotSizeLabel, lotColorLabel } from '../shared/LotChips';
@@ -237,7 +237,6 @@ export default function ReportsView(_props: any) {
         fontSize: '10px', fontWeight: 'bold', color: '#000', fontFamily: xpFont, padding: '3px 8px',
         position: 'sticky', top: 0, textAlign: 'left', borderRight: '1px solid #b0a898',
     };
-    const lbl: React.CSSProperties = { fontFamily: xpFont, fontSize: '11px', color: '#444' };
 
     // ── Filter toolbar rows — shared content, per-branch wrapper/controls ────
     const toolbarRow1 = <div style={toolbarTop} className="no-print">
@@ -272,10 +271,7 @@ export default function ReportsView(_props: any) {
         </div>;
 
     const toolbarRow2 = <div style={toolbar} className="no-print">
-            <span style={lbl}>{t('from')}:</span>
-            <input type="date" style={xpInput({ width: 122 })} value={startDate} onChange={e => setStartDate(e.target.value)} />
-            <span style={lbl}>{t('to')}:</span>
-            <input type="date" style={xpInput({ width: 122 })} value={endDate} onChange={e => setEndDate(e.target.value)} />
+            <DateRange fromLabel={t('from')} toLabel={t('to')} from={startDate} to={endDate} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
             <SegmentedBar actions={presetActions} />
             <div style={{ flex: 1 }} />
             {hasFilters && <button className={XP_BTN} style={xpBtn({ fontSize: '10px', padding: '1px 6px' })} onClick={clearFilters} title="Clear filters"><i className="bi bi-x-lg" /></button>}

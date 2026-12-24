@@ -9,6 +9,7 @@ import { useTimezone } from '../../context/TimezoneContext';
 import { useToast } from '../shared/Toast';
 import { useConfirm } from '../../context/ConfirmContext';
 import { XPStatusBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, StatusChip, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, CodeChip, CODE_FONT, colorLabel, colorTitle, XP_BTN } from '../shared/xpTheme';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import { ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { LV_XP_FONT, lvBtn, lvInput, lvTd, lvLabel, lvRow, lvSubTh, lvSubTd, lvSubTable, EMPTY_DASH, lvTh, lvThead, ResizableTable } from '../shared/listViewTheme';
@@ -27,7 +28,6 @@ import { API_BASE } from '../shared/apiBase';
 import { rowMatches } from '../shared/searchMatch';
 import { PrintChip } from '../manufacturing/WorkOrderPanel';
 import ColumnsButton from '../shared/ColumnsButton';
-import DateRangeFilter from '../shared/DateRangeFilter';
 const SuratJalanPrintModal = dynamic(() => import('./SuratJalanPrintModal'), { ssr: false });
 
 
@@ -298,7 +298,7 @@ export default function DispatchView() {
                     value={statusFilter}
                     onChange={setStatusFilter}
                 />
-                <DateRangeFilter from={dateFrom} to={dateTo} onChange={(f, t) => { setDateFrom(f); setDateTo(t); }} />
+                <DateRange from={dateFrom} to={dateTo} onChange={(from, to) => { setDateFrom(from); setDateTo(to); }} />
                 <ToolbarCount right>
                     {statusFilter === DECK_FILTER ? `${deckRows.length} on deck` : `${total} shipment(s)`}
                 </ToolbarCount>

@@ -11,6 +11,7 @@ import { useToast } from '../shared/Toast';
 import { useConfirm } from '../../context/ConfirmContext';
 import { LotChip, LotChips, LotChipRow } from '../shared/LotChips';
 import { XPStatusBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, StatusChip, Chip, statusTint, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, CODE_FONT, CHIP_RADIUS, XP_BTN, ProgressBar } from '../shared/xpTheme';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import { ExpandedRowPanel, rowStateBg, useSortable } from '@bryanadamg/terras-ui/components/Table';
 import { progressToneColor } from '@bryanadamg/terras-ui/components/ProgressBar';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
@@ -31,7 +32,6 @@ import { qtyFmt } from '../shared/format';
 import { altPerUnit } from '../shared/altUnit';
 import { rowMatches } from '../shared/searchMatch';
 import ColumnsButton from '../shared/ColumnsButton';
-import DateRangeFilter from '../shared/DateRangeFilter';
 
 
 // ── Classic XP theme primitives (match StockOnHandView / LocationsView) ──────
@@ -513,7 +513,7 @@ export default function PickListView() {
             <div style={xpToolbar()}>
                 <SearchField value={plSearch} onChange={setPlSearch} placeholder="Search code, SO, customer, SJ…" width={240} />
                 <FilterChipBar options={PL_STATUS_FILTERS} value={plStatus} onChange={setPlStatus} />
-                <DateRangeFilter from={plFrom} to={plTo} onChange={(f, t) => { setPlFrom(f); setPlTo(t); }} />
+                <DateRange from={plFrom} to={plTo} onChange={(from, to) => { setPlFrom(from); setPlTo(to); }} />
                 <ToolbarCount right>
                     {plTotal.toLocaleString()} pick list{plTotal !== 1 ? 's' : ''}
                 </ToolbarCount>

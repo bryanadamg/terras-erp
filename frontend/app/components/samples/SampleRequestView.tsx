@@ -8,6 +8,7 @@ import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useDebouncedCommit } from '../../context/usePaginatedList';
 import CodeConfigModal, { CodeConfig, buildCodeWithCounter } from '../shared/CodeConfigModal';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import HistoryPane from '../shared/HistoryPane';
 import ModalWrapper from '../shared/ModalWrapper';
@@ -1099,22 +1100,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                        {categoryOptions.map((c: any) => <option key={c.id} value={c.id}>{c.label}</option>)}
                    </select>
                    <div style={xpSep}></div>
-                   <span style={{ fontFamily: xpFont, fontSize: '11px', color: '#333' }}>Created</span>
-                   <input
-                       type="date"
-                       style={{ ...xpInput, width: 118 }}
-                       value={createdFrom}
-                       onChange={e => setCreatedFrom(e.target.value)}
-                       title="Created from"
-                   />
-                   <span style={{ fontFamily: xpFont, fontSize: '11px', color: '#333' }}>–</span>
-                   <input
-                       type="date"
-                       style={{ ...xpInput, width: 118 }}
-                       value={createdTo}
-                       onChange={e => setCreatedTo(e.target.value)}
-                       title="Created to"
-                   />
+                   <DateRange ariaLabel="Created" fromLabel="Created" toLabel="to" from={createdFrom} to={createdTo} onChange={(from, to) => { setCreatedFrom(from); setCreatedTo(to); }} />
                    {hasActiveFilter && (
                        <button className={XP_BTN} style={xpBtn()} onClick={clearFilters} title="Clear all filters">Clear</button>
                    )}

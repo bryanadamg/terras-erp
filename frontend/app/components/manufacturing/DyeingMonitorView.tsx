@@ -5,8 +5,8 @@ import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
 import { ProgressBar, StatusChip, StagingIcon, XPEmptyState, XPActionButton, TableSkeleton, CodeChip, WorkCenterChip, familyColor, xpFont, xpSelect } from '../shared/xpTheme';
+import { DateRange } from '@bryanadamg/terras-ui/components/Field';
 import { ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
-import { field as xpInput } from '@bryanadamg/terras-ui/styles';
 import { centerTypeOfWC, isMachineWC, isTypeWC } from '../shared/workCenterTree';
 import { ShellWindow, SearchField, RefreshButton } from '../shared/shellTheme';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
@@ -230,9 +230,7 @@ export default function DyeingMonitorView() {
                 )}
                 {wcMachines.map((wc: any) => <option key={wc.id} value={wc.id}>{wc.name}</option>)}
             </select>
-            <input type="date" style={xpInput({ width: 122 })} value={startDate} onChange={e => setStartDate(e.target.value)} title={t('from')} />
-            <span style={{ fontSize: 11 }}>–</span>
-            <input type="date" style={xpInput({ width: 122 })} value={endDate} onChange={e => setEndDate(e.target.value)} title={t('to')} />
+            <DateRange fromLabel={t('from')} toLabel={t('to')} from={startDate} to={endDate} onChange={(from, to) => { setStartDate(from); setEndDate(to); }} />
             <FilterChipBar
                 value={clockFilter}
                 onChange={setClockFilter}
