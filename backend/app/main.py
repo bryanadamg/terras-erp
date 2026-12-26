@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 import asyncio
 import fcntl
 import os
+import re
 import json
 import time
 import logging
@@ -212,6 +213,12 @@ async def bad_input_handler(request: Request, exc: DBAPIError):
     psycopg2 server-side (SQLSTATE 22P02). Anything else stays a 500."""
     if "invalid input" in str(exc.orig) or getattr(exc.orig, "pgcode", None) == "22P02":
         return JSONResponse(status_code=422, content={"detail": "Malformed id or value in the request"})
+    # Deleting a record others point at. Endpoints with a better message catch it first.
+    used_by = re.search(r'update or delete on table "\w+" violates .* on table "(\w+)"', str(exc.orig))
+    if used_by:
+        table = used_by.group(1).replace("_", " ")
+        return JSONResponse(status_code=409, content={
+            "detail": f"Can't delete this: it is still used by existing records ({table}). Remove or change those first."})
     raise exc
 
 

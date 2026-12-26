@@ -74,7 +74,8 @@ export default function SamplesPage() {
             refreshSamples();
             showToast('Sample request deleted', 'success');
         } else {
-            showToast('Failed to delete sample request', 'danger');
+            const e = await res.json().catch(() => ({}));
+            showToast(e.detail || 'Failed to delete sample request', 'danger');
         }
     };
 

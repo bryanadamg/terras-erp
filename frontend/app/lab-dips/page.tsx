@@ -86,7 +86,7 @@ export default function LabDipsPage() {
         if (!ok) return;
         const res = await authFetch(`${API_BASE}/lab-dips/${id}`, { method: 'DELETE' });
         if (res.ok) showToast('Lab dip request deleted', 'success');
-        else showToast('Failed to delete lab dip request', 'danger');
+        else { const e = await res.json().catch(() => ({})); showToast(e.detail || 'Failed to delete lab dip request', 'danger'); }
     };
 
     return (

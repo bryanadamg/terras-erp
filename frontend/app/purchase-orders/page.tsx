@@ -105,6 +105,7 @@ export default function PurchaseOrdersPage() {
         if (!confirmed) return;
         const res = await authFetch(`${API_BASE}/purchase-orders/${id}`, { method: 'DELETE' });
         if (res.ok) await refreshPurchaseOrders();
+        else { const e = await res.json().catch(() => ({})); showToast(e.detail || 'Could not delete the purchase order', 'danger'); }
     };
 
     return (

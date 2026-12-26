@@ -60,6 +60,7 @@ export default function SalesOrdersPage() {
         if (!confirmed) return;
         const res = await authFetch(`${API_BASE}/sales-orders/${id}`, { method: 'DELETE' });
         if (res.ok) refreshSalesOrders();
+        else { const e = await res.json().catch(() => ({})); showToast(e.detail || 'Could not delete the sales order', 'danger'); }
     };
 
     const handleGeneratePR = async (so: any) => {

@@ -112,6 +112,7 @@ export default function ManufacturingOrdersPage() {
 
         const res = await authFetch(`${API_BASE}/manufacturing-orders/${moId}`, { method: 'DELETE' });
         if (res.ok) { showToast('Manufacturing Order deleted', 'success'); refreshManufacturing(); }
+        else { const e = await res.json().catch(() => ({})); showToast(e.detail || 'Could not delete the manufacturing order', 'danger'); }
     };
 
     // Production Run handlers
@@ -170,6 +171,7 @@ export default function ManufacturingOrdersPage() {
         if (!(await confirm({ title: 'Delete Work Order', message: 'Delete this work order? This action cannot be undone.', confirmText: 'Delete' }))) return;
         const res = await authFetch(`${API_BASE}/work-orders/${id}`, { method: 'DELETE' });
         if (res.ok) refreshManufacturing();
+        else { const e = await res.json().catch(() => ({})); showToast(e.detail || 'Could not delete the work order', 'danger'); }
     };
 
     // Above the mobile early return: a hook after it changes the hook count

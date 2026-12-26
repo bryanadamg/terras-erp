@@ -578,7 +578,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
     if (!ok) return;
     const res = await authFetch(`${apiBase}/batches/${batch.id}`, { method: 'DELETE' });
     if (res.ok) { showToast('Deleted', 'success'); fetchBatches(); }
-    else showToast('Delete failed', 'danger');
+    else { const e = await res.json().catch(() => ({})); showToast(e.detail || 'Delete failed', 'danger'); }
   };
 
   // QC disposition: lot flagged REJECTED (drops out of good stock/pickers);

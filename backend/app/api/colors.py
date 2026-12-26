@@ -11,6 +11,11 @@ from app.models.attribute import Attribute, AttributeValue
 from app.models.dyeing_setting import DyeRecipe
 from app.models.lab_dip import LabDipRequest, LabDipLine, LabDipItem
 from app.models.item import Item
+from app.models.manufacturing import ManufacturingOrder
+from app.models.packing import PackingOrder
+from app.models.production_run import PRBomEntry
+from app.models.sales import SalesOrderLine
+from app.models.stock_ledger import StockLedger
 from app.models.auth import User
 from app.api.auth import get_current_user, require_permission
 from app.services import audit_service, color_service
@@ -307,7 +312,12 @@ async def delete_color(
 
     # Hard delete only if no references exist; otherwise soft-archive.
     refs = 0
-    for model, fk in ((DyeRecipe, DyeRecipe.color_id), (LabDipRequest, LabDipRequest.color_id), (LabDipLine, LabDipLine.color_id)):
+    for model, fk in ((DyeRecipe, DyeRecipe.color_id), (LabDipRequest, LabDipRequest.color_id), (LabDipLine, LabDipLine.color_id),
+                      (LabDipItem, LabDipItem.approved_color_id),
+                      # SET NULL on these: deleting the code would blank it on the order or the stock.
+                      (SalesOrderLine, SalesOrderLine.color_id), (ManufacturingOrder, ManufacturingOrder.color_id),
+                      (PRBomEntry, PRBomEntry.color_id), (PackingOrder, PackingOrder.color_id),
+                      (StockLedger, StockLedger.color_id)):
         n = (await db.execute(select(func.count()).select_from(model).filter(fk == color_id))).scalar_one()
         refs += n
 
