@@ -21,7 +21,8 @@ from app.services import (
     work_center_service, so_fulfilment_service, reject_service, weaving_service,
     staging_service, dyeing_run_service, work_queue_service,
 )
-from app.services.netting_service import Availability, preview_mo
+from app.services.stock_service import _generate_variant_key
+from app.services.netting_service import Availability, component_variants, preview_mo
 from app.schemas import (
     ManufacturingOrderCreate, ManufacturingOrderResponse,
     PaginatedManufacturingOrderResponse,
@@ -698,6 +699,7 @@ async def get_manufacturing_orders(
         )).all():
             onhand_map[(str(iid), vk or "")] = float(q or 0)
 
+    needed_variant = await component_variants(db, [m for m in items_list if m.status == "PENDING"])
     for item in items_list:
         item.is_material_available = True
         if item.status == "PENDING" and item.planned_components:
@@ -708,7 +710,7 @@ async def get_manufacturing_orders(
                 tol = float(item.bom.tolerance_percentage or 0) if item.bom else 0
                 if tol > 0: req *= (1 + (tol / 100))
 
-                v_key = ",".join(sorted(comp.attribute_value_ids))
+                v_key = _generate_variant_key(*needed_variant(item, comp))
                 if onhand_map.get((str(comp.item_id), v_key), 0) < req:
                     item.is_material_available = False
                     break

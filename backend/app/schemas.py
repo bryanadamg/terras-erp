@@ -714,6 +714,9 @@ class PRMaterialRequirementItem(BaseModel):
     # non-null value is itself the "this line is a beam" signal on the pull sheet.
     ends: int | None = None
     attribute_value_ids: list[UUID]
+    # Library shade the component is needed in (the base dyed for a printed article).
+    color_code: str | None = None
+    color_name: str | None = None
     # Size bucket this requirement nets in — null = the unsized/generic pool. Netting
     # is size-aware, so a sized component yields one row per size and the rows are
     # only distinguishable by this.
@@ -771,6 +774,7 @@ class BookingReservedSO(BaseModel):
 
 
 class BookingStockRow(BaseModel):
+    variant_key: str = Field("", exclude=True)  # server-side match key; the shade is not in attribute_value_ids
     item_id: UUID
     item_code: str
     item_name: str

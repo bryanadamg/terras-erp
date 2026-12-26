@@ -117,9 +117,9 @@ export function buildPRPullSheetContext({
             _groupStyle: { color: '#003080', textTransform: 'uppercase', letterSpacing: '0.3px', fontSize: 9, background: '#fff', paddingTop: 5 },
         });
         for (const r of g.rows) {
-            const attrs: string[] = (r.attribute_value_ids || []).map(getAttributeValueName).filter(Boolean);
+            const attrs: string[] = [...(r.attribute_value_ids || []).map(getAttributeValueName), r.color_code].filter(Boolean);
             rows.push({
-                _key: `${r.item_id}-${(r.attribute_value_ids || []).join(',')}-${r.size_label || ''}`,
+                _key: `${r.item_id}-${(r.attribute_value_ids || []).join(',')}-${r.color_code || ''}-${r.size_label || ''}`,
                 code: r.item_code,
                 // Sizes net separately, so the picker is told which pile to pull.
                 material: [r.item_name, r.size_label ? `(${r.size_label})` : '', attrs.length ? `[${attrs.join(', ')}]` : '']

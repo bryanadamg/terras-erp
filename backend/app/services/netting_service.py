@@ -70,7 +70,7 @@ from sqlalchemy.orm import selectinload, joinedload
 
 from app.models.stock_balance import StockBalance
 from app.models.location import Location
-from app.models.manufacturing import ManufacturingOrder, MODependency
+from app.models.manufacturing import ManufacturingOrder, MODependency, manufacturing_order_values
 from app.models.production_run import ProductionRun
 from app.models.reservation import StockReservation
 from app.models.sales import SalesOrder, SalesOrderLine
@@ -134,6 +134,53 @@ def _output_committed(mo, so_linked_prs: set[str]) -> bool:
         and mo.parent_mo_id is None
         and (mo.sales_order_id is not None or str(mo.production_run_id) in so_linked_prs)
     )
+
+
+async def component_variants(db: AsyncSession, mos):
+    """-> fn(mo, planned component) = (attribute value ids, color_id) that component is
+    needed in: the pair `_generate_variant_key` takes.
+
+    The BOM line's own variant, plus the shade when the component is a base dyed for an
+    undyed (printed) parent: the shade of the order actually making it, else the one the
+    create path would give it. Every surface that totals component demand must key on
+    this, or the coloured base being made never covers the demand it was made for.
+    Needs `planned_components` loaded on the MOs."""
+    ids = [mo.id for mo in mos]
+    M = ManufacturingOrder
+    cols = (M.id, M.item_id, M.color_id, M.labdip_variant_code)
+    made = [] if not ids else [
+        *(await db.execute(select(MODependency.dependent_mo_id, *cols)
+                           .join(M, M.id == MODependency.required_mo_id)
+                           .where(MODependency.dependent_mo_id.in_(ids)))).all(),
+        *(await db.execute(select(M.parent_mo_id, *cols).where(M.parent_mo_id.in_(ids)))).all(),
+    ]
+    shaded = [mo for mo in mos if mo.color_id or mo.labdip_variant_code]
+    values: dict = defaultdict(list)   # MO id -> its Colors variant value ids
+    with_shade = {mo.id for mo in shaded} | {r.id for r in made if r.color_id or r.labdip_variant_code}
+    if with_shade:
+        for mo_id, vid in (await db.execute(
+            select(manufacturing_order_values.c.manufacturing_order_id, AttributeValue.id)
+            .join(AttributeValue, AttributeValue.id == manufacturing_order_values.c.attribute_value_id)
+            .where(manufacturing_order_values.c.manufacturing_order_id.in_(with_shade),
+                   AttributeValue.attribute_id == await color_attr_id(db))
+        )).all():
+            values[mo_id].append(vid)
+
+    def own(m):
+        return shade_of(m.color_id, m.labdip_variant_code, values.get(m.id, ()))
+
+    made_in = {(str(r[0]), str(r.item_id)): own(r) for r in made}
+    dyed = await dyed_recipes(
+        db, {mo.bom_id for mo in shaded}, {c.item_id for mo in shaded for c in mo.planned_components},
+    ) if shaded else (set(), set())
+
+    def variant(mo, comp):
+        shade = made_in.get((str(mo.id), str(comp.item_id)))
+        if shade is None:
+            shade = inherited_shade(own(mo), mo.bom_id, comp.item_id, dyed)
+        attrs = {str(a) for a in (comp.attribute_value_ids or [])} | set(shade.value_ids)
+        return sorted(attrs), shade.color_id
+    return variant
 
 
 def normalize_size_token(name: str | None) -> str:
@@ -398,7 +445,7 @@ class Availability:
             comp.item_id for mo in mos for comp in mo.planned_components
         })
 
-        base_shade = await self._base_shades(mos)
+        needed_variant = await component_variants(self.db, mos)
 
         for mo in mos:
             if self.exclude_pr_id and str(mo.production_run_id) == self.exclude_pr_id:
@@ -419,9 +466,7 @@ class Availability:
                 if not comp.percentage and not comp.qty:
                     continue
                 req = (outstanding * float(comp.percentage)) / 100 if comp.percentage else outstanding * float(comp.qty)
-                shade = base_shade(mo, comp.item_id)
-                vkey = _generate_variant_key(
-                    sorted({str(a) for a in (comp.attribute_value_ids or [])} | set(shade.value_ids)), shade.color_id)
+                vkey = _generate_variant_key(*needed_variant(mo, comp))
                 comp_token = self.sizes.component_token(comp.item_id, mo_token)
                 self._demand[(str(comp.item_id), vkey, comp_token)] += req
 
@@ -432,37 +477,6 @@ class Availability:
                 continue
             out_vkey = _generate_variant_key([str(v.id) for v in mo.attribute_values], getattr(mo, "color_id", None))
             self._supply[(str(mo.item_id), out_vkey, mo_token)] += outstanding
-
-    async def _base_shades(self, mos):
-        """(mo, component item) -> the Shade that component is needed in.
-
-        Only a base dyed for an undyed parent (printing) has one, and it must be the
-        shade of the order actually making it when there is one, so the pair always
-        cancels out; else the rule the create path applies."""
-        shaded = [mo for mo in mos if mo.color_id or mo.labdip_variant_code]
-        if not shaded:
-            return lambda mo, item_id: NO_SHADE
-        colors_attr = await color_attr_id(self.db)
-        dyed = await dyed_recipes(
-            self.db, {mo.bom_id for mo in shaded}, {c.item_id for mo in shaded for c in mo.planned_components})
-
-        def own(mo):
-            return shade_of(mo.color_id, mo.labdip_variant_code,
-                            [v.id for v in mo.attribute_values if v.attribute_id == colors_attr])
-
-        by_id = {mo.id: mo for mo in mos}
-        pegged = {
-            (dep, by_id[req].item_id): own(by_id[req])
-            for dep, req in (await self.db.execute(
-                select(MODependency.dependent_mo_id, MODependency.required_mo_id)
-                .where(MODependency.dependent_mo_id.in_([mo.id for mo in shaded]))
-            )).all() if req in by_id
-        }
-
-        def shade(mo, item_id):
-            s = inherited_shade(own(mo), mo.bom_id, item_id, dyed)
-            return pegged.get((mo.id, item_id), s) if s is not NO_SHADE else s
-        return shade
 
     async def _load_reservations(self):
         """Aggregate FG already promised to open sales orders.

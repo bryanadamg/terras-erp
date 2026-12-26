@@ -664,6 +664,8 @@ export default function ProductionRunsTab({
                                                                             <td style={{ ...cellStyle, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><CodeChip code={req.item_code} /></td>
                                                                             <td style={cellStyle}>
                                                                                 {req.item_name}
+                                                                                {/* A base dyed for a printed article: one row per colour. */}
+                                                                                {req.color_code && <VariantChip kind="color" title={req.color_name || undefined}>{req.color_code}</VariantChip>}
                                                                                 {/* Netting is size-aware, so a sized component yields one
                                                                                     row per size — without the chip they read as duplicates. */}
                                                                                 {req.size_label && (

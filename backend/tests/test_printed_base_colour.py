@@ -119,3 +119,42 @@ def test_recolouring_the_order_line_recolours_its_base_until_dyeing(client, auth
     client.portal.call(dye)
     r = recolour("a")
     assert r.status_code == 400 and "dyeing has started" in r.text
+
+
+def test_every_readout_sees_the_coloured_base_as_what_the_printed_order_needs(
+        client, auth_headers, async_db_session, printed):
+    """The base's own order must cover the printed order's demand on each screen that nets
+    components; keyed without the shade, all of them called it short while it was being made."""
+    from app.api.stock import _compute_booking_rows
+    from app.models.stock_balance import StockBalance
+    from app.models.location import Location
+    p = printed
+    r = client.post("/api/production-runs", json={
+        "code": f"PR-R-{p['tag']}", "bom_entries": [_entry(p, "a", 100.0), _entry(p, "b", 40.0)]}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    pr = r.json()
+
+    mats = client.get(f"/api/production-runs/{pr['id']}/material-requirements", headers=auth_headers).json()
+    base = {m["color_code"]: m for m in mats if m["item_id"] == p["BASE"]}
+    assert {c: (m["total_required"], m["qty_incoming"], m["shortfall"], m["status"]) for c, m in base.items()} == {
+        f"PA-{p['tag']}": (100.0, 100.0, 0.0, "NO_WO"), f"PB-{p['tag']}": (40.0, 40.0, 0.0, "NO_WO")}
+    status = client.post("/api/production-runs/material-status", json={"pr_ids": [pr["id"]]}, headers=auth_headers).json()
+    assert status[0]["shortfall_count"] == 1  # the yarn alone: nothing makes or stocks it
+
+    async def booking():
+        rows = [x for x in await _compute_booking_rows(async_db_session) if str(x.item_id) == p["BASE"]]
+        assert {x.color_code: x.qty_net_free for x in rows} == {f"PA-{p['tag']}": 0.0, f"PB-{p['tag']}": 0.0}
+        # Navy base arrives on the shelf: it serves the navy order, never the army one.
+        loc = Location(code=f"L-{p['tag']}", name="Shelf")
+        async_db_session.add(loc)
+        await async_db_session.flush()
+        async_db_session.add(StockBalance(item_id=p["BASE"], location_id=loc.id, batch_key="", qty=140,
+                                          variant_key=f"{p['army']},c:{p['b']}"))
+        await async_db_session.commit()
+    client.portal.call(booking)
+
+    queue = client.get("/api/work-queue", params={"search": f"PR-R-{p['tag']}"}, headers=auth_headers)
+    assert queue.status_code == 200, queue.text
+    got = {q["mo_code"]: m["allocated_qty"] for q in queue.json()["items"] for m in q["materials"] if m["item_id"] == p["BASE"]}
+    roots = {m["color_id"]: m["code"] for m in pr["manufacturing_orders"] if m["item_id"] == p["RT"]}
+    assert got == {roots[p["a"]]: 0.0, roots[p["b"]]: 40.0}
