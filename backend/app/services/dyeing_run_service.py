@@ -8,19 +8,23 @@ and nowhere else now.
 The column stays a stored cache rather than a property: the vessel grid filters on it
 in SQL (`DyeingRun.status.in_(CARD_RUN_STATUSES)` in `api/dyeing_monitor.py`), which
 a Python-side derivation cannot serve. `sync_wo_runs` rewrites it whenever either
-side moves — a bath filled, a bath closed, or the WO's own status changing.
+side moves — the clock started, a bath closed, or the WO's own status changing.
 
 The rule, in order:
 
     CANCELLED       the WO is cancelled; nothing is running in that vessel.
     COMPLETED       the bath was closed (`completed_at`), OR the WO closed — finishing
                     a WO takes every bath under it off the machine.
-    IN_PROGRESS     a bath has been recorded (`started_at`, or a volume).
+    IN_PROGRESS     the machine was started (`started_at`).
     COLOR_MATCHING  the shade is being matched at the vessel (`color_matching_at`).
     PENDING         loaded and waiting.
 
-Colour matching sits BELOW the bath in that order on purpose: it is the phase before
-the machine runs, so the moment a bath is recorded the batch has left it. A run may
+A bath volume is deliberately not part of this. The bath is set up ahead of time in
+Dyeing Orders so the kartu celup can be printed; reading it as "running" put a batch
+on the machine before anyone had matched its colour, and refused the match.
+
+Colour matching sits BELOW the start in that order on purpose: it is the phase before
+the machine runs, so the moment the clock starts the batch has left it. A run may
 skip it entirely — nothing forces the button, and a batch that goes straight to
 IN_PROGRESS simply reports no prep time.
 
@@ -53,7 +57,7 @@ def derive_status(run: DyeingRun, wo_status: str | None) -> str:
         return "CANCELLED"
     if run.completed_at is not None or wo in CLOSING_WO_STATUSES:
         return "COMPLETED"
-    if run.started_at is not None or run.volume_air_liters is not None:
+    if run.started_at is not None:
         return "IN_PROGRESS"
     if run.color_matching_at is not None:
         return "COLOR_MATCHING"

@@ -62,6 +62,15 @@ _WO_LOADS = (
 )
 
 
+# What a bath set up in Dyeing Orders may not put on the monitor by itself. The setup
+# carries a speed for the kartu celup; here the batch is only waiting until the floor
+# matches its colour (or starts it), and the setup's speed is then the rate to adjust.
+_BEFORE_MATCHING = {
+    "lines": None, "yards_per_min": None, "rate_yd_per_min": None,
+    "expected_minutes": None, "progress_pct": None, "missing_rate_inputs": [],
+}
+
+
 def _row(run: DyeingRun, now: datetime, staged: dict[str, float]) -> dict:
     wo = run.work_order
     mo = wo.manufacturing_order if wo else None
@@ -70,6 +79,7 @@ def _row(run: DyeingRun, now: datetime, staged: dict[str, float]) -> dict:
     # with no qty of its own.
     staged_qty = staged.get(str(wo.id)) if wo else None
     target = staged_qty or (wo.qty if (wo and wo.qty) else run.substrate_qty)
+    untouched = not (run.color_matching_at or run.started_at or run.completed_at)
     return {
         "id": str(run.id),
         "run_number": run.run_number,
@@ -78,6 +88,7 @@ def _row(run: DyeingRun, now: datetime, staged: dict[str, float]) -> dict:
         "started_at": run.started_at,
         "completed_at": run.completed_at,
         **svc.compute_run_metrics(run, target, mo.item if mo else None, now),
+        **(_BEFORE_MATCHING if untouched else {}),
         "target_source": "staged" if staged_qty else "wo",
         "wo_qty": wo.qty if wo else None,
     }
@@ -202,8 +213,10 @@ async def dyeing_monitor(
             DyeingRun.completed_at.label("done_at"),
             WorkCenter.code.label("wc_code"),
             # Batches that cannot report an output until someone picks their speed.
+            # Not yet matched is not yet due a speed.
             and_(
                 DyeingRun.completed_at.is_(None),
+                or_(DyeingRun.color_matching_at.isnot(None), DyeingRun.started_at.isnot(None)),
                 or_(func.coalesce(DyeingRun.yards_per_min, 0) <= 0, func.coalesce(DyeingRun.lines, 0) <= 0),
             ).label("needs_setup"),
         )

@@ -3158,9 +3158,8 @@ class DyeingRunUpdate(BaseModel):
 
     WO creation cuts run #1 empty (recipe only). Everything that describes the bath
     is typed here afterwards: the volume, the ropes, the speed, the load. Sending a
-    volume is what fills the bath, so this is also what moves a run to IN_PROGRESS
-    and freezes its dose sheet — the same act `/start` performs, reachable from the
-    screen where the run is set up.
+    volume freezes the dose sheet for the kartu celup; the run itself is started from
+    the dyeing monitor.
 
     Every field is optional and applied only when present: a correction to the rope
     count must not blank the operator's name.
