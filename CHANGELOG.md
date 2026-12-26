@@ -15,6 +15,26 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-26
+
+### Added
+- Each purchase order item takes its own notes, shown on the order and when receiving, printed under the item, and carried in the purchase report on screen, in print and in the Excel export
+- Deleting a BOM first shows the orders using it and the sub-BOMs that go with it, and offers to archive it instead: an archived BOM leaves new orders, existing orders keep it, and it can be restored
+- An old attribute can be archived, so it is no longer offered on new entries while existing records keep showing it, and restored at any time
+- A dyed order without a colour can be given one
+
+### Changed
+- Picking a colour variant lists only the colour codes linked to it, on sales orders, production runs, manufacturing orders and new lots
+- The colour ordered on a printed article reaches the manufacturing order of the base dyed for it, and changing the printed order's colour by hand moves the base with it
+
+### Fixed
+- Setting up a bath in Dyeing Orders no longer starts it on the Dyeing Monitor, so its colour can be matched and its rate set before it is started, and Dyeing Orders no longer asks for a shade result until then
+- A printed article's base counts in its own colour on the production run materials, Booking Stock, the Work Queue and work order materials, so a base being made no longer reads as short
+- Deleting something still in use says what uses it instead of failing silently
+- Deleting a BOM keeps the sub-BOMs that orders were already made from
+- Deleting an attribute or value that BOMs, stock or recipes use is refused instead of quietly removing it from them
+- Deleting a colour code used on orders or stock archives it instead of blanking it there
+
 ## [1.31.0] - 2026-12-24
 
 ### Added
