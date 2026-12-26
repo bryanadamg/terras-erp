@@ -559,7 +559,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       const comboChanged = comboAttr && comboAttr.id === attrId;
       let bomOverride: { bom_id?: string; size_token?: string; size_id?: string; size_label?: string; bom_size_id?: string } = {};
       if (comboChanged) {
-          const filteredBoms = getItemBoms(newLine.item_id, newAttrValues);
+          const filteredBoms = getItemBoms(newLine.item_id, newAttrValues).filter((b: any) => b.active !== false);
           bomOverride = {
               bom_id: filteredBoms.length === 1 ? filteredBoms[0].id : '',
               size_token: '', size_id: '', size_label: '', bom_size_id: '',
@@ -638,7 +638,8 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   // All other attributes (e.g. Colors) remain annotations and do not filter BOMs.
   const getItemBoms = (itemId: string, attrValueIds: string[] = []) => {
       if (!boms || !itemId) return [];
-      const forItem = boms.filter((b: any) => b.item_id === itemId);
+      // Archived recipes are not offered, but a line that already names one keeps showing it.
+      const forItem = boms.filter((b: any) => b.item_id === itemId && (b.active !== false || b.id === newLine.bom_id));
       if (!comboAttr) return forItem;
       const comboValueId = attrValueIds.find(vid => comboAttr.values?.some((v: any) => v.id === vid));
       if (!comboValueId) return forItem;

@@ -145,6 +145,21 @@ class BOMItemLookupResponse(BaseModel):
     matches: list[BOMItemLookupEntry]
 
 
+class BOMUsageOrder(BaseModel):
+    kind: str  # 'MO' | 'PR'
+    code: str
+    status: str
+
+
+class BOMUsageResponse(BaseModel):
+    """What deleting a BOM would do, for the delete/archive panel."""
+    orders: list[BOMUsageOrder]  # any → the BOM can only be archived
+    deleted_sub_boms: list[str]
+    kept_sub_boms: list[str]
+    parent_boms: list[str]
+    other_active_boms: list[str]
+
+
 class BOMCodeResolveRequest(BaseModel):
     """Desired BOM codes for a tree about to be saved, in save order."""
     codes: list[str]

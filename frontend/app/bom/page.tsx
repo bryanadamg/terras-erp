@@ -1,9 +1,11 @@
 'use client';
 
 import BOMView from '../components/bom/BOMView';
+import BOMDeletePanel from '../components/bom/BOMDeletePanel';
 import { useData } from '../context/DataContext';
 import { usePaginatedFetch } from '../context/usePaginatedList';
 import { useConfirm } from '../context/ConfirmContext';
+import { useUser } from '../context/UserContext';
 import { useToast } from '../components/shared/Toast';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useCallback } from 'react';
@@ -15,13 +17,15 @@ export default function BOMPage() {
     const { items, attributes, sizes, locations, operations, workCenters, partners, companyProfile, fetchData, authFetch, filters, subscribeLiveEvents } = useData();
     const { confirm } = useConfirm();
     const { showToast } = useToast();
+    const { hasPermission } = useUser();
     const searchParams = useSearchParams();
     const [initialCreateState, setInitialCreateState] = useState<any>(null);
 
     // Self-managed paginated BOM list (decoupled from DataContext). Page window,
     // fetch, loading flag, the debounced search box and the stale-response race
     // guard all come from the shared hook (context/usePaginatedList.ts).
-    const [showRootOnly, setShowRootOnly] = useState(true);
+    const [bomScope, setBomScope] = useState<'root' | 'all' | 'archived'>('root');
+    const [deleteTarget, setDeleteTarget] = useState<any>(null);
 
     const {
         rows: bomList, total: bomTotal, loading: bomLoading,
@@ -33,8 +37,9 @@ export default function BOMPage() {
         authFetch,
         pageSize: BOM_PAGE_SIZE,
         // false is dropped from the query string, which matches the endpoint default.
-        // Toggling it restarts at page 1 inside the hook — no setBomPage(1) needed.
-        params: { root_only: showRootOnly },
+        // Hence `active` as a string: 'false' has to reach the server.
+        // Changing scope restarts at page 1 inside the hook — no setBomPage(1) needed.
+        params: { root_only: bomScope === 'root', active: bomScope === 'archived' ? 'false' : 'true' },
     });
 
     // Live refresh: a BOM created/updated/deleted elsewhere (WS BOM_UPDATE) reloads
@@ -114,18 +119,23 @@ export default function BOMPage() {
         return typeof d?.detail === 'string' ? d.detail : `Could not delete the BOM (HTTP ${res.status})`;
     };
 
-    const handleDeleteBOM = async (id: string) => {
-        const confirmed = await confirm({
-            title: 'Delete BOM',
-            message: 'Delete this BOM and all sub-BOMs beneath it? This action cannot be undone.',
-            confirmText: 'Delete',
-            variant: 'danger',
-        });
-        if (!confirmed) return;
-        const refused = await deleteBOM(id);
+    const handleDeleteBOM = async (bom: any) => {
+        const refused = await deleteBOM(bom.id);
         if (refused) { showToast(refused, 'danger'); return; }
-        showToast('BOM deleted', 'success');
+        setDeleteTarget(null);
+        showToast(`${bom.code} deleted`, 'success');
         afterMutation();
+    };
+
+    const handleSetBOMActive = async (bom: any, active: boolean) => {
+        const res = await handleUpdateBOM(bom.id, { active });
+        if (!res.ok) {
+            const d = await res.json().catch(() => null);
+            showToast(typeof d?.detail === 'string' ? d.detail : `Could not update the BOM (HTTP ${res.status})`, 'danger');
+            return;
+        }
+        setDeleteTarget(null);
+        showToast(`${bom.code} ${active ? 'restored' : 'archived'}`, 'success');
     };
 
     const handleUploadBOMPhoto = async (bomId: string, file: File) => {
@@ -166,6 +176,7 @@ export default function BOMPage() {
     };
 
     return (
+        <>
         <BOMView
             fetchAllBoms={fetchAllBoms}
             items={items}
@@ -178,8 +189,8 @@ export default function BOMPage() {
             bomSearch={bomSearch}
             onBomSearch={handleBomSearch}
             setBomPage={setBomPage}
-            showRootOnly={showRootOnly}
-            setShowRootOnly={setShowRootOnly}
+            bomScope={bomScope}
+            setBomScope={setBomScope}
             bomLoading={bomLoading}
             operations={operations}
             workCenters={workCenters}
@@ -189,7 +200,8 @@ export default function BOMPage() {
             onFetchBOMTree={handleFetchBOMTree}
             onUploadBOMPhoto={handleUploadBOMPhoto}
             onUploadBOMDesign={handleUploadBOMDesign}
-            onDeleteBOM={handleDeleteBOM}
+            onDeleteBOM={setDeleteTarget}
+            onRestoreBOM={(bom: any) => handleSetBOMActive(bom, true)}
             onDeleteMultipleBOMs={handleDeleteMultipleBOMs}
             onSearchItem={handleItemSearch}
             onCreateItem={handleCreateItem}
@@ -200,5 +212,18 @@ export default function BOMPage() {
             onClearInitialState={handleClearInitialState}
             onEnsureItems={handleEnsureItems}
         />
+        {deleteTarget && (
+            <BOMDeletePanel
+                key={deleteTarget.id}
+                bom={deleteTarget}
+                canDelete={hasPermission('bom.delete')}
+                canArchive={hasPermission('bom.edit')}
+                onDelete={() => handleDeleteBOM(deleteTarget)}
+                onArchive={() => handleSetBOMActive(deleteTarget, false)}
+                onShowBom={code => { setDeleteTarget(null); setBomScope('all'); handleBomSearch(code); }}
+                onClose={() => setDeleteTarget(null)}
+            />
+        )}
+        </>
     );
 }

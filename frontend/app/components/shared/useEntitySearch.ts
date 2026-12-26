@@ -198,11 +198,12 @@ export const useDyeRecipeSearch = (o: PresetOptions = {}) =>
 /**
  * Product recipes (full BOM rows, a page of 30). BOMs run to tens of thousands
  * after the legacy migration, so the MO / PR recipe pickers search server-side.
- * `itemId` scopes the picker to one produced item's recipes.
+ * `itemId` scopes the picker to one produced item's recipes. Archived BOMs are left
+ * out: these pickers start new orders.
  */
 export const useBomSearch = (o: PresetOptions & { itemId?: string } = {}) => {
     const { itemId, ...rest } = o;
-    const params = useMemo(() => (itemId ? { item_ids: itemId } : undefined), [itemId]);
+    const params = useMemo(() => ({ active: 'true', ...(itemId ? { item_ids: itemId } : {}) }), [itemId]);
     return useEntitySearch({ path: 'boms', params, pageSize: 30, ...rest });
 };
 

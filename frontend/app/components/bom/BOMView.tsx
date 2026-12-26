@@ -26,6 +26,7 @@ import ColumnsButton from '../shared/ColumnsButton';
 const BOM_SCOPE_FILTERS = [
     { value: 'root', label: 'Root BOMs' },
     { value: 'all', label: 'All BOMs' },
+    { value: 'archived', label: 'Archived' },
 ];
 
 // --- Dense-row display helpers -----------------------------------------
@@ -77,7 +78,7 @@ const subCaption: React.CSSProperties = {
 
 export default function BOMView({
     items, boms, locations, attributes, sizes, workCenters, operations, partners,
-    onCreateBOM, onUpdateBOM, onDeleteBOM, onDeleteMultipleBOMs, onCreateItem, onUpdateItem, onSearchItem,
+    onCreateBOM, onUpdateBOM, onDeleteBOM, onRestoreBOM, onDeleteMultipleBOMs, onCreateItem, onUpdateItem, onSearchItem,
     onUploadBOMPhoto, onUploadBOMDesign, onFetchBOMTree,
     companyProfile,
     initialCreateState, onClearInitialState,
@@ -88,7 +89,7 @@ export default function BOMView({
     bomPage = 1, bomTotal = 0, bomPageSize = 50,
     bomSearch = '', onBomSearch,
     setBomPage,
-    showRootOnly = true, setShowRootOnly,
+    bomScope = 'root', setBomScope,
     bomLoading = false,
 }: any) {
     const { showToast } = useToast();
@@ -697,8 +698,8 @@ export default function BOMView({
                         <SearchField value={bomSearch} onChange={v => onBomSearch?.(v)} placeholder="Search BOMs..." width={200} />
                         <FilterChipBar
                             options={BOM_SCOPE_FILTERS}
-                            value={showRootOnly ? 'root' : 'all'}
-                            onChange={v => setShowRootOnly?.(v === 'root')}
+                            value={bomScope}
+                            onChange={v => setBomScope?.(v)}
                         />
                         {canDelete && sel.count > 0 && (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -876,7 +877,7 @@ export default function BOMView({
             </div>
         </div>
 
-        {/* Row ⋯ menu: Edit / Delete */}
+        {/* Row ⋯ menu: Edit / Restore / Delete or archive */}
         {menuOpenId && (() => {
             const bom = boms.find((b: any) => String(b.id) === menuOpenId);
             if (!bom || !canManage) return null;
@@ -885,7 +886,13 @@ export default function BOMView({
                     pos={menuPos}
                     items={[
                         { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canEdit, onClick: () => { menuClose(); handleEditBOM(bom); } },
-                        { key: 'delete', label: 'Delete', icon: 'bi-trash', danger: true, hidden: !canDelete, onClick: () => { menuClose(); onDeleteBOM(bom.id); } },
+                        { key: 'restore', label: t('bom_restore'), icon: 'bi-arrow-counterclockwise', hidden: !canEdit || bom.active, onClick: () => { menuClose(); onRestoreBOM(bom); } },
+                        {
+                            key: 'delete', icon: 'bi-trash', danger: true,
+                            label: !bom.active || !canEdit ? t('delete') : canDelete ? t('bom_delete_or_archive') : t('bom_archive'),
+                            hidden: !canDelete && !bom.active,
+                            onClick: () => { menuClose(); onDeleteBOM(bom); },
+                        },
                     ]}
                 />
             );
