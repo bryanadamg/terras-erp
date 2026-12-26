@@ -33,6 +33,7 @@ import { useRouter } from 'next/navigation';
 import { lvThead, lvThSticky, lvTdRuled, lvZebra, ResizableTable } from '../shared/listViewTheme';
 import { SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { API_BASE } from '../shared/apiBase';
+import { pickedValueOf, searchColors } from '../shared/colorSearch';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
@@ -363,6 +364,8 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   });
   const [colorSearch, setColorSearch] = useState('');
   const [colorResults, setColorResults] = useState<any[]>([]);
+  // The picked variant has no linked code matching, so every code is listed.
+  const [colorUnlinked, setColorUnlinked] = useState(false);
   const [colorFocused, setColorFocused] = useState(false);
   // Pending shades (lab dips still in progress) for the selected item — orderable
   // before approval; the minted color backfills onto the MO once approved.
@@ -1035,20 +1038,19 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       : newLineVariantErr || 'Add item to order';
 
   // Color Library typeahead — server-side search (30k+ shades can't be client-cached).
+  // Narrowed to the codes linked to the picked Colors variant (e.g. ARMY P11).
+  const pickedColorValue = pickedValueOf(colorAttr, newLine.attribute_value_ids);
   useEffect(() => {
       if (currentVariantType !== 'color') { setColorResults([]); return; }
-      const q = colorSearch.trim();
+      let cancelled = false;
       const h = setTimeout(async () => {
-          try {
-              const res = await authFetch(`${API_BASE}/colors?search=${encodeURIComponent(q)}&size=20`);
-              if (res.ok) {
-                  const data = await res.json();
-                  setColorResults(Array.isArray(data) ? data : (data.items || []));
-              }
-          } catch { /* transient */ }
+          const found = await searchColors(authFetch, colorSearch, pickedColorValue);
+          if (cancelled || !found) return;
+          setColorResults(found.rows);
+          setColorUnlinked(found.unlinked);
       }, 300);
-      return () => clearTimeout(h);
-  }, [colorSearch, currentVariantType]);
+      return () => { cancelled = true; clearTimeout(h); };
+  }, [colorSearch, currentVariantType, pickedColorValue]);
 
   // Pending lab dip shades for the selected item — orderable before approval.
   useEffect(() => {
@@ -1933,6 +1935,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                                    )}
                                                    {colorResults.length > 0 && (
                                                        <>
+                                                           {colorUnlinked && <div style={{padding:'2px 6px',fontFamily:xpFont,fontSize:'10px',fontStyle:'italic',color:'var(--terras-win-text-3, #888)',borderBottom:'1px solid var(--terras-table-line, #d6d3ce)'}}>No matching code is linked to {getAttributeValueName(pickedColorValue || '')}. Showing all codes.</div>}
                                                            {labdipResults.length > 0 && <div style={{padding:'2px 6px',fontFamily:xpFont,fontSize:'10px',fontWeight:'bold',color:'var(--terras-win-text-2, #444)',background:'var(--terras-toolbar-bg, #f5f4ef)',borderBottom:'1px solid var(--terras-table-line, #d6d3ce)'}}>Approved Colors</div>}
                                                            {colorResults.map((c: any) => (
                                                                <div

@@ -21,6 +21,7 @@ import WorkOrderPanel, { PrintChip } from './WorkOrderPanel';
 import { resolveMoBom } from '../shared/moHelpers';
 import { useTimezone } from '../../context/TimezoneContext';
 import { API_BASE } from '../shared/apiBase';
+import { pickedValueOf, searchColors } from '../shared/colorSearch';
 import { matchSubBOM } from '../shared/bomMatch';
 import { useUser } from '../../context/UserContext';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -287,17 +288,14 @@ export default function ManufacturingOrdersTab({
     // (shown for reference, so the planner can see approval progress).
     useEffect(() => {
         if (!editColorModal) { setColorModalResults([]); return; }
-        const q = colorModalSearch.trim();
+        let cancelled = false;
+        const colorsAttr = (attributes || []).find((a: any) => a.system_role === 'color');
+        const variant = pickedValueOf(colorsAttr, editColorModal.mo?.attribute_value_ids);
         const h = setTimeout(async () => {
-            try {
-                const res = await authFetch(`${API_BASE}/colors?search=${encodeURIComponent(q)}&size=20`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setColorModalResults(Array.isArray(data) ? data : (data.items || []));
-                }
-            } catch { /* transient */ }
+            const found = await searchColors(authFetch, colorModalSearch, variant);
+            if (!cancelled && found) setColorModalResults(found.rows);
         }, 300);
-        return () => clearTimeout(h);
+        return () => { cancelled = true; clearTimeout(h); };
     }, [colorModalSearch, editColorModal]);
 
     useEffect(() => {

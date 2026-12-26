@@ -17,6 +17,7 @@ import QtyFormulaModal from '../shared/QtyFormulaModal';
 import { joinSize, sizeMeasurement } from '../shared/LotChips';
 import { useUser } from '../../context/UserContext';
 import { API_BASE } from '../shared/apiBase';
+import { pickedValueOf, searchColors } from '../shared/colorSearch';
 import { TintCard } from '../shared/RequestDetailPanel';
 import { useBomSearch, bomToOption } from '../shared/useEntitySearch';
 
@@ -136,19 +137,16 @@ function BomEntryRow({
     // Server-side Color Library search (30k+ shades can't be client-cached).
     const [colorSearch, setColorSearch] = useState('');
     const [colorResults, setColorResults] = useState<any[]>([]);
+    const pickedColorValue = pickedValueOf(colorsAttr, entry.attributeValueIds);
     useEffect(() => {
         if (!pickColor) return;
+        let cancelled = false;
         const h = setTimeout(async () => {
-            try {
-                const res = await authFetch(`${API_BASE}/colors?search=${encodeURIComponent(colorSearch.trim())}&size=20`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setColorResults(Array.isArray(data) ? data : (data.items || []));
-                }
-            } catch { /* transient */ }
+            const found = await searchColors(authFetch, colorSearch, pickedColorValue);
+            if (!cancelled && found) setColorResults(found.rows);
         }, 300);
-        return () => clearTimeout(h);
-    }, [colorSearch, pickColor, authFetch]);
+        return () => { cancelled = true; clearTimeout(h); };
+    }, [colorSearch, pickColor, pickedColorValue, authFetch]);
     const colorOptions = [
         ...(entry.colorId && !colorResults.some(c => c.id === entry.colorId)
             ? [{ value: entry.colorId, label: entry.colorLabel || entry.colorId }] : []),
