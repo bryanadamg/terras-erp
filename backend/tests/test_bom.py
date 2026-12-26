@@ -92,3 +92,39 @@ def test_bom_search_finds_finished_goods_using_raw_material(client, auth_headers
     assert codes("WU-YARN", False) == {"BOM-WU-BEAM", "BOM-WU-GRG", "BOM-WU-OTHER"}
     assert codes("WU-YARN", True) == {"BOM-WU-GRG", "BOM-WU-OTHER"}
     assert codes("Wherused Polyester", True) == {"BOM-WU-GRG", "BOM-WU-OTHER"}
+
+
+def test_deleting_a_bom_names_the_order_using_it_and_keeps_used_sub_boms(client, auth_headers):
+    """The refusal says which orders hold the recipe, and a parent nobody has produced
+    can go even though its sub-assembly is already on an order."""
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    for code in ("RAW", "BASE", "TOP"):
+        r = client.post("/api/items", json={"code": f"{code}-{tag}", "name": f"{code} {tag}", "uom": "kg"}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+
+    def bom(code, item, comp):
+        r = client.post("/api/boms", json={
+            "code": f"{code}-{tag}", "item_code": f"{item}-{tag}", "qty": 1,
+            "lines": [{"item_code": f"{comp}-{tag}", "qty": 1, "percentage": 100.0}],
+        }, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    base, spare = bom("B-BASE", "BASE", "RAW"), bom("B-SPARE", "BASE", "RAW")
+    top = bom("B-TOP", "TOP", "BASE")
+    pr = client.post("/api/production-runs", json={
+        "code": f"PR-{tag}", "bom_entries": [{"bom_id": base, "total_qty": 5.0}],
+    }, headers=auth_headers)
+    assert pr.status_code == 200, pr.text
+
+    refused = client.delete(f"/api/boms/{base}", headers=auth_headers)
+    assert refused.status_code == 400
+    assert f"B-BASE-{tag}" in refused.json()["detail"] and f"PR-{tag}" in refused.json()["detail"]
+
+    gone = client.delete(f"/api/boms/{top}", headers=auth_headers)
+    assert gone.status_code == 200, gone.text
+    assert client.get(f"/api/boms/{top}/tree", headers=auth_headers).status_code == 404
+    for kept in (base, spare):
+        assert client.get(f"/api/boms/{kept}/tree", headers=auth_headers).status_code == 200

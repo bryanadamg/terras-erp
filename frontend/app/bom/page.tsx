@@ -4,6 +4,7 @@ import BOMView from '../components/bom/BOMView';
 import { useData } from '../context/DataContext';
 import { usePaginatedFetch } from '../context/usePaginatedList';
 import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../components/shared/Toast';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { API_BASE } from '../components/shared/apiBase';
@@ -13,6 +14,7 @@ const BOM_PAGE_SIZE = 50;
 export default function BOMPage() {
     const { items, attributes, sizes, locations, operations, workCenters, partners, companyProfile, fetchData, authFetch, filters, subscribeLiveEvents } = useData();
     const { confirm } = useConfirm();
+    const { showToast } = useToast();
     const searchParams = useSearchParams();
     const [initialCreateState, setInitialCreateState] = useState<any>(null);
 
@@ -104,6 +106,14 @@ export default function BOMPage() {
         return res;
     };
 
+    /** Deletes one BOM; returns why it was refused, or null when it went through. */
+    const deleteBOM = async (id: string): Promise<string | null> => {
+        const res = await authFetch(`${API_BASE}/boms/${id}`, { method: 'DELETE' });
+        if (res.ok) return null;
+        const d = await res.json().catch(() => null);
+        return typeof d?.detail === 'string' ? d.detail : `Could not delete the BOM (HTTP ${res.status})`;
+    };
+
     const handleDeleteBOM = async (id: string) => {
         const confirmed = await confirm({
             title: 'Delete BOM',
@@ -112,9 +122,10 @@ export default function BOMPage() {
             variant: 'danger',
         });
         if (!confirmed) return;
-        const res = await authFetch(`${API_BASE}/boms/${id}`, { method: 'DELETE' });
-        if (res.ok) afterMutation();
-        return res;
+        const refused = await deleteBOM(id);
+        if (refused) { showToast(refused, 'danger'); return; }
+        showToast('BOM deleted', 'success');
+        afterMutation();
     };
 
     const handleUploadBOMPhoto = async (bomId: string, file: File) => {
@@ -145,7 +156,12 @@ export default function BOMPage() {
             variant: 'danger',
         });
         if (!confirmed) return;
-        await Promise.all(ids.map(id => authFetch(`${API_BASE}/boms/${id}`, { method: 'DELETE' })));
+        const refused = (await Promise.all(ids.map(deleteBOM))).filter((r): r is string => !!r);
+        if (refused.length) {
+            showToast(`${refused.length} of ${ids.length} BOM(s) not deleted. ${refused[0]}`, 'danger');
+        } else {
+            showToast(`${ids.length} BOM(s) deleted`, 'success');
+        }
         afterMutation();
     };
 
