@@ -262,6 +262,11 @@ export default function ManufacturingOrdersTab({
         }
     };
 
+    // An order with a dyed recipe can be given its colour here even when no sales order
+    // named one, e.g. the base below a printed article ordered by combo.
+    const isDyedOrder = (mo: any) => ['DYEING', 'CELUP'].includes(
+        String((boms || []).find((b: any) => b.id === mo.bom_id)?.work_center_type || '').toUpperCase());
+
     const handleSetMOColor = async (moId: string, colorId: string | null) => {
         try {
             const res = await authFetch(`${API_BASE}/manufacturing-orders/${moId}/color`, {
@@ -627,7 +632,7 @@ export default function ManufacturingOrdersTab({
                                 title="Color still in lab dip — dyeing is blocked until approved or a color is set"
                             >Lab dip: {selectedNode.labdip_variant_code}</VariantChip>
                         )}
-                        {canEditMO && (selectedNode.color_id || selectedNode.labdip_variant_code) && selectedNode.status !== 'COMPLETED' && selectedNode.status !== 'CANCELLED' && (
+                        {canEditMO && (selectedNode.color_id || selectedNode.labdip_variant_code || isDyedOrder(selectedNode)) && selectedNode.status !== 'COMPLETED' && selectedNode.status !== 'CANCELLED' && (
                             <button
                                 title="Set / confirm color"
                                 onClick={() => { setColorModalSearch(''); setColorModalResults([]); setEditColorModal({ mo: selectedNode }); }}

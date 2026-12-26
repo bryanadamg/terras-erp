@@ -61,6 +61,7 @@ from app.models.size import Size
 from app.models.stock_balance import StockBalance
 from app.models.work_order import WorkOrder
 from app.services import packing_service
+from app.services.mrp_service import DYE_CENTER_TYPES
 
 EPS = 1e-6
 
@@ -699,7 +700,6 @@ _WO_RUNNING = "IN_PROGRESS"
 # An MO with no work orders at all can only be read off its own status; DELIVERED
 # means the planned qty was met and the order merely isn't closed yet.
 _MO_DONE = ("COMPLETED", "DELIVERED")
-DYE_CENTER_TYPES = ("DYEING", "CELUP")
 
 
 def _stage_label(wo) -> str | None:

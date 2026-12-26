@@ -70,7 +70,7 @@ from sqlalchemy.orm import selectinload, joinedload
 
 from app.models.stock_balance import StockBalance
 from app.models.location import Location
-from app.models.manufacturing import ManufacturingOrder
+from app.models.manufacturing import ManufacturingOrder, MODependency
 from app.models.production_run import ProductionRun
 from app.models.reservation import StockReservation
 from app.models.sales import SalesOrder, SalesOrderLine
@@ -83,6 +83,7 @@ from app.models.item import Item
 from app.services import reject_service
 from app.services.stock_service import _generate_variant_key, join_size, size_measurement
 from app.services.mrp_service import (
+    NO_SHADE, color_attr_id, dyed_recipes, inherited_shade, shade_of,
     _line_decoupled, _combo_attr_id, _line_combo_value_ids, _effective_combo, active_sub_bom,
 )
 
@@ -397,6 +398,8 @@ class Availability:
             comp.item_id for mo in mos for comp in mo.planned_components
         })
 
+        base_shade = await self._base_shades(mos)
+
         for mo in mos:
             if self.exclude_pr_id and str(mo.production_run_id) == self.exclude_pr_id:
                 continue
@@ -416,7 +419,9 @@ class Availability:
                 if not comp.percentage and not comp.qty:
                     continue
                 req = (outstanding * float(comp.percentage)) / 100 if comp.percentage else outstanding * float(comp.qty)
-                vkey = _generate_variant_key([str(a) for a in (comp.attribute_value_ids or [])])
+                shade = base_shade(mo, comp.item_id)
+                vkey = _generate_variant_key(
+                    sorted({str(a) for a in (comp.attribute_value_ids or [])} | set(shade.value_ids)), shade.color_id)
                 comp_token = self.sizes.component_token(comp.item_id, mo_token)
                 self._demand[(str(comp.item_id), vkey, comp_token)] += req
 
@@ -427,6 +432,37 @@ class Availability:
                 continue
             out_vkey = _generate_variant_key([str(v.id) for v in mo.attribute_values], getattr(mo, "color_id", None))
             self._supply[(str(mo.item_id), out_vkey, mo_token)] += outstanding
+
+    async def _base_shades(self, mos):
+        """(mo, component item) -> the Shade that component is needed in.
+
+        Only a base dyed for an undyed parent (printing) has one, and it must be the
+        shade of the order actually making it when there is one, so the pair always
+        cancels out; else the rule the create path applies."""
+        shaded = [mo for mo in mos if mo.color_id or mo.labdip_variant_code]
+        if not shaded:
+            return lambda mo, item_id: NO_SHADE
+        colors_attr = await color_attr_id(self.db)
+        dyed = await dyed_recipes(
+            self.db, {mo.bom_id for mo in shaded}, {c.item_id for mo in shaded for c in mo.planned_components})
+
+        def own(mo):
+            return shade_of(mo.color_id, mo.labdip_variant_code,
+                            [v.id for v in mo.attribute_values if v.attribute_id == colors_attr])
+
+        by_id = {mo.id: mo for mo in mos}
+        pegged = {
+            (dep, by_id[req].item_id): own(by_id[req])
+            for dep, req in (await self.db.execute(
+                select(MODependency.dependent_mo_id, MODependency.required_mo_id)
+                .where(MODependency.dependent_mo_id.in_([mo.id for mo in shaded]))
+            )).all() if req in by_id
+        }
+
+        def shade(mo, item_id):
+            s = inherited_shade(own(mo), mo.bom_id, item_id, dyed)
+            return pegged.get((mo.id, item_id), s) if s is not NO_SHADE else s
+        return shade
 
     async def _load_reservations(self):
         """Aggregate FG already promised to open sales orders.
@@ -705,7 +741,7 @@ def _root_node(bom, qty: float, location, loc_names: dict, attr_ids=()) -> dict:
 
 
 def _component_node(sub_bom, level: int, loc_id, gross: float, net: float, detail: dict, loc_names: dict,
-                    attr_ids=(), bom_size_id=None) -> dict:
+                    attr_ids=(), bom_size_id=None, shade=NO_SHADE) -> dict:
     item = sub_bom.item
     if net <= 0:
         decision = "SKIP"
@@ -725,6 +761,8 @@ def _component_node(sub_bom, level: int, loc_id, gross: float, net: float, detai
         "net_qty": net, "decision": decision,
         "chips": [], "_attr_ids": list(attr_ids or []),
         "_bom_size_id": str(bom_size_id) if bom_size_id else None,
+        "_color_id": str(shade.color_id) if shade.color_id else None,
+        "_labdip_code": shade.labdip_code,
     }
 
 
@@ -900,8 +938,18 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
     # Pass 1: root finished goods — netted against stock same as a component,
     # unless the entry's force_create bypasses it (stockpile override).
     root_loc = source_location.id if source_location else (location.id if location else None)
-    # (bom, net_qty, bom_size_id) per surviving root — the size id is threaded down
-    # because a sized sub-assembly splits per size in the create path.
+    colors_attr = await color_attr_id(db)
+    color_values = {
+        str(i) for i in (await db.execute(
+            select(AttributeValue.id).where(
+                AttributeValue.attribute_id == colors_attr,
+                AttributeValue.id.in_([v for e in bom_entries for v in (getattr(e, "attribute_value_ids", None) or [])]),
+            )
+        )).scalars().all()
+    }
+    # (bom, net_qty, bom_size_id, shade) per surviving root — the size id is threaded
+    # down because a sized sub-assembly splits per size in the create path, the shade
+    # because a base dyed for a printed root is made in the root's colour.
     root_gen: list[tuple] = []
     for entry in bom_entries:
         bom = (await db.execute(
@@ -944,7 +992,9 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
                 labdip_code=getattr(entry, "labdip_variant_code", None),
             ))
             if net > 0:
-                root_gen.append((bom, net, bom_size_id))
+                root_gen.append((bom, net, bom_size_id, shade_of(
+                    entry_color_id, getattr(entry, "labdip_variant_code", None),
+                    [a for a in root_attrs if a in color_values])))
 
     # Pass 2+: consolidate component demand level-by-level (breadth-first),
     # mirroring the multi-level pooling the create path now does — a shared
@@ -956,7 +1006,7 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
     while current_gen:
         # Parent size rows for this generation, so each parent's size identity can be
         # mapped onto its sub-BOM's own size rows (same preload the create path does).
-        bs_ids = {sid for _, _, sid in current_gen if sid}
+        bs_ids = {sid for _, _, sid, _ in current_gen if sid}
         bs_by_id: dict = {}
         if bs_ids:
             bs_by_id = {
@@ -965,7 +1015,7 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
                 )).scalars().all()
             }
         demand: dict[tuple, dict] = {}
-        for bom, qty, parent_size_id in current_gen:
+        for bom, qty, parent_size_id, parent_shade in current_gen:
             bom_lines = (await db.execute(
                 select(BOM).options(
                     selectinload(BOM.lines).selectinload(BOMLine.attribute_values)
@@ -973,6 +1023,8 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
             )).scalars().first()
             if not bom_lines:
                 continue
+            dyed = await dyed_recipes(
+                db, {bom.id}, {line.item_id for line in bom_lines.lines}) if parent_shade != NO_SHADE else (set(), set())
             for line in bom_lines.lines:
                 if not line.percentage:
                     continue
@@ -999,16 +1051,17 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
                     or (item_row.default_source_location_id if item_row else None)
                     or (source_location.id if source_location else (location.id if location else None))
                 )
+                shade = inherited_shade(parent_shade, bom.id, line.item_id, dyed)
                 comp_attrs = sorted(set(
-                    [str(v.id) for v in sub_bom.attribute_values] + line_combo
+                    [str(v.id) for v in sub_bom.attribute_values] + line_combo + list(shade.value_ids)
                 ))
                 # Size split: a size-differentiated sub-BOM gets one row per size, so
                 # the preview shows the same rows the create path creates MOs for.
                 sub_bs = _resolve_sub_size(sub_bom, bs_by_id.get(str(parent_size_id)) if parent_size_id else None)
                 size_key = str(sub_bs.id) if sub_bs is not None else None
-                key = (str(line.item_id), str(sub_bom.id), size_key, tuple(line_combo))
+                key = (str(line.item_id), str(sub_bom.id), size_key, tuple(line_combo), shade)
                 if key not in demand:
-                    demand[key] = {"sub_bom": sub_bom, "src": src, "total": 0.0,
+                    demand[key] = {"sub_bom": sub_bom, "shade": shade, "src": src, "total": 0.0,
                                    "attrs": comp_attrs,
                                    "bom_size_id": sub_bs.id if sub_bs is not None else None,
                                    "size_token": avail.token_for_bom_size(sub_bs),
@@ -1025,19 +1078,19 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
             # visibility but create no MO and don't explode the sub-tree. Read-only
             # stock snapshot (no ledger decrement) since nothing is made here.
             if data["decoupled"]:
-                detail = await _info_detail(avail, data["sub_bom"].item_id, data["attrs"],
+                detail = await _info_detail(avail, data["sub_bom"].item_id, data["attrs"], data["shade"].color_id,
                                             size_token=data["size_token"])
                 node = _component_node(data["sub_bom"], level, data["src"], total, 0.0, detail, loc_names,
-                                       attr_ids=data["attrs"], bom_size_id=data["bom_size_id"])
+                                       attr_ids=data["attrs"], bom_size_id=data["bom_size_id"], shade=data["shade"])
                 node["decision"] = "DECOUPLED"
                 nodes.append(node)
                 continue
             net, detail = await avail.consume_detailed(data["sub_bom"].item_id, data["attrs"], data["src"], total,
-                                                       size_token=data["size_token"])
+                                                       color_id=data["shade"].color_id, size_token=data["size_token"])
             nodes.append(_component_node(data["sub_bom"], level, data["src"], total, net, detail, loc_names,
-                                         attr_ids=data["attrs"], bom_size_id=data["bom_size_id"]))
+                                         attr_ids=data["attrs"], bom_size_id=data["bom_size_id"], shade=data["shade"]))
             if net > 0:
-                next_gen.append((data["sub_bom"], net, data["bom_size_id"]))
+                next_gen.append((data["sub_bom"], net, data["bom_size_id"], data["shade"]))
         current_gen = next_gen
         level += 1
 
