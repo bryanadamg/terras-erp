@@ -22,7 +22,8 @@ interface Props {
     onDeleteUOMFactor: (uomId: string, factorId: string) => void;
     onCreateAttribute: (p: any) => Promise<Response>;
     onUpdateAttribute: (id: string, name: string) => void;
-    onDeleteAttribute: (id: string) => void;
+    onDeleteAttribute: (attribute: any) => Promise<boolean>;
+    onArchiveAttribute: (attribute: any, archived: boolean) => Promise<boolean>;
     onAddValue: (attributeId: string, value: string) => void;
     onUpdateValue: (valueId: string, value: string) => void;
     onDeleteValue: (valueId: string) => void;
@@ -38,7 +39,7 @@ export default function ItemMetadataView({
     categories, uoms, attributes, loading,
     onCreateCategory, onDeleteCategory, onRenameCategory,
     onCreateUOM, onDeleteUOM, onSaveUOMFactor, onDeleteUOMFactor,
-    onCreateAttribute, onUpdateAttribute, onDeleteAttribute,
+    onCreateAttribute, onUpdateAttribute, onDeleteAttribute, onArchiveAttribute,
     onAddValue, onUpdateValue, onDeleteValue,
 }: Props) {
     const { hasPermission } = useUser();
@@ -77,6 +78,7 @@ export default function ItemMetadataView({
                         onCreateAttribute={onCreateAttribute}
                         onUpdateAttribute={onUpdateAttribute}
                         onDeleteAttribute={onDeleteAttribute}
+                        onArchiveAttribute={onArchiveAttribute}
                         onAddValue={onAddValue}
                         onUpdateValue={onUpdateValue}
                         onDeleteValue={onDeleteValue}

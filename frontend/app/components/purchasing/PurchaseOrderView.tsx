@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import CodeConfigModal, { CodeConfig, buildCodeWithCounter } from '../shared/CodeConfigModal';
+import { offeredAttributes } from '../shared/attributeChips';
 import { useToast } from '../shared/Toast';
 import { useLanguage } from '../../context/LanguageContext';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
@@ -426,7 +427,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
   const getBoundAttributes = (itemId: string) => {
       const item = resolveItem(itemId);
       if (!item || !item.attribute_ids) return [];
-      return attributes.filter((a: any) => item.attribute_ids.includes(a.id));
+      return offeredAttributes(attributes, newLine.attribute_value_ids).filter((a: any) => item.attribute_ids.includes(a.id));
   };
 
   const currentBoundAttrs = getBoundAttributes(newLine.item_id);

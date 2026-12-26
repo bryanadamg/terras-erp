@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import CalendarView from '../shared/CalendarView';
+import { offeredAttributes } from '../shared/attributeChips';
 import ManufacturingSearchBar from './ManufacturingSearchBar';
 import { ToolbarButton, TITLE_TONES, SearchField } from '../shared/shellTheme';
 import ExportExcelButton, { fetchAllRows, xlsDateTime } from '../shared/ExportExcelButton';
@@ -1475,7 +1476,7 @@ export default function ManufacturingOrdersTab({
                         {/* Attribute rows: label + dropdown */}
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                             <tbody>
-                                {(attributes || []).map((attr: any) => {
+                                {offeredAttributes(attributes, editAttrsModal.selected).map((attr: any) => {
                                     const currentVal = (attr.values || []).find((v: any) => editAttrsModal.selected.includes(v.id));
                                     return (
                                         <tr key={attr.id}>

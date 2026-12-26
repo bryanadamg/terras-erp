@@ -886,10 +886,10 @@ export default function BOMView({
                     pos={menuPos}
                     items={[
                         { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canEdit, onClick: () => { menuClose(); handleEditBOM(bom); } },
-                        { key: 'restore', label: t('bom_restore'), icon: 'bi-arrow-counterclockwise', hidden: !canEdit || bom.active, onClick: () => { menuClose(); onRestoreBOM(bom); } },
+                        { key: 'restore', label: t('restore'), icon: 'bi-arrow-counterclockwise', hidden: !canEdit || bom.active, onClick: () => { menuClose(); onRestoreBOM(bom); } },
                         {
                             key: 'delete', icon: 'bi-trash', danger: true,
-                            label: !bom.active || !canEdit ? t('delete') : canDelete ? t('bom_delete_or_archive') : t('bom_archive'),
+                            label: !bom.active || !canEdit ? t('delete') : canDelete ? t('delete_or_archive') : t('archive'),
                             hidden: !canDelete && !bom.active,
                             onClick: () => { menuClose(); onDeleteBOM(bom); },
                         },

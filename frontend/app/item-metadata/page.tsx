@@ -95,19 +95,19 @@ export default function ItemMetadataPage() {
         if (res.ok) refreshItemMetadata();
     };
 
-    const handleDeleteAttribute = async (id: string) => {
-        const confirmed = await confirm({
-            title: 'Delete Attribute', message: 'Are you sure you want to delete this attribute and all its values?',
-            confirmText: 'Delete', variant: 'danger',
-        });
-        if (!confirmed) return;
-        const res = await authFetch(`${API_BASE}/attributes/${id}`, { method: 'DELETE' });
-        if (res.ok) {
-            refreshItemMetadata();
-        } else {
-            const err = await res.json().catch(() => ({}));
-            showToast(err.detail || 'Failed to delete attribute', 'danger');
-        }
+    // The panel has already asked twice and shown what uses it.
+    const handleDeleteAttribute = async (attribute: any) => {
+        const res = await report(await authFetch(`${API_BASE}/attributes/${attribute.id}`, { method: 'DELETE' }), 'Failed to delete attribute');
+        if (res.ok) { showToast(`${attribute.name} deleted`, 'success'); refreshItemMetadata(); }
+        return res.ok;
+    };
+
+    const handleArchiveAttribute = async (attribute: any, archived: boolean) => {
+        const res = await report(await authFetch(`${API_BASE}/attributes/${attribute.id}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived }),
+        }), 'Failed to update attribute');
+        if (res.ok) { showToast(`${attribute.name} ${archived ? 'archived' : 'restored'}`, 'success'); refreshItemMetadata(); }
+        return res.ok;
     };
 
     const handleAddValue = async (attributeId: string, value: string) => {
@@ -150,6 +150,7 @@ export default function ItemMetadataPage() {
                 onCreateAttribute={handleCreateAttribute}
                 onUpdateAttribute={handleUpdateAttribute}
                 onDeleteAttribute={handleDeleteAttribute}
+                onArchiveAttribute={handleArchiveAttribute}
                 onAddValue={handleAddValue}
                 onUpdateValue={handleUpdateValue}
                 onDeleteValue={handleDeleteValue}

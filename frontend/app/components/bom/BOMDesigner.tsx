@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, memo } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useData } from '../../context/DataContext';
 import CodeConfigModal, { CodeConfig, buildCodeWithCounter } from '../shared/CodeConfigModal';
+import { offeredAttributes } from '../shared/attributeChips';
 import BOMAutomatorModal from './BOMAutomatorModal';
 import BOMConfirmModal, { BOMPlan, BOMPlanNode, BOMPlanLine } from './BOMConfirmModal';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
@@ -1233,8 +1234,8 @@ export default function BOMDesigner({
         // (a raw material, resolved as []) shows no dropdown, while an item not known
         // to either lookup (undefined) borrows the root item's attributes, as before.
         const allowed = getAttrIds(selCode) ?? getAttrIds(rootCode) ?? [];
-        return attributes.filter((a: any) => allowed.includes(a.id));
-    }, [attributes, getAttrIds, selectedNode?.item_code, rootBOM.item_code]);
+        return offeredAttributes(attributes, selectedNode?.attribute_value_ids).filter((a: any) => allowed.includes(a.id));
+    }, [attributes, getAttrIds, selectedNode?.item_code, selectedNode?.attribute_value_ids, rootBOM.item_code]);
 
     // How many measurement entries the selected node actually carries. Drives the
     // Clear button's enabled state — in sized mode the grid always renders every

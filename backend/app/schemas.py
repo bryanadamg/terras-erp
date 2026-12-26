@@ -38,12 +38,24 @@ class AttributeCreate(BaseModel):
     values: list[AttributeValueCreate] = []
 
 class AttributeUpdate(BaseModel):
-    name: str
+    name: str | None = None
+    archived: bool | None = None
+
+class AttributeUsageEntry(BaseModel):
+    label: str
+    count: int
+
+class AttributeUsageResponse(BaseModel):
+    """What deleting an attribute would do, for the delete/archive panel."""
+    used_by: list[AttributeUsageEntry]  # any → it can only be archived
+    value_count: int
+    item_count: int  # items it is assigned to; deleting unassigns it
 
 class AttributeResponse(AttributeCreate):
     id: UUID
     is_system: bool = False
     system_role: str | None = None
+    archived: bool = False
     values: list[AttributeValueResponse] = []
 
     class Config:

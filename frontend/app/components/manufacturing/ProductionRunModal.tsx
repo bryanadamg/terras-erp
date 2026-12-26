@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ModalWrapper from '../shared/ModalWrapper';
+import { offeredAttributes } from '../shared/attributeChips';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import { useData } from '../../context/DataContext';
 import NettingPlanTable, { useNettingPreview } from './NettingPlanTable';
@@ -127,7 +128,7 @@ function BomEntryRow({
     // so a run made to stock, with no SO to inherit them from, can still name them.
     const pickColor = !!selectedBom && item?.variant_type === 'color' && !entry.locked;
     const colorsAttr = pickColor ? attributes.find((a: any) => a.system_role === 'color') : null;
-    const freeAttributes = !selectedBom ? [] : attributes.filter((attr: any) => {
+    const freeAttributes = !selectedBom ? [] : offeredAttributes(attributes, entry.attributeValueIds).filter((attr: any) => {
         if (!attr.values?.length) return false;
         if (pickColor && attr.system_role === 'labdip_color') return false;
         if (!itemAttrIds.includes(String(attr.id)) && attr !== colorsAttr) return false;

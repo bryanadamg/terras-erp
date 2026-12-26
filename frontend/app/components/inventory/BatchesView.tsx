@@ -2,6 +2,7 @@
 
 import React, { Fragment, useEffect, useState, useRef } from 'react';
 import { useToast } from '../shared/Toast';
+import { offeredAttributes } from '../shared/attributeChips';
 import ModalWrapper from '../shared/ModalWrapper';
 import Pager from '../shared/Pager';
 import { centerTypeTabs } from '../shared/workCenterTree';
@@ -277,7 +278,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
   const createEffQty = createQty !== '' ? parseFloat(createQty) : (createDerivedQty ?? NaN);
   const createAttrs = React.useMemo(() => {
     const bound = new Set((createItem?.attribute_ids || []).map(String));
-    return attributes.filter((a: any) =>
+    return offeredAttributes(attributes).filter((a: any) =>
       a.system_role !== 'labdip_color'
       && (bound.has(String(a.id)) || a.system_role === 'combo' || a.system_role === 'color'));
   }, [createItem, attributes]);

@@ -13,6 +13,11 @@ import { VariantChip, colorHexFor } from './xpTheme';
  * views had grown their own copy of that if-chain, which is how the same value
  * started chipping as a colour on one screen and as a material on another.
  */
+/** Attributes to offer in a picker: the archived ones drop out, except where one of
+ *  their values is already picked — that row has to stay visible to be cleared. */
+export const offeredAttributes = (attributes: any[], pickedValueIds: string[] = []): any[] =>
+    (attributes || []).filter(a => !a.archived || (a.values || []).some((v: any) => pickedValueIds.includes(v.id)));
+
 export const attributeValueName = (attributes: any[], valId: string): string => {
     for (const attr of attributes || []) {
         const val = (attr.values || []).find((v: any) => v.id === valId);
