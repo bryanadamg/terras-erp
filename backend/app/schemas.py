@@ -1812,6 +1812,7 @@ class PurchaseOrderLineCreate(BaseModel):
     qty: float
     unit_price: float | None = None
     due_date: datetime | None = None
+    notes: str | None = None
     attribute_value_ids: list[UUID] = []
 
 class PurchaseOrderLineResponse(PurchaseOrderLineCreate):

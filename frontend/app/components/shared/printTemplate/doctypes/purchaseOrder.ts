@@ -102,6 +102,7 @@ const PO_LINES: RowSourceDef = {
         { field: 'item_name', label: 'Item' },
         { field: 'item_code', label: 'Item Code' },
         { field: 'attributes', label: 'Variant' },
+        { field: 'notes', label: 'Notes' },
         { field: 'qty', label: 'Qty' },
         { field: 'qty_value', label: 'Qty (number)', numeric: true },
         { field: 'uom', label: 'Unit' },
@@ -114,11 +115,12 @@ const PO_LINES: RowSourceDef = {
         rows: (ctx.doc?.lines || []).map((l: any, i: number) => ({
             _key: l.id ?? i,
             no: String(i + 1),
-            // Composite: bold item name, one line per variant value under it.
-            description: { title: l.itemName, lines: l.attrs },
+            // Composite: bold item name, one line per variant value under it, then its note.
+            description: { title: l.itemName, lines: l.notes ? [...l.attrs, l.notes] : l.attrs },
             item_name: l.itemName,
             item_code: l.item_code || '',
             attributes: l.attrs.join(' / '),
+            notes: l.notes || '',
             qty: `${Number(l.qty).toLocaleString('en-US')}  ${l.uom}`.trim(),
             qty_value: Number(l.qty),
             uom: l.uom,

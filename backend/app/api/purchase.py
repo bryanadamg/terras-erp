@@ -87,6 +87,7 @@ async def create_purchase_order(
             qty=line.qty,
             unit_price=line.unit_price,
             due_date=line.due_date,
+            notes=(line.notes or "").strip() or None,
         )
         if line.attribute_value_ids:
             attr_result = await db.execute(
@@ -165,6 +166,7 @@ async def update_purchase_order(
             qty=line.qty,
             unit_price=line.unit_price,
             due_date=line.due_date,
+            notes=(line.notes or "").strip() or None,
         )
         if line.attribute_value_ids:
             attr_result = await db.execute(
@@ -570,6 +572,7 @@ async def purchase_report_rows(
                 "prices_include_vat": bool(po.prices_include_vat and po.vat_percent is not None),
                 "amount": _net_amount(line.qty, price, po.vat_percent, po.prices_include_vat),
                 "due_date": line.due_date,
+                "notes": line.notes,
             })
         return rows
 
@@ -659,10 +662,10 @@ async def export_purchase_report(
     total = round(sum(r["amount"] or 0 for r in rows), 2)
     if kind == "lines":
         header = ["Order Date", "PO Number", "Status", "Supplier", "Item Code", "Item Name", "Category", "Variant",
-                  "Qty Ordered", "Qty Received", "UOM", "Unit Price", "Unit Price excl. VAT", "Amount excl. VAT", "Expected By"]
+                  "Qty Ordered", "Qty Received", "UOM", "Unit Price", "Unit Price excl. VAT", "Amount excl. VAT", "Expected By", "Notes"]
         body = ([local_cell(r["date"], zone), r["po_number"], r["status"], r["supplier"], r["item_code"], r["item_name"],
                  r["category"], r["variant"], r["qty"], r["qty_received"], r["uom"], r["unit_price"],
-                 r["unit_price_excl_vat"], r["amount"], r["due_date"]] for r in rows)
+                 r["unit_price_excl_vat"], r["amount"], r["due_date"], r["notes"]] for r in rows)
         return xlsx_response("PO Lines", header, body, "purchase-order-lines", footer=["Total"] + [None] * 12 + [total])
     header = ["Receipt Date", "PO Number", "Supplier", "Delivery Note", "Item Code", "Item Name", "Category", "Variant",
               "Warehouse", "Qty", "UOM", "Boxes", "Cones", "Drums", "Lot", "Supplier Lot",
