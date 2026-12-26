@@ -1,6 +1,8 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
 import { useConfirm } from '../../context/ConfirmContext';
+import { useLanguage } from '../../context/LanguageContext';
+import AttributeDeletePanel from './AttributeDeletePanel';
 import ModalWrapper from '../shared/ModalWrapper';
 import { Chip, XPActionButton, XP_BTN } from '../shared/xpTheme';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
@@ -46,7 +48,8 @@ interface Props {
     can: { create: boolean; edit: boolean; delete: boolean };
     onCreateAttribute: (p: any) => Promise<Response>;
     onUpdateAttribute: (id: string, name: string) => void;
-    onDeleteAttribute: (id: string) => void;
+    onDeleteAttribute: (attribute: any) => Promise<boolean>;
+    onArchiveAttribute: (attribute: any, archived: boolean) => Promise<boolean>;
     onAddValue: (attributeId: string, value: string) => void;
     onUpdateValue: (valueId: string, value: string) => void;
     onDeleteValue: (valueId: string) => void;
@@ -63,10 +66,13 @@ const nextNumber = (values: string[]) => {
 // capped each row at 8 value chips and routed every edit through a modal.
 export default function AttributesLibraryView({
     attributes, loading, can,
-    onCreateAttribute, onUpdateAttribute, onDeleteAttribute,
+    onCreateAttribute, onUpdateAttribute, onDeleteAttribute, onArchiveAttribute,
     onAddValue, onUpdateValue, onDeleteValue,
 }: Props) {
     const { confirm } = useConfirm();
+    const { t } = useLanguage();
+    const [showArchived, setShowArchived] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState<any>(null);
 
     const [search, setSearch] = useState('');
     const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -77,10 +83,14 @@ export default function AttributesLibraryView({
 
     const visible = (attributes || []).filter((a: any) => !HIDDEN_LIBRARY_ROLES.includes(a.system_role));
     const q = search.trim().toLowerCase();
-    const filtered = visible.filter((a: any) =>
+    const matching = visible.filter((a: any) =>
         !q || a.name.toLowerCase().includes(q)
         || (roleLabel(a.system_role) || '').toLowerCase().includes(q)
         || a.values.some((v: any) => v.value.toLowerCase().includes(q)));
+    // Archived ones fold away under their own row at the end; a search opens it.
+    const archived = matching.filter((a: any) => a.archived);
+    const archivedOpen = showArchived || !!q;
+    const filtered = [...matching.filter((a: any) => !a.archived), ...(archivedOpen ? archived : [])];
 
     // A just-created attribute is selected once the refresh brings it in; otherwise
     // keep the pick, falling back to the first row when it is filtered out/deleted.
@@ -127,7 +137,7 @@ export default function AttributesLibraryView({
     const handleDeleteValue = async (v: any) => {
         const ok = await confirm({
             title: 'Delete Value', variant: 'danger', confirmText: 'Delete',
-            message: `Delete value "${v.value}"? Blocked if it is used by any item, BOM, or stock.`,
+            message: `Delete value "${v.value}"? Blocked if any BOM, order, stock or recipe uses it.`,
         });
         if (ok) onDeleteValue(v.id);
     };
@@ -185,11 +195,11 @@ export default function AttributesLibraryView({
                 }
             >
                 {loading && <ColumnSkeleton />}
-                {!loading && filtered.length === 0 && <ColumnEmpty>{visible.length === 0 ? 'No attributes defined.' : 'No attributes match.'}</ColumnEmpty>}
+                {!loading && matching.length === 0 && <ColumnEmpty>{visible.length === 0 ? 'No attributes defined.' : 'No attributes match.'}</ColumnEmpty>}
                 {filtered.map((a: any) => (
                     <ColumnRow
                         key={a.id}
-                        icon="bi-tag"
+                        icon={a.archived ? 'bi-archive' : 'bi-tag'}
                         iconColor="#7f9db9"
                         label={a.name}
                         sub={roleLabel(a.system_role) ?? undefined}
@@ -203,6 +213,14 @@ export default function AttributesLibraryView({
                         }
                     />
                 ))}
+                {!q && archived.length > 0 && (
+                    <ColumnRow
+                        icon={showArchived ? 'bi-chevron-up' : 'bi-chevron-down'}
+                        iconColor="#888"
+                        label={`${t('attr_archived')} (${archived.length})`}
+                        onSelect={() => setShowArchived(!showArchived)}
+                    />
+                )}
             </ColumnPane>
 
             {/* ── Right: selected attribute ────────────────────────────────── */}
@@ -233,6 +251,7 @@ export default function AttributesLibraryView({
                             chips={
                                 <>
                                     {selected.is_system && <Chip tone={BROWSER_TONES.system} icon="bi-shield-lock" size="xs">System</Chip>}
+                                    {selected.archived && <Chip tone={BROWSER_TONES.system} icon="bi-archive" size="xs">{t('attr_archived')}</Chip>}
                                     {roleLabel(selected.system_role) && (
                                         <span style={{ fontSize: 11, color: '#555' }}>
                                             <i className="bi bi-link-45deg me-1" />Used by {roleLabel(selected.system_role)}
@@ -240,11 +259,21 @@ export default function AttributesLibraryView({
                                     )}
                                 </>
                             }
-                            actions={can.delete && !selected.is_system ? (
-                                <button type="button" className={XP_BTN} style={lvBtn('danger')} onClick={() => onDeleteAttribute(selected.id)}>
-                                    <i className="bi bi-trash me-1" />Delete Attribute
-                                </button>
-                            ) : undefined}
+                            actions={selected.is_system ? undefined : (
+                                <>
+                                    {selected.archived && can.edit && (
+                                        <button type="button" className={XP_BTN} style={lvBtn()} onClick={() => onArchiveAttribute(selected, false)}>
+                                            <i className="bi bi-arrow-counterclockwise me-1" />{t('restore')}
+                                        </button>
+                                    )}
+                                    {(can.delete || (can.edit && !selected.archived)) && (
+                                        <button type="button" className={XP_BTN} style={lvBtn('danger')} onClick={() => setDeleteTarget(selected)}>
+                                            <i className="bi bi-trash me-1" />
+                                            {!can.delete ? t('archive') : can.edit && !selected.archived ? t('delete_or_archive') : t('delete')}
+                                        </button>
+                                    )}
+                                </>
+                            )}
                         >
                             {selected.is_system && can.edit && (
                                 <span style={{ color: '#804800' }}>
@@ -318,6 +347,18 @@ export default function AttributesLibraryView({
                     </>
                 )}
             </DetailPane>
+
+            {deleteTarget && (
+                <AttributeDeletePanel
+                    key={deleteTarget.id}
+                    attribute={deleteTarget}
+                    canDelete={can.delete}
+                    canArchive={can.edit}
+                    onDelete={async () => { if (await onDeleteAttribute(deleteTarget)) setDeleteTarget(null); }}
+                    onArchive={async () => { if (await onArchiveAttribute(deleteTarget, true)) setDeleteTarget(null); }}
+                    onClose={() => setDeleteTarget(null)}
+                />
+            )}
 
             <ModalWrapper
                 isOpen={isModalOpen}

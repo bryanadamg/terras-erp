@@ -38,12 +38,24 @@ class AttributeCreate(BaseModel):
     values: list[AttributeValueCreate] = []
 
 class AttributeUpdate(BaseModel):
-    name: str
+    name: str | None = None
+    archived: bool | None = None
+
+class AttributeUsageEntry(BaseModel):
+    label: str
+    count: int
+
+class AttributeUsageResponse(BaseModel):
+    """What deleting an attribute would do, for the delete/archive panel."""
+    used_by: list[AttributeUsageEntry]  # any → it can only be archived
+    value_count: int
+    item_count: int  # items it is assigned to; deleting unassigns it
 
 class AttributeResponse(AttributeCreate):
     id: UUID
     is_system: bool = False
     system_role: str | None = None
+    archived: bool = False
     values: list[AttributeValueResponse] = []
 
     class Config:
@@ -143,6 +155,21 @@ class BOMItemLookupEntry(BaseModel):
 
 class BOMItemLookupResponse(BaseModel):
     matches: list[BOMItemLookupEntry]
+
+
+class BOMUsageOrder(BaseModel):
+    kind: str  # 'MO' | 'PR'
+    code: str
+    status: str
+
+
+class BOMUsageResponse(BaseModel):
+    """What deleting a BOM would do, for the delete/archive panel."""
+    orders: list[BOMUsageOrder]  # any → the BOM can only be archived
+    deleted_sub_boms: list[str]
+    kept_sub_boms: list[str]
+    parent_boms: list[str]
+    other_active_boms: list[str]
 
 
 class BOMCodeResolveRequest(BaseModel):
@@ -714,6 +741,9 @@ class PRMaterialRequirementItem(BaseModel):
     # non-null value is itself the "this line is a beam" signal on the pull sheet.
     ends: int | None = None
     attribute_value_ids: list[UUID]
+    # Library shade the component is needed in (the base dyed for a printed article).
+    color_code: str | None = None
+    color_name: str | None = None
     # Size bucket this requirement nets in — null = the unsized/generic pool. Netting
     # is size-aware, so a sized component yields one row per size and the rows are
     # only distinguishable by this.
@@ -771,6 +801,7 @@ class BookingReservedSO(BaseModel):
 
 
 class BookingStockRow(BaseModel):
+    variant_key: str = Field("", exclude=True)  # server-side match key; the shade is not in attribute_value_ids
     item_id: UUID
     item_code: str
     item_name: str
@@ -1812,6 +1843,7 @@ class PurchaseOrderLineCreate(BaseModel):
     qty: float
     unit_price: float | None = None
     due_date: datetime | None = None
+    notes: str | None = None
     attribute_value_ids: list[UUID] = []
 
 class PurchaseOrderLineResponse(PurchaseOrderLineCreate):
@@ -3158,9 +3190,8 @@ class DyeingRunUpdate(BaseModel):
 
     WO creation cuts run #1 empty (recipe only). Everything that describes the bath
     is typed here afterwards: the volume, the ropes, the speed, the load. Sending a
-    volume is what fills the bath, so this is also what moves a run to IN_PROGRESS
-    and freezes its dose sheet — the same act `/start` performs, reachable from the
-    screen where the run is set up.
+    volume freezes the dose sheet for the kartu celup; the run itself is started from
+    the dyeing monitor.
 
     Every field is optional and applied only when present: a correction to the rope
     count must not blank the operator's name.

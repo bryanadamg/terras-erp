@@ -36,9 +36,8 @@ from app.services import packing_service
 DYEING_CENTER_TYPES = ("DYEING", "CELUP")
 
 # The monitor's own clock state, read off the stamps and never off
-# `DyeingRun.status`: a bath configured in Dyeing Orders makes a run IN_PROGRESS
-# before anyone switches the machine on, and a run reads COMPLETED the moment its
-# WO closes while the clock may still be running. Values are STATUS_FAMILY keys.
+# `DyeingRun.status`: a run reads COMPLETED the moment its WO closes while the clock
+# may still be running. Values are STATUS_FAMILY keys.
 CLOCK_WAITING = "PENDING"
 CLOCK_RUNNING = "IN_PROGRESS"
 CLOCK_DONE = "COMPLETED"

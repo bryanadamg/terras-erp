@@ -1293,7 +1293,7 @@ async def _compute_booking_rows(db: AsyncSession) -> list:
     from app.models.bom import BOMSize
     from app.services.netting_service import (
         _sales_order_linked_prs, _output_committed, OPEN_SO_STATUSES,
-        SizeResolver, allocate_onhand, onhand_size_rows, token_from_snapshot,
+        SizeResolver, component_variants, allocate_onhand, onhand_size_rows, token_from_snapshot,
     )
 
     ONGOING = ("PENDING", "IN_PROGRESS", "DELIVERED")   # see netting_service.ONGOING
@@ -1319,6 +1319,7 @@ async def _compute_booking_rows(db: AsyncSession) -> list:
     demand: dict[tuple, dict] = defaultdict(lambda: {"total_required": 0.0, "contributions": []})
     supply: dict[tuple, dict] = defaultdict(lambda: {"total_incoming": 0.0, "contributions": [], "pos": []})
 
+    needed_variant = await component_variants(db, mo_rows)
     for mo in mo_rows:
         completed = sum(float(c.qty_completed) for c in mo.completions if not c.rejected)
         outstanding = float(mo.qty) - completed
@@ -1337,9 +1338,9 @@ async def _compute_booking_rows(db: AsyncSession) -> list:
             req = (outstanding * float(comp.percentage)) / 100 if comp.percentage else outstanding * float(comp.qty)
             if tol > 0:
                 req *= (1 + tol / 100)
-            attr_ids = sorted(str(a) for a in (comp.attribute_value_ids or []))
+            attr_ids, shade_id = needed_variant(mo, comp)
             comp_token = sizes.component_token(comp.item_id, mo_token)
-            key = (str(comp.item_id), ",".join(attr_ids), comp_token)
+            key = (str(comp.item_id), stock_service._generate_variant_key(attr_ids, shade_id), comp_token)
             d = demand[key]
             d["item_id"] = comp.item_id
             d["attr_ids"] = attr_ids
@@ -1466,6 +1467,7 @@ async def _compute_booking_rows(db: AsyncSession) -> list:
         required = data["total_required"]
         res_qty = reserved.get(key, 0.0)
         rows.append(BookingStockRow(
+            variant_key=attr_key,
             item_id=data["item_id"],
             item_code=item.code if item else str(data["item_id"]),
             item_name=item.name if item else str(data["item_id"]),

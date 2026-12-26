@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import CodeConfigModal, { CodeConfig, buildCodeWithCounter } from '../shared/CodeConfigModal';
+import { offeredAttributes } from '../shared/attributeChips';
 import { useToast } from '../shared/Toast';
 import { useLanguage } from '../../context/LanguageContext';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
@@ -210,7 +211,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
   // restores whatever rate was last entered instead of resetting to a default.
   const [vatEnabled, setVatEnabled] = useState(true);
 
-  const [newLine, setNewLine] = useState({ item_id: '', qty: 0, unit_price: '' as number | '', due_date: '', attribute_value_ids: [] as string[] });
+  const [newLine, setNewLine] = useState({ item_id: '', qty: 0, unit_price: '' as number | '', due_date: '', notes: '', attribute_value_ids: [] as string[] });
 
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [codeConfig, setCodeConfig] = useState<CodeConfig>({
@@ -261,7 +262,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       if (!newLine.item_id || newLine.qty <= 0) return;
       const line = { ...newLine, unit_price: newLine.unit_price === '' ? null : Number(newLine.unit_price) };
       setNewPO({ ...newPO, lines: [...newPO.lines, line] });
-      setNewLine({ item_id: '', qty: 0, unit_price: '', due_date: '', attribute_value_ids: [] });
+      setNewLine({ item_id: '', qty: 0, unit_price: '', due_date: '', notes: '', attribute_value_ids: [] });
   };
 
   const handleRemoveLine = (index: number) => {
@@ -283,6 +284,13 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       setNewPO(prev => ({
           ...prev,
           lines: prev.lines.map((l: any, i: number) => (i === index ? { ...l, unit_price } : l)),
+      }));
+  };
+
+  const handleLineNotesChange = (index: number, notes: string) => {
+      setNewPO(prev => ({
+          ...prev,
+          lines: prev.lines.map((l: any, i: number) => (i === index ? { ...l, notes } : l)),
       }));
   };
 
@@ -316,6 +324,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
               qty: Number(l.qty),
               unit_price: l.unit_price != null ? Number(l.unit_price) : '',
               due_date: l.due_date ? l.due_date.split('T')[0] : '',
+              notes: l.notes || '',
               attribute_value_ids: l.attribute_value_ids || [],
           })),
       });
@@ -418,7 +427,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
   const getBoundAttributes = (itemId: string) => {
       const item = resolveItem(itemId);
       if (!item || !item.attribute_ids) return [];
-      return attributes.filter((a: any) => item.attribute_ids.includes(a.id));
+      return offeredAttributes(attributes, newLine.attribute_value_ids).filter((a: any) => item.attribute_ids.includes(a.id));
   };
 
   const currentBoundAttrs = getBoundAttributes(newLine.item_id);
@@ -661,6 +670,10 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                                <i className="bi bi-plus-lg" style={{marginRight:3}}></i>{'Add'}
                            </button>
                        </div>
+                       <div className="col-12">
+                           <FieldLabel>Item Notes</FieldLabel>
+                           <input className="form-control" style={xpInput()} placeholder="Optional note for this item, printed under it on the PO" value={newLine.notes} onChange={e => setNewLine({...newLine, notes: e.target.value})} />
+                       </div>
                        {currentBoundAttrs.length > 0 && (
                            <div className="col-12 mt-1">
                                <div style={{background:'#ffffff',border:'1px solid #b0a898',padding:'4px 6px'}}>
@@ -682,13 +695,20 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                    <div>
                        {newPO.lines.map((line: any, idx) => (
                            <div key={idx} style={{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'3px 6px',background:lvZebra(idx),border:'1px solid #c0bdb5',marginBottom:2,fontFamily:xpFont,fontSize:'11px'}}>
-                               <div>
+                               <div style={{flex:1,minWidth:0,marginRight:10}}>
                                    <span style={{fontWeight:'bold'}}>{getItemName(line.item_id)}</span>
                                    <span style={{color:'#555',marginLeft:8,fontSize:'10px'}}>{getItemCode(line.item_id)}</span>
                                    {getItemUom(line.item_id) && <span style={{display:'inline-block',marginLeft:8,padding:'1px 6px',fontSize:'9px',fontWeight:'bold',background:'#dfe8f5',border:'1px solid #7f9db9',color:'#1a3d6b',borderRadius: CHIP_RADIUS,textTransform:'uppercase'}}>{getItemUom(line.item_id)}</span>}
                                    {getItemCatLabel(line.item_id) && <span style={{display:'inline-block',marginLeft:4,padding:'1px 6px',fontSize:'9px',fontWeight:'bold',background:'#f0e8d8',border:'1px solid #b8a060',color:'#6b4e1a',borderRadius: CHIP_RADIUS}}>{getItemCatLabel(line.item_id)}</span>}
                                    {line.due_date && <span style={{color:'#666',marginLeft:8,fontSize:'10px'}}><i className="bi bi-calendar2" style={{marginRight:3}}></i>{tzDate(line.due_date)}</span>}
                                    {(line.attribute_value_ids||[]).length>0 && <div style={{color:'#666',fontSize:'10px',fontStyle:'italic'}}>{(line.attribute_value_ids||[]).map(getAttributeValueName).join(', ')}</div>}
+                                   <input
+                                       style={xpInput({width:'100%', marginTop:2})}
+                                       placeholder="Notes"
+                                       aria-label="Item notes"
+                                       value={line.notes || ''}
+                                       onChange={e => handleLineNotesChange(idx, e.target.value)}
+                                   />
                                </div>
                                <div style={{display:'flex',alignItems:'center',gap:6}}>
                                    <span style={{color:'#555',fontSize:'10px'}}>@ Rp</span>
@@ -787,6 +807,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                                    <td style={{...tdBase,minWidth:200}}>
                                        <div style={{fontWeight:'bold'}}>{line.item_name || getItemName(line.item_id)}</div>
                                        <div style={{fontSize:'10px',color:'#666',marginBottom:3}}>{line.item_code || getItemCode(line.item_id)}</div>
+                                       {line.notes && <div style={{fontSize:'10px',color:'#666',fontStyle:'italic',marginBottom:3}}>{line.notes}</div>}
                                        {/* per-line warehouse; blank = the receipt's Receiving Warehouse */}
                                        <TreeSelect options={locPickerTreeOptions} value={receiptLineLocs[line.id] || ''}
                                            onChange={(val) => setReceiptLineLocs(prev => ({ ...prev, [line.id]: val }))}
@@ -1000,6 +1021,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                                                            <th style={{ ...subTh, textAlign: 'right' }}>Received</th>
                                                            <th style={{ ...subTh, textAlign: 'right' }}>Ordered</th>
                                                            <th style={subTh}>Status</th>
+                                                           {po.lines.some((l: any) => l.notes) && <th style={subTh}>Notes</th>}
                                                        </tr>
                                                    </thead>
                                                    <tbody>
@@ -1014,6 +1036,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                                                                    <td style={{ ...subTd, color: full ? '#2d7a2d' : '#b8860b', fontWeight: 'bold' }}>
                                                                        {full ? 'full' : 'short'}
                                                                    </td>
+                                                                   {po.lines.some((l: any) => l.notes) && <td style={{ ...subTd, whiteSpace: 'normal' }}>{line.notes || ''}</td>}
                                                                </tr>
                                                            );
                                                        })}

@@ -76,12 +76,14 @@ const LINES_ROWS: RowSourceDef = {
     label: 'PO lines',
     docTypes: [PO_LINES_REPORT_DOC],
     seedColumns: ['no', 'date', 'po_number', 'item_block', 'qty', 'amount'],
-    columns: [...LINE_COLUMNS, { field: 'received', label: 'Received' }, { field: 'status', label: 'Status' }],
+    columns: [...LINE_COLUMNS, { field: 'received', label: 'Received' }, { field: 'status', label: 'Status' }, { field: 'notes', label: 'Notes' }],
     resolve: (ctx) => ({
         rows: (ctx.doc?.rows || []).map((r: any, i: number) => ({
             ...rowOf(r, i, qty(r.qty, r.uom)),
             received: qty(r.qty_received, r.uom),
             status: r.status,
+            notes: r.notes || '',
+            item_block: { title: r.item_name, lines: [[r.item_code, r.variant].filter(Boolean).join(' · '), r.notes].filter(Boolean) },
         })),
     }),
 };

@@ -853,6 +853,8 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                     // later moment and must stay recordable after both.
                                                     const bathClosed = !!run.shade_result;
                                                     const bathFilled = !!run.started_at || run.volume_air_liters != null;
+                                                    // Setting a bath up is not running it: a shade waits for the start.
+                                                    const bathRan = !!run.started_at || !!run.completed_at;
                                                     return (
                                                         <tr key={run.id} style={lvSubRow(ri)}>
                                                             <td style={{ ...subTd, fontWeight: 'bold' }}>
@@ -900,13 +902,13 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                                     />
                                                                 )}
                                                                 <XPActionButton
-                                                                    tone={!bathClosed && bathFilled && canShade(run) ? 'primary' : 'neutral'}
+                                                                    tone={!bathClosed && bathRan && canShade(run) ? 'primary' : 'neutral'}
                                                                     icon={bathClosed || !canShade(run) ? 'bi-eye' : 'bi-eyedropper'}
                                                                     title={bathClosed || !canShade(run)
                                                                         ? 'View the bath, its dose sheet and the chemicals used'
-                                                                        : bathFilled
+                                                                        : bathRan
                                                                             ? 'Record the shade result and close this bath'
-                                                                            : 'No bath recorded yet — configure the run first'}
+                                                                            : 'This bath has not started yet. Start it on the Dyeing Monitor first'}
                                                                     onClick={() => handleOpenShade(run)}
                                                                 />
                                                             </td>
@@ -1223,7 +1225,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                 WO's open bath; every bath is reachable in the expanded row. */}
                                             {sum.open ? (
                                                 <XPActionButton
-                                                    tone={canShade(sum.open) ? 'primary' : 'neutral'}
+                                                    tone={canShade(sum.open) && sum.open.started_at ? 'primary' : 'neutral'}
                                                     icon={canShade(sum.open) ? 'bi-eyedropper' : 'bi-eye'}
                                                     title={canShade(sum.open)
                                                         ? `Record the shade result for bath #${sum.open.run_number}`

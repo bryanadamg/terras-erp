@@ -54,6 +54,7 @@ def test_purchase_order_crud(client, auth_headers):
                         "qty": 10.0,
                         "unit_price": 5.0,
                         "due_date": "2026-04-01T00:00:00",
+                        "notes": " cone 1.5 kg ",
                         "attribute_value_ids": [],
                     }
                 ],
@@ -67,7 +68,18 @@ def test_purchase_order_crud(client, auth_headers):
         assert po_data["prices_include_vat"] is True
         assert "status" in po_data
         assert len(po_data["lines"]) >= 1
+        assert po_data["lines"][0]["notes"] == "cone 1.5 kg"
         po_id = po_data["id"]
+
+        # An edit rewrites the lines, so the item note has to travel with them.
+        resp = client.put(f"/api/purchase-orders/{po_id}", json={
+            "po_number": po_number, "supplier_id": supplier_id, "prices_include_vat": True,
+            "lines": [{"item_id": item_id, "qty": 10.0, "unit_price": 5.0, "notes": "cone 2 kg"}],
+        }, headers=auth_headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["lines"][0]["notes"] == "cone 2 kg"
+        report = client.get("/api/purchase-orders/report/lines", params={"search": po_number}, headers=auth_headers)
+        assert [r["notes"] for r in report.json()["items"]] == ["cone 2 kg"]
 
         # 3. GET /api/purchase-orders — our PO should appear
         resp = client.get("/api/purchase-orders", headers=auth_headers)

@@ -624,6 +624,8 @@ async def build_queue(
     sizes = await netting_service.SizeResolver.create(db)
     await sizes.load_items(db, {c.item_id for c in all_comps})
 
+    needed_variant = await netting_service.component_variants(db, all_mos)
+
     # --- resolve each WO's step materials ----------------------------------
     resolved: list[dict] = []
     for w in wos:
@@ -639,7 +641,7 @@ async def build_queue(
             mats.append({
                 "comp": c,
                 "required": req,
-                "variant_key": _generate_variant_key(list(c.attribute_value_ids or [])),
+                "variant_key": _generate_variant_key(*needed_variant(mo, c)),
                 "size_token": sizes.component_token(c.item_id, mo_size),
                 "is_beam": str(c.item_id) in beam_ids,
                 "staged": staged.get((str(w.id), str(c.item_id)), 0.0),
@@ -666,7 +668,7 @@ async def build_queue(
             mats.append({
                 "comp": c,
                 "required": req,
-                "variant_key": _generate_variant_key(list(c.attribute_value_ids or [])),
+                "variant_key": _generate_variant_key(*needed_variant(mo, c)),
                 "size_token": sizes.component_token(c.item_id, mo_size),
                 "is_beam": str(c.item_id) in beam_ids,
                 "staged": 0.0,   # nothing can be staged without a WO to stage it to
@@ -760,7 +762,7 @@ async def build_queue(
                     "item_code": c.item.code if c.item else None,
                     "item_name": c.item.name if c.item else None,
                     "uom": c.item.uom if c.item else None,
-                    "attribute_value_ids": [str(v) for v in (c.attribute_value_ids or [])],
+                    "attribute_value_ids": needed_variant(mo, c)[0],
                     "required_qty": m["required"], "staged_qty": m["mounted_kg"],
                     "on_hand_qty": m["store_free_kg"], "allocated_qty": m["store_kg"],
                     "shortfall_qty": max(0.0, m["required"] - m["mounted_kg"] - m["store_kg"]),
@@ -785,7 +787,7 @@ async def build_queue(
                 # The component's OWN variant — the values `variant_key` is built from,
                 # so the panel's Free pool / Allocated figures can be read against the
                 # bucket they were actually drawn from.
-                "attribute_value_ids": [str(v) for v in (c.attribute_value_ids or [])],
+                "attribute_value_ids": needed_variant(mo, c)[0],
                 "size_label": sizes.label_for_token(m["size_token"]),
                 "required_qty": m["required"],
                 "staged_qty": m["staged"],

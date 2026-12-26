@@ -17,7 +17,7 @@ from app.models.size import Size
 from sqlalchemy.orm import aliased
 from app.models.color import Color
 from app.models.production_run import ProductionRun, PRBomEntry
-from app.models.manufacturing import ManufacturingOrder, MODependency
+from app.models.manufacturing import ManufacturingOrder, MOCompletion, MODependency
 from app.models.work_order import WorkOrder
 from app.models.routing import WorkCenter
 from app.models.batch import Batch
@@ -1285,14 +1285,52 @@ async def _check_line_edits(db: AsyncSession, so_id, lines: list) -> list:
         )).scalars().first()
         if held:
             raise HTTPException(status_code=400, detail=f"Line {n}: stock is allocated in the old colour; release it before changing the colour")
-        moves.append(([uuid.UUID(m["mo_id"]) for m in prog["mos"]], line, old_attrs - new_attrs, new_attrs - old_attrs))
+        roots = [uuid.UUID(m["mo_id"]) for m in prog["mos"]]
+        bases = await dyed_bases(db, f"Line {n}", roots, prev[2], prev[3])
+        moves.append((roots + bases, line, old_attrs - new_attrs, new_attrs - old_attrs))
     return moves
+
+
+async def dyed_bases(db: AsyncSession, label: str, root_ids: list, color_id, labdip_code) -> list:
+    """The component MOs made in these orders' colour (the base dyed for a printed article,
+    see mrp_service.inherited_shade). Refuses once one is being dyed, or when another
+    order needs it in the old colour."""
+    bases = (await db.execute(
+        select(ManufacturingOrder.id, ManufacturingOrder.code).distinct()
+        .join(MODependency, MODependency.required_mo_id == ManufacturingOrder.id)
+        .where(
+            MODependency.dependent_mo_id.in_(root_ids),
+            or_(ManufacturingOrder.color_id.isnot(None), ManufacturingOrder.labdip_variant_code.isnot(None)),
+            ManufacturingOrder.color_id.is_not_distinct_from(color_id),
+            ManufacturingOrder.labdip_variant_code.is_not_distinct_from(labdip_code or None),
+        )
+    )).all()
+    if not bases:
+        return []
+    ids = [b.id for b in bases]
+    begun = (await db.execute(
+        select(WorkOrder.id).join(WorkCenter, WorkCenter.id == WorkOrder.work_center_id).where(
+            WorkOrder.manufacturing_order_id.in_(ids), WorkOrder.status.notin_(("PENDING", "CANCELLED")),
+            WorkCenter.center_type.in_(so_fulfilment_service.DYE_CENTER_TYPES),
+        ).limit(1)
+    )).first() or (await db.execute(
+        select(MOCompletion.id).where(MOCompletion.mo_id.in_(ids), MOCompletion.rejected.is_(False)).limit(1)
+    )).first()
+    if begun:
+        raise HTTPException(status_code=400, detail=f"{label}: dyeing has started on {bases[0].code}, so its colour can't change")
+    shared = (await db.execute(
+        select(MODependency.dependent_mo_id).where(
+            MODependency.required_mo_id.in_(ids), MODependency.dependent_mo_id.notin_(root_ids)).limit(1)
+    )).first()
+    if shared:
+        raise HTTPException(status_code=400, detail=f"{label}: {bases[0].code} is dyed for another order line too, so its colour can't change")
+    return ids
 
 
 async def _move_shade(db: AsyncSession, mo_ids: list, color_id, labdip_code, dropped: set, added: set) -> None:
     """Re-shade a line's root MOs (colour code + Colors attribute), the PR entries they
     were made from, and re-pick the planned recipe on their not-yet-started dyeing WOs.
-    Only roots carry the shade; greige and beams below them are undyed."""
+    `mo_ids` also holds the dyed bases of a printed line; greige and beams are undyed."""
     from app.api.work_orders import _match_recipe_by_color
     recipe = await _match_recipe_by_color(db, color_id)
     added_vals = (await db.execute(select(AttributeValue).filter(AttributeValue.id.in_(added)))).scalars().all() if added else []
@@ -1301,7 +1339,7 @@ async def _move_shade(db: AsyncSession, mo_ids: list, color_id, labdip_code, dro
         .filter(ManufacturingOrder.id.in_(mo_ids))
     )).unique().scalars().all()
     for mo in mos:
-        if mo.production_run_id:
+        if mo.production_run_id and not mo.is_shared_component:
             entries = (await db.execute(select(PRBomEntry).where(
                 PRBomEntry.pr_id == mo.production_run_id,
                 PRBomEntry.bom_id == mo.bom_id,

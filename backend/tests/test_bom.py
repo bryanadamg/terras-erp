@@ -92,3 +92,112 @@ def test_bom_search_finds_finished_goods_using_raw_material(client, auth_headers
     assert codes("WU-YARN", False) == {"BOM-WU-BEAM", "BOM-WU-GRG", "BOM-WU-OTHER"}
     assert codes("WU-YARN", True) == {"BOM-WU-GRG", "BOM-WU-OTHER"}
     assert codes("Wherused Polyester", True) == {"BOM-WU-GRG", "BOM-WU-OTHER"}
+
+
+def test_deleting_a_bom_names_the_order_using_it_and_keeps_used_sub_boms(client, auth_headers):
+    """The refusal says which orders hold the recipe, and a parent nobody has produced
+    can go even though its sub-assembly is already on an order."""
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    for code in ("RAW", "BASE", "TOP"):
+        r = client.post("/api/items", json={"code": f"{code}-{tag}", "name": f"{code} {tag}", "uom": "kg"}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+
+    def bom(code, item, comp):
+        r = client.post("/api/boms", json={
+            "code": f"{code}-{tag}", "item_code": f"{item}-{tag}", "qty": 1,
+            "lines": [{"item_code": f"{comp}-{tag}", "qty": 1, "percentage": 100.0}],
+        }, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    base, spare = bom("B-BASE", "BASE", "RAW"), bom("B-SPARE", "BASE", "RAW")
+    top = bom("B-TOP", "TOP", "BASE")
+    pr = client.post("/api/production-runs", json={
+        "code": f"PR-{tag}", "bom_entries": [{"bom_id": base, "total_qty": 5.0}],
+    }, headers=auth_headers)
+    assert pr.status_code == 200, pr.text
+
+    refused = client.delete(f"/api/boms/{base}", headers=auth_headers)
+    assert refused.status_code == 400
+    assert f"B-BASE-{tag}" in refused.json()["detail"] and f"PR-{tag}" in refused.json()["detail"]
+
+    gone = client.delete(f"/api/boms/{top}", headers=auth_headers)
+    assert gone.status_code == 200, gone.text
+    assert client.get(f"/api/boms/{top}/tree", headers=auth_headers).status_code == 404
+    for kept in (base, spare):
+        assert client.get(f"/api/boms/{kept}/tree", headers=auth_headers).status_code == 200
+
+
+def test_bom_usage_plan_and_archive(client, auth_headers):
+    """The panel's plan says what DELETE then does, and an archived BOM leaves every
+    picker and the explosion while its orders keep it."""
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    for code in ("RAW", "BASE", "TOP", "OTHER"):
+        r = client.post("/api/items", json={"code": f"{code}-{tag}", "name": f"{code} {tag}", "uom": "kg"}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+
+    def bom(code, item, comp):
+        r = client.post("/api/boms", json={
+            "code": f"{code}-{tag}", "item_code": f"{item}-{tag}", "qty": 1,
+            "lines": [{"item_code": f"{comp}-{tag}", "qty": 1, "percentage": 100.0}],
+        }, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        return r.json()["id"], r.json()["item_id"]
+
+    def usage(bom_id):
+        r = client.get(f"/api/boms/{bom_id}/usage", headers=auth_headers)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def run(code, bom_id):
+        r = client.post("/api/production-runs", json={
+            "code": f"{code}-{tag}", "bom_entries": [{"bom_id": bom_id, "total_qty": 5.0, "force_create": True}],
+        }, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        mos = r.json()["manufacturing_orders"]
+        assert bom_id in {m["bom_id"] for m in mos}
+        return mos
+
+    base, base_item = bom("B-BASE", "BASE", "RAW")
+    top, _ = bom("B-TOP", "TOP", "BASE")
+
+    # Nothing has used either yet: deleting the top would take the base with it.
+    plan = usage(top)
+    assert plan["orders"] == [] and plan["deleted_sub_boms"] == [f"B-BASE-{tag}"]
+    # A second parent makes the base shared, so it would stay.
+    other, _ = bom("B-OTHER", "OTHER", "BASE")
+    plan = usage(top)
+    assert plan["deleted_sub_boms"] == [] and plan["kept_sub_boms"] == [f"B-BASE-{tag}"]
+    assert usage(base)["parent_boms"] == [f"B-OTHER-{tag}", f"B-TOP-{tag}"]
+
+    run("PRA", top)
+    plan = usage(top)
+    assert {"kind": "PR", "code": f"PRA-{tag}", "status": "PENDING"} in plan["orders"]
+    assert client.delete(f"/api/boms/{top}", headers=auth_headers).status_code == 400
+
+    # Archive the base: only `active` changes.
+    r = client.put(f"/api/boms/{base}", json={"active": False}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["active"] is False and len(r.json()["lines"]) == 1
+
+    def listed(path, **params):
+        rows = client.get(path, params=params, headers=auth_headers).json()
+        return {b["id"] for b in (rows["items"] if isinstance(rows, dict) else rows)}
+
+    assert base not in listed("/api/boms", item_ids=base_item, active="true")
+    assert base in listed("/api/boms", item_ids=base_item)  # its orders still resolve it
+    assert base not in listed("/api/boms/summary", search=f"B-BASE-{tag}", active="true")
+    assert base in listed("/api/boms/summary", search=f"B-BASE-{tag}", active="false")
+    found = client.post("/api/boms/lookup-by-items", json={"item_codes": [f"BASE-{tag}"]}, headers=auth_headers)
+    assert found.json()["matches"] == []
+    tree = client.get(f"/api/boms/{top}/tree", headers=auth_headers).json()
+    assert tree["lines"][0]["sub_bom"] is None
+
+    # A new run no longer makes the base; restoring brings it back.
+    assert base not in {m["bom_id"] for m in run("PRB", other)}
+    client.put(f"/api/boms/{base}", json={"active": True}, headers=auth_headers)
+    assert base in {m["bom_id"] for m in run("PRC", other)}

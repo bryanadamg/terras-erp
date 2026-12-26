@@ -46,10 +46,10 @@ def test_a_closed_wo_closes_a_bath_nobody_closed():
     assert svc.derive_status(_run(), "COMPLETED") == "COMPLETED"
 
 
-def test_a_recorded_bath_is_in_progress():
+def test_only_a_start_puts_a_batch_in_progress():
     assert svc.derive_status(_run(started_at=NOW), "IN_PROGRESS") == "IN_PROGRESS"
-    # A volume back-filled without a Start counts: the vessel is full.
-    assert svc.derive_status(_run(volume=950), "IN_PROGRESS") == "IN_PROGRESS"
+    # A bath set up for the kartu celup is paperwork, not a running vessel.
+    assert svc.derive_status(_run(volume=950), "IN_PROGRESS") == "PENDING"
 
 
 def test_a_bath_with_nothing_recorded_is_pending():
@@ -58,10 +58,9 @@ def test_a_bath_with_nothing_recorded_is_pending():
 
 
 def test_colour_matching_sits_between_pending_and_the_bath():
-    """The phase before the machine runs. A recorded bath takes the batch straight
-    past it — matching is over the moment the vessel is filled."""
+    """The phase before the machine runs, whether or not the bath is already set up."""
     assert svc.derive_status(_run(color_matching_at=NOW), "IN_PROGRESS") == "COLOR_MATCHING"
-    assert svc.derive_status(_run(color_matching_at=NOW, volume=950), "IN_PROGRESS") == "IN_PROGRESS"
+    assert svc.derive_status(_run(color_matching_at=NOW, volume=950), "IN_PROGRESS") == "COLOR_MATCHING"
     assert svc.derive_status(_run(color_matching_at=NOW, started_at=NOW), "IN_PROGRESS") == "IN_PROGRESS"
 
 

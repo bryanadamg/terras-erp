@@ -12,8 +12,9 @@ from app.models.size import Size
 from app.models.item import Item
 from app.models.location import Location
 from app.models.routing import WorkCenter, Operation
-from app.models.production_run import PRBomEntrySize
-from app.schemas import BOMCreate, BOMUpdate, BOMResponse, BOMLookupResponse, BOMSummaryResponse, BOMSummaryPageResponse, BOMTreeResponse, SizeResponse, BOMAutomatorProfileCreate, BOMAutomatorProfileResponse, BOMCodeResolveRequest, BOMCodeResolveResponse, BOMItemLookupRequest, BOMItemLookupResponse, BOMItemLookupEntry
+from app.models.manufacturing import ManufacturingOrder
+from app.models.production_run import PRBomEntry, PRBomEntrySize, ProductionRun
+from app.schemas import BOMCreate, BOMUpdate, BOMResponse, BOMLookupResponse, BOMSummaryResponse, BOMSummaryPageResponse, BOMTreeResponse, SizeResponse, BOMAutomatorProfileCreate, BOMAutomatorProfileResponse, BOMCodeResolveRequest, BOMCodeResolveResponse, BOMItemLookupRequest, BOMItemLookupResponse, BOMItemLookupEntry, BOMUsageResponse
 from app.models.auth import User, BOMAutomatorProfile
 from app.api.auth import get_current_user, require_permission, require_any_permission
 from app.services import audit_service, stock_service, work_center_service
@@ -123,7 +124,7 @@ async def lookup_boms_by_items(
     BOMs, so it can't see the BOM of an item that is a component elsewhere — exactly
     the shared sub-assemblies (beams, greige) whose recipe is reused across variants.
 
-    ALL BOMs are returned for each item, oldest first — an item legitimately owns
+    ALL active BOMs are returned for each item, oldest first — an item legitimately owns
     several (one per combo, plus possibly a combo-less one shared across every
     variant). The caller picks by variant; collapsing to one here would make a
     RED greige recipe get silently reused for BLUE.
@@ -136,7 +137,7 @@ async def lookup_boms_by_items(
         select(BOM)
         .join(Item, BOM.item_id == Item.id)
         .options(joinedload(BOM.item), selectinload(BOM.attribute_values))
-        .where(Item.code.in_(codes))
+        .where(Item.code.in_(codes), BOM.active.is_(True))
         .order_by(BOM.created_at.asc())
     )
     return BOMItemLookupResponse(matches=[
@@ -402,6 +403,7 @@ async def get_boms(
     ids: str | None = Query(None, description="Comma-separated BOM ids"),
     item_ids: str | None = Query(None, description="Comma-separated produced-item ids — every BOM of those items"),
     search: str | None = Query(None, description="BOM code, or produced item code/name"),
+    active: bool | None = Query(None, description="true: in use only, false: archived only"),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_any_permission("bom.view", "manufacturing_order.view", "production_run.view", "work_order.view")),
 ):
@@ -419,6 +421,8 @@ async def get_boms(
         selectinload(BOM.operations),
         selectinload(BOM.sizes).joinedload(BOMSize.size),
     ).where(*_bom_filters(ids, item_ids, search))
+    if active is not None:
+        query = query.where(BOM.active.is_(active))
     query = query.order_by(BOM.created_at.desc()).offset(skip)
     if limit is not None:
         query = query.limit(limit)
@@ -462,6 +466,7 @@ async def get_boms_lookup(
 async def get_boms_summary(
     search: str = Query(""),
     root_only: bool = Query(False),
+    active: bool | None = Query(None, description="true: in use only, false: archived only"),
     window: PageWindow = Depends(PageParams(default_size=50)),
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_any_permission("bom.view", "manufacturing_order.view", "production_run.view", "work_order.view")),
@@ -498,6 +503,8 @@ async def get_boms_summary(
         ))
     if root_only:
         where.append(BOM.item_id.not_in(sub_item_ids_sq))
+    if active is not None:
+        where.append(BOM.active.is_(active))
 
     count_q = select(func.count(BOM.id))
     if where:
@@ -593,7 +600,9 @@ async def _load_bom_subtree(bom_id: str, db: AsyncSession, visited: set) -> any:
         cand_result = await db.execute(
             select(BOM)
             .options(selectinload(BOM.attribute_values))
-            .filter(BOM.item_id.in_(line_item_ids))
+            # Active only, like the explosion (mrp_service): an archived recipe is not
+            # what an order would build this line from.
+            .filter(BOM.item_id.in_(line_item_ids), BOM.active.is_(True))
             .order_by(BOM.created_at.desc())
         )
         for cand in cand_result.scalars().all():
@@ -715,6 +724,7 @@ async def update_bom(
         "celup_panjang_tarikan", "celup_panjang_tarikan_bandul_1kg",
         "celup_panjang_tarikan_bandul_9kg",
     ]
+    was_active = bom.active
     # An explicit null clears a nullable column (unset Machine/Customer, a blank
     # spec) — skipping it kept the old value, as item edit did before 006dc310.
     # Fields the client didn't send, and NOT NULL columns, are left alone.
@@ -837,14 +847,15 @@ async def update_bom(
         for bl in updated_bom.lines
     ]
 
+    verb = "Updated" if was_active == updated_bom.active else "Restored" if updated_bom.active else "Archived"
     await audit_service.log_activity(
         db,
         user_id=current_user.id,
         action="UPDATE",
         entity_type="BOM",
         entity_id=str(updated_bom.id),
-        details=f"Updated BOM {updated_bom.code}",
-        changes={"lines": [before_lines, after_lines]},
+        details=f"{verb} BOM {updated_bom.code}",
+        changes={"lines": [before_lines, after_lines], "active": [was_active, updated_bom.active]},
     )
 
     await _sync_beam_ends(db, updated_bom)
@@ -888,9 +899,31 @@ async def _collect_bom_tree(db: AsyncSession, root_id: _uuid.UUID):
     return visited, order, children_map
 
 
-async def _find_shared_sub_boms(db: AsyncSession, all_ids: set, sub_ids: list, children_map: dict) -> set:
+async def _bom_users(db: AsyncSession, bom_ids: list) -> dict:
+    """bom_id -> the production runs and manufacturing orders made from it, whatever
+    their status: a finished order keeps its recipe too, so the FK holds."""
+    users: dict = {}
+    for kind, q in (
+        ("MO", select(ManufacturingOrder.bom_id, ManufacturingOrder.code, ManufacturingOrder.status)
+            .where(ManufacturingOrder.bom_id.in_(bom_ids)).order_by(ManufacturingOrder.created_at.desc())),
+        ("PR", select(PRBomEntry.bom_id, ProductionRun.code, ProductionRun.status)
+            .join(ProductionRun, ProductionRun.id == PRBomEntry.pr_id)
+            .where(PRBomEntry.bom_id.in_(bom_ids)).order_by(ProductionRun.created_at.desc())),
+        ("PR", select(ProductionRun.bom_id, ProductionRun.code, ProductionRun.status)
+            .where(ProductionRun.bom_id.in_(bom_ids)).order_by(ProductionRun.created_at.desc())),
+    ):
+        for bom_id, code, status in (await db.execute(q)).all():
+            orders = users.setdefault(bom_id, [])
+            order = {"kind": kind, "code": code, "status": status}
+            if order not in orders:
+                orders.append(order)
+    return users
+
+
+async def _find_shared_sub_boms(db: AsyncSession, all_ids: set, sub_ids: list, children_map: dict, in_use: set) -> set:
     """Among sub_ids (candidates for cascade delete), find those still referenced by a BOMLine
-    belonging to a BOM outside the delete tree (all_ids) — these must be preserved.
+    belonging to a BOM outside the delete tree (all_ids), or whose item has a recipe some
+    order was made from (in_use) — these must be preserved.
     Preservation propagates down: a preserved BOM still needs its own sub-BOMs."""
     if not sub_ids:
         return set()
@@ -903,7 +936,9 @@ async def _find_shared_sub_boms(db: AsyncSession, all_ids: set, sub_ids: list, c
     cand_rows = await db.execute(select(BOM.id, BOM.item_id).filter(BOM.id.in_(sub_ids)))
     cand_item_map = {bid: iid for bid, iid in cand_rows.all()}
 
-    preserved: set = {bid for bid in sub_ids if cand_item_map.get(bid) in external_item_ids}
+    # By item, not by BOM: an item still being produced keeps all of its recipes.
+    kept_item_ids = external_item_ids | {cand_item_map.get(bid) for bid in in_use}
+    preserved: set = {bid for bid in sub_ids if cand_item_map.get(bid) in kept_item_ids}
 
     def propagate(node_id):
         for child in children_map.get(node_id, []):
@@ -917,6 +952,51 @@ async def _find_shared_sub_boms(db: AsyncSession, all_ids: set, sub_ids: list, c
     return preserved
 
 
+async def _delete_plan(db: AsyncSession, bom: BOM):
+    """What deleting this BOM would do: (orders blocking it, BOM ids that go with it —
+    children before parent, itself last — and sub-BOM ids that stay). The panel shows
+    this plan and DELETE carries it out, so the two can't disagree."""
+    all_ids, sub_ids, children_map = await _collect_bom_tree(db, bom.id)
+    users = await _bom_users(db, [bom.id, *sub_ids])
+    # Sub-BOMs still needed by a BOM outside this tree (shared, e.g. greige base), or
+    # already used by an order, are preserved
+    preserved = await _find_shared_sub_boms(
+        db, all_ids, sub_ids, children_map, {bid for bid in sub_ids if bid in users}
+    )
+    return users.get(bom.id, []), [bid for bid in sub_ids if bid not in preserved] + [bom.id], preserved
+
+
+@router.get("/boms/{bom_id}/usage", response_model=BOMUsageResponse)
+async def get_bom_usage(
+    bom_id: _uuid.UUID,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_any_permission('bom.delete', 'bom.edit')),
+):
+    """What stands in the way of deleting a BOM, and what goes with it."""
+    bom = await db.get(BOM, bom_id)
+    if not bom:
+        raise HTTPException(status_code=404, detail="BOM not found")
+    orders, to_delete, preserved = await _delete_plan(db, bom)
+
+    async def codes(*where) -> list[str]:
+        return list((await db.execute(select(BOM.code).where(*where).order_by(BOM.code))).scalars())
+
+    return {
+        "orders": orders,
+        "deleted_sub_boms": await codes(BOM.id.in_(to_delete[:-1])),
+        "kept_sub_boms": await codes(BOM.id.in_(preserved)),
+        # Recipes that would lose this level: a BOM line names an item, not a BOM, so
+        # nothing blocks the delete and new orders would just stop making the component.
+        "parent_boms": await codes(
+            BOM.active.is_(True), BOM.id != bom.id,
+            BOM.id.in_(select(BOMLine.bom_id).where(BOMLine.item_id == bom.item_id)),
+        ) if bom.active else [],
+        "other_active_boms": await codes(
+            BOM.active.is_(True), BOM.id != bom.id, BOM.item_id == bom.item_id,
+        ),
+    }
+
+
 @router.delete("/boms/{bom_id}")
 async def delete_bom(bom_id: str, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(require_permission('bom.delete'))):
     result = await db.execute(select(BOM).filter(BOM.id == bom_id))
@@ -924,12 +1004,17 @@ async def delete_bom(bom_id: str, db: AsyncSession = Depends(get_async_db), curr
     if not bom:
         raise HTTPException(status_code=404, detail="BOM not found")
 
-    # Collect all descendant BOM IDs (deepest first), then append root
-    all_ids, sub_ids, children_map = await _collect_bom_tree(db, bom.id)
-
-    # Sub-BOMs still needed by a BOM outside this tree (shared, e.g. greige base) are preserved
-    preserved = await _find_shared_sub_boms(db, all_ids, sub_ids, children_map)
-    to_delete = [bid for bid in sub_ids if bid not in preserved] + [bom.id]  # children before parent
+    orders, to_delete, preserved = await _delete_plan(db, bom)
+    if orders:
+        codes = [o["code"] for o in orders]
+        more = f" and {len(codes) - 5} more" if len(codes) > 5 else ""
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"BOM {bom.code} can't be deleted because it is used by {', '.join(codes[:5])}{more}. "
+                "Archive it instead: it leaves the pickers and those orders keep it."
+            ),
+        )
 
     deleted_sub_count = len(to_delete) - 1
     kept_count = len(preserved)
@@ -949,7 +1034,7 @@ async def delete_bom(bom_id: str, db: AsyncSession = Depends(get_async_db), curr
         await db.rollback()
         raise HTTPException(
             status_code=400,
-            detail="Cannot delete BOM tree because one or more BOMs are referenced by active Work Orders or Manufacturing Orders. Please complete or delete those first."
+            detail=f"BOM {deleted_code} can't be deleted because another record still uses it or one of its sub-BOMs."
         )
 
     await audit_service.log_activity(
@@ -965,7 +1050,7 @@ async def delete_bom(bom_id: str, db: AsyncSession = Depends(get_async_db), curr
 
     message = f"BOM and {deleted_sub_count} sub-BOM(s) deleted"
     if kept_count:
-        message += f" ({kept_count} shared sub-BOM(s) kept)"
+        message += f" ({kept_count} sub-BOM(s) kept, still used elsewhere)"
     return {"status": "success", "message": message, "kept_shared": kept_count}
 
 

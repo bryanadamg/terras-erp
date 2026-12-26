@@ -1,7 +1,8 @@
 'use client';
 
-import React, { Fragment, useState, useRef } from 'react';
+import React, { Fragment, useEffect, useState, useRef } from 'react';
 import { useToast } from '../shared/Toast';
+import { offeredAttributes } from '../shared/attributeChips';
 import ModalWrapper from '../shared/ModalWrapper';
 import Pager from '../shared/Pager';
 import { centerTypeTabs } from '../shared/workCenterTree';
@@ -29,6 +30,7 @@ const LOT_STATUS_FILTERS = [
 ];
 import TreeSelect, { buildLocationFilterTree, buildLocationPickerTree, expandLocationFilterValue, buildCategoryTree } from '../shared/TreeSelect';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
+import { pickedValueOf, searchColors } from '../shared/colorSearch';
 import { useItemSearch, itemToOption } from '../shared/useEntitySearch';
 import { PrintChip } from '../manufacturing/WorkOrderPanel';
 import { lotSizeText, lotComboLabel, lotColorLabel, type LotVariantAttr } from '../shared/LotChips';
@@ -276,7 +278,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
   const createEffQty = createQty !== '' ? parseFloat(createQty) : (createDerivedQty ?? NaN);
   const createAttrs = React.useMemo(() => {
     const bound = new Set((createItem?.attribute_ids || []).map(String));
-    return attributes.filter((a: any) =>
+    return offeredAttributes(attributes).filter((a: any) =>
       a.system_role !== 'labdip_color'
       && (bound.has(String(a.id)) || a.system_role === 'combo' || a.system_role === 'color'));
   }, [createItem, attributes]);
@@ -284,17 +286,14 @@ export default function BatchesView({ items, locations, categories, workCenters,
     const others = createAttrIds.filter(vid => !attr.values.some((v: any) => v.id === vid));
     setCreateAttrIds(valId ? [...others, valId] : others);
   };
+  const createColorValue = pickedValueOf(createAttrs.find((a: any) => a.system_role === 'color'), createAttrIds);
   const searchCreateColor = async (q: string) => {
-    try {
-      const res = await authFetch(`${apiBase}/colors?search=${encodeURIComponent(q.trim())}&size=20`);
-      if (res.ok) {
-        const data = await res.json();
-        const rows = Array.isArray(data) ? data : (data.items || []);
-        // Keep the picked shade in the list so the combobox can still label it.
-        setCreateColorOpts(prev => [...prev.filter(c => String(c.id) === createColorId), ...rows.filter((c: any) => String(c.id) !== createColorId)]);
-      }
-    } catch { /* transient */ }
+    const found = await searchColors(authFetch, q, createColorValue);
+    // Keep the picked shade in the list so the combobox can still label it.
+    if (found) setCreateColorOpts(prev => [...prev.filter(c => String(c.id) === createColorId), ...found.rows.filter((c: any) => String(c.id) !== createColorId)]);
   };
+  // Picking another Colors variant re-lists its own codes.
+  useEffect(() => { if (createColorValue) searchCreateColor(''); }, [createColorValue]);
 
   // Expandable row trace state
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
@@ -580,7 +579,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
     if (!ok) return;
     const res = await authFetch(`${apiBase}/batches/${batch.id}`, { method: 'DELETE' });
     if (res.ok) { showToast('Deleted', 'success'); fetchBatches(); }
-    else showToast('Delete failed', 'danger');
+    else { const e = await res.json().catch(() => ({})); showToast(e.detail || 'Delete failed', 'danger'); }
   };
 
   // QC disposition: lot flagged REJECTED (drops out of good stock/pickers);

@@ -69,6 +69,8 @@ class PurchaseOrderLine(Base):
     unit_price: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)
 
     due_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Free text for this item, printed under it on the PO (the PO has its own notes).
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Relationships
     item = relationship("Item")

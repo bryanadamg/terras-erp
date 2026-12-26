@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import CalendarView from '../shared/CalendarView';
+import { offeredAttributes } from '../shared/attributeChips';
 import ManufacturingSearchBar from './ManufacturingSearchBar';
 import { ToolbarButton, TITLE_TONES, SearchField } from '../shared/shellTheme';
 import ExportExcelButton, { fetchAllRows, xlsDateTime } from '../shared/ExportExcelButton';
@@ -21,6 +22,7 @@ import WorkOrderPanel, { PrintChip } from './WorkOrderPanel';
 import { resolveMoBom } from '../shared/moHelpers';
 import { useTimezone } from '../../context/TimezoneContext';
 import { API_BASE } from '../shared/apiBase';
+import { pickedValueOf, searchColors } from '../shared/colorSearch';
 import { matchSubBOM } from '../shared/bomMatch';
 import { useUser } from '../../context/UserContext';
 import { useConfirm } from '../../context/ConfirmContext';
@@ -261,6 +263,11 @@ export default function ManufacturingOrdersTab({
         }
     };
 
+    // An order with a dyed recipe can be given its colour here even when no sales order
+    // named one, e.g. the base below a printed article ordered by combo.
+    const isDyedOrder = (mo: any) => ['DYEING', 'CELUP'].includes(
+        String((boms || []).find((b: any) => b.id === mo.bom_id)?.work_center_type || '').toUpperCase());
+
     const handleSetMOColor = async (moId: string, colorId: string | null) => {
         try {
             const res = await authFetch(`${API_BASE}/manufacturing-orders/${moId}/color`, {
@@ -287,17 +294,14 @@ export default function ManufacturingOrdersTab({
     // (shown for reference, so the planner can see approval progress).
     useEffect(() => {
         if (!editColorModal) { setColorModalResults([]); return; }
-        const q = colorModalSearch.trim();
+        let cancelled = false;
+        const colorsAttr = (attributes || []).find((a: any) => a.system_role === 'color');
+        const variant = pickedValueOf(colorsAttr, editColorModal.mo?.attribute_value_ids);
         const h = setTimeout(async () => {
-            try {
-                const res = await authFetch(`${API_BASE}/colors?search=${encodeURIComponent(q)}&size=20`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setColorModalResults(Array.isArray(data) ? data : (data.items || []));
-                }
-            } catch { /* transient */ }
+            const found = await searchColors(authFetch, colorModalSearch, variant);
+            if (!cancelled && found) setColorModalResults(found.rows);
         }, 300);
-        return () => clearTimeout(h);
+        return () => { cancelled = true; clearTimeout(h); };
     }, [colorModalSearch, editColorModal]);
 
     useEffect(() => {
@@ -629,7 +633,7 @@ export default function ManufacturingOrdersTab({
                                 title="Color still in lab dip — dyeing is blocked until approved or a color is set"
                             >Lab dip: {selectedNode.labdip_variant_code}</VariantChip>
                         )}
-                        {canEditMO && (selectedNode.color_id || selectedNode.labdip_variant_code) && selectedNode.status !== 'COMPLETED' && selectedNode.status !== 'CANCELLED' && (
+                        {canEditMO && (selectedNode.color_id || selectedNode.labdip_variant_code || isDyedOrder(selectedNode)) && selectedNode.status !== 'COMPLETED' && selectedNode.status !== 'CANCELLED' && (
                             <button
                                 title="Set / confirm color"
                                 onClick={() => { setColorModalSearch(''); setColorModalResults([]); setEditColorModal({ mo: selectedNode }); }}
@@ -1472,7 +1476,7 @@ export default function ManufacturingOrdersTab({
                         {/* Attribute rows: label + dropdown */}
                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                             <tbody>
-                                {(attributes || []).map((attr: any) => {
+                                {offeredAttributes(attributes, editAttrsModal.selected).map((attr: any) => {
                                     const currentVal = (attr.values || []).find((v: any) => editAttrsModal.selected.includes(v.id));
                                     return (
                                         <tr key={attr.id}>

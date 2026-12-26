@@ -134,11 +134,10 @@ class DyeingRun(Base):
     #   planned_volume_air_liters  the planner's number, set when the WO is cut, so
     #                              the Kartu Kerja can print weighed grams instead of
     #                              "bath not set". Never a measurement.
-    #   volume_air_liters          the water the floor actually filled. This is the
-    #                              one every recorded dose is weighed from, and the
-    #                              one that means "this vessel is running"
-    #                              (dyeing_run_service.derive_status) — which is why
-    #                              a planned bath must never be written here.
+    #   volume_air_liters          the bath set up for the vessel in Dyeing Orders.
+    #                              This is the one every recorded dose is weighed
+    #                              from. It does not mean the vessel is running:
+    #                              only `started_at` does.
     # `liquor_ratio` is the pair-partner of the ACTUAL volume (solve_bath keeps the
     # two from contradicting); the planned side's ratio lives on the recipe.
     liquor_ratio: Mapped[Optional[float]] = mapped_column(Numeric(6, 2), nullable=True)

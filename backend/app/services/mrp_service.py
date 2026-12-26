@@ -1,9 +1,9 @@
 import re
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import NamedTuple, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, joinedload
 
@@ -11,6 +11,7 @@ from app.models.bom import BOM, BOMLine, BOMOperation, BOMSize
 from app.models.item import Item
 from app.models.attribute import Attribute, AttributeValue
 from app.models.manufacturing import ManufacturingOrder, MODependency, MOPlannedComponent
+from app.models.routing import WorkCenter
 from app.services import beam_service, numbering_service
 
 # ManufacturingOrder.code is String(128). MO codes are composed (from a PR code and
@@ -26,6 +27,64 @@ def _line_decoupled(line, item_flag) -> bool:
     records demand but never auto-creates a sub-MO for the line's item."""
     line_flag = getattr(line, "is_decoupling_point", None)
     return bool(line_flag) if line_flag is not None else bool(item_flag)
+
+
+DYE_CENTER_TYPES = ("DYEING", "CELUP")
+
+
+class Shade(NamedTuple):
+    """The colour an order is made in: its Color Library code, or the lab dip still
+    standing in for one, plus its Colors variant value(s)."""
+    color_id: object = None
+    labdip_code: str | None = None
+    value_ids: tuple = ()
+
+
+NO_SHADE = Shade()
+
+
+async def color_attr_id(db: AsyncSession):
+    """Id of the seeded Colors variant attribute (system_role='color'), or None."""
+    return (await db.execute(
+        select(Attribute.id).filter(Attribute.system_role == "color")
+    )).scalar()
+
+
+def shade_of(color_id, labdip_code, value_ids=()) -> Shade:
+    """NO_SHADE unless a code or a lab dip is named: a Colors value alone is no recipe."""
+    if not color_id and not labdip_code:
+        return NO_SHADE
+    return Shade(color_id, labdip_code or None, tuple(sorted(str(v) for v in value_ids)))
+
+
+async def dyed_recipes(db: AsyncSession, bom_ids=(), item_ids=()) -> tuple[set, set]:
+    """(ids of these BOMs that are dyed, ids of these items with a dyed active BOM).
+
+    A recipe is dyed when its own work centre, or any step of its routing, is a dyeing
+    one. A printed article is not: it is printed on a base dyed one level down, so the
+    colour ordered on it belongs to that base (`inherited_shade`)."""
+    steps = (
+        select(BOMOperation.bom_id)
+        .join(WorkCenter, WorkCenter.id == BOMOperation.work_center_id)
+        .where(func.upper(WorkCenter.center_type).in_(DYE_CENTER_TYPES))
+    )
+    dyed = or_(func.upper(WorkCenter.center_type).in_(DYE_CENTER_TYPES), BOM.id.in_(steps))
+    rows = (await db.execute(
+        select(BOM.id, BOM.item_id, BOM.active)
+        .outerjoin(WorkCenter, WorkCenter.id == BOM.work_center_id)
+        .where(dyed, or_(BOM.id.in_(list(bom_ids)), BOM.item_id.in_(list(item_ids))))
+    )).all()
+    return {bid for bid, _i, _a in rows}, {iid for _b, iid, active in rows if active}
+
+
+def inherited_shade(shade: Shade, bom_id, item_id, dyed: tuple[set, set]) -> Shade:
+    """The shade a component must be made in: its parent's, when the parent's own recipe
+    does not dye and the component's does.
+
+    # ponytail: one level only. A dyed base two undyed steps down gets no shade; carry
+    # it through the generations if such a recipe ever appears."""
+    dyed_boms, dyed_items = dyed
+    return shade if bom_id not in dyed_boms and item_id in dyed_items else NO_SHADE
 
 
 async def _combo_attr_id(db: AsyncSession):
@@ -356,6 +415,7 @@ async def create_consolidated_component_mos(
 
     current_gen = list(root_mos)
     combo_attr_id = await _combo_attr_id(db)
+    colors_attr = await color_attr_id(db)
 
     while current_gen:
         # Preload the BOMSize rows this generation's MOs carry, so each parent's
@@ -380,6 +440,10 @@ async def create_consolidated_component_mos(
             if b:
                 boms_by_id[bom_id] = b
 
+        dyed = await dyed_recipes(
+            db, boms_by_id, {line.item_id for b in boms_by_id.values() for line in b.lines},
+        ) if any(mo.color_id or mo.labdip_variant_code for mo in current_gen) else (set(), set())
+
         # Aggregate demand keyed on (item_id, sub_bom_id, size_key).
         #   size_key = None  -> pool across all parents (unsized/free sub-BOM, or
         #                       size unresolved) — the color-variant greige case.
@@ -392,6 +456,10 @@ async def create_consolidated_component_mos(
             bom = boms_by_id.get(mo.bom_id)
             if not bom:
                 continue
+            mo_shade = shade_of(
+                mo.color_id, mo.labdip_variant_code,
+                [v.id for v in mo.attribute_values if v.attribute_id == colors_attr],
+            )
 
             for line in bom.lines:
                 if not line.percentage:
@@ -433,9 +501,11 @@ async def create_consolidated_component_mos(
                 )
 
                 # Folded into the component's variant so its output supply key
-                # matches the combo-specific demand.
+                # matches the combo-specific demand. A base dyed for an undyed parent
+                # (printing) is made in, and split by, the parent's colour.
+                shade = inherited_shade(mo_shade, mo.bom_id, line.item_id, dyed)
                 sub_attrs = sorted(set(
-                    [str(v.id) for v in sub_bom.attribute_values] + line_combo
+                    [str(v.id) for v in sub_bom.attribute_values] + line_combo + list(shade.value_ids)
                 ))
                 # Only split when the sub-BOM is itself size-differentiated.
                 sized = sub_bom.size_mode == 'sized'
@@ -461,13 +531,14 @@ async def create_consolidated_component_mos(
                 size_key = str(sub_bs.id) if sub_bs is not None else None
 
                 combo_key = tuple(line_combo)
-                key = (str(line.item_id), str(sub_bom.id), size_key, combo_key)
+                key = (str(line.item_id), str(sub_bom.id), size_key, combo_key, shade)
                 if key not in demand:
                     demand[key] = {
                         "sub_bom_id": sub_bom.id,
                         "item_id": line.item_id,
                         "sub_attrs": sub_attrs,
-                        "combo_value_ids": line_combo,
+                        "extra_value_ids": line_combo + list(shade.value_ids),
+                        "shade": shade,
                         "total_qty": 0.0,
                         "src_loc_id": src_loc_id,
                         "bom_size_id": sub_bs.id if sub_bs is not None else None,
@@ -493,6 +564,7 @@ async def create_consolidated_component_mos(
             if availability is not None:
                 net_qty = await availability.consume(
                     data["item_id"], data["sub_attrs"], data["src_loc_id"], total,
+                    color_id=data["shade"].color_id,
                     size_token=availability.token_for_bom_size(data["bom_size_row"]),
                 )
             if net_qty <= 0:
@@ -513,10 +585,12 @@ async def create_consolidated_component_mos(
                 bom_size_id=data["bom_size_id"],
                 create_children=False,  # next level is exploded by this loop, not recursion
                 availability=availability,
-                extra_attr_value_ids=data["combo_value_ids"],
+                extra_attr_value_ids=data["extra_value_ids"],
                 combo_attr_id=combo_attr_id,
             )
             component_mo.is_shared_component = True
+            component_mo.color_id = data["shade"].color_id
+            component_mo.labdip_variant_code = data["shade"].labdip_code
             await db.flush()
 
             # Scale pegging to what this MO actually supplies (remainder is pegged to stock).

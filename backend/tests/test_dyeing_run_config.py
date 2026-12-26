@@ -8,9 +8,9 @@ output and nothing else.
 
 Two invariants this file exists to hold:
 
-- filling in a volume IS filling the bath: `PATCH /dyeing-runs/{id}` moves the run
-  to IN_PROGRESS and freezes its dose sheet, the same act `/start` performs from the
-  monitor's phase button.
+- setting up the bath is paperwork for the kartu celup: `PATCH /dyeing-runs/{id}`
+  freezes the dose sheet but leaves the run waiting. Colour matching, the rate and the
+  start all happen on the dyeing monitor afterwards.
 - the frozen sheet is not a ceiling: a corrected bath re-prices every row nobody has
   weighed against yet, and none of the rows they have.
 """
@@ -112,7 +112,7 @@ def test_wo_creation_cuts_a_bare_run(client, auth_headers, async_db_session):
     assert run["status"] == "PENDING"
 
 
-def test_configuring_the_bath_freezes_the_sheet_and_runs_the_vessel(client, auth_headers, async_db_session):
+def test_configuring_the_bath_freezes_the_sheet_and_starts_nothing(client, auth_headers, async_db_session):
     """One call from the setup screen: the bath is filled, both bases are weighed."""
     _wo_id, run, _ctx = _setup(client, auth_headers, async_db_session, liquor_ratio=8)
 
@@ -120,7 +120,7 @@ def test_configuring_the_bath_freezes_the_sheet_and_runs_the_vessel(client, auth
 
     assert float(body["volume_air_liters"]) == 800.0
     assert float(body["effective_bath_liters"]) == 800.0
-    assert body["status"] == "IN_PROGRESS"
+    assert body["status"] == "PENDING"
     # Ropes and speed are the monitor's rate, typed here with the rest of the setup.
     assert body["lines"] == 3
     assert float(body["yards_per_min"]) == 250.0
@@ -189,14 +189,13 @@ def test_a_recorded_dose_is_never_repriced(client, auth_headers, async_db_sessio
 def test_the_clock_is_not_the_bath(client, auth_headers, async_db_session):
     """The dyeing monitor is a timer: Start stamps it and nothing else.
 
-    A run configured in Dyeing Orders is already IN_PROGRESS (it has water in it),
-    so welding the clock to the bath left it unstartable — and `/complete` then
+    Welding the clock to the bath left a run set up beforehand unstartable — and `/complete` then
     back-filled `started_at` from `completed_at`, reporting a zero-minute run window
     for every batch the monitor scores.
     """
     _wo_id, run, _ctx = _setup(client, auth_headers, async_db_session, liquor_ratio=8)
     body = _configure(client, auth_headers, run["id"], volume_air_liters=800)
-    assert body["status"] == "IN_PROGRESS"     # the bath is filled
+    assert body["status"] == "PENDING"         # the bath is set up
     assert body["started_at"] is None          # the machine is not
 
     res = client.post(f"/api/dyeing-runs/{run['id']}/start", json={}, headers=auth_headers)
@@ -209,6 +208,40 @@ def test_the_clock_is_not_the_bath(client, auth_headers, async_db_session):
     res = client.post(f"/api/dyeing-runs/{run['id']}/complete", json={}, headers=auth_headers)
     assert res.status_code == 200, res.text
     assert res.json()["completed_at"] is not None
+
+
+def test_a_configured_bath_waits_on_the_monitor_until_matched(client, auth_headers, async_db_session):
+    """The floor's order: set up the bath (print the card), match, set the rate, start.
+    The setup's speed must not surface on the monitor before the match."""
+    wo_id, run, _ctx = _setup(client, auth_headers, async_db_session, liquor_ratio=8)
+    _configure(client, auth_headers, run["id"], volume_air_liters=800, lines=2, yards_per_min=250)
+    code = next(w for w in client.get(
+        "/api/work-orders?center_type=DYEING&size=200", headers=auth_headers).json()["items"]
+        if w["id"] == str(wo_id))["code"]
+
+    def row():
+        body = client.get("/api/dyeing/monitor", params={"search": code}, headers=auth_headers).json()
+        return body["items"][0], body["needs_setup"]
+
+    waiting, needs_setup = row()
+    assert waiting["clock"] == "PENDING"
+    assert waiting["yards_per_min"] is None and waiting["rate_yd_per_min"] is None
+    assert waiting["expected_minutes"] is None
+    assert needs_setup == 0
+
+    res = client.post(f"/api/dyeing-runs/{run['id']}/color-matching", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "COLOR_MATCHING"
+    matched, _ = row()
+    assert matched["clock"] == "PENDING"
+    assert float(matched["rate_yd_per_min"]) == 500.0   # 250 x 2, ready to adjust
+
+    res = client.patch(f"/api/dyeing-runs/{run['id']}/rate", json={"yards_per_min": 300}, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    res = client.post(f"/api/dyeing-runs/{run['id']}/start", json={}, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "IN_PROGRESS"
+    assert row()[0]["clock"] == "IN_PROGRESS"
 
 
 def test_a_bare_run_can_still_be_started(client, auth_headers, async_db_session):
@@ -262,7 +295,7 @@ def test_one_bath_covers_several_work_orders(client, auth_headers, async_db_sess
     assert len(groups) == 1 and None not in groups
     assert all(float(r["volume_air_liters"]) == 900.0 for r in rows)
     assert all(r["lines"] == 2 for r in rows)
-    assert all(r["status"] == "IN_PROGRESS" for r in rows)
+    assert all(r["status"] == "PENDING" for r in rows)
 
     by_wo = {str(r["work_order_id"]): r for r in rows}
     for wo_id, expected_owf in ((str(wo_a), 3.0), (str(wo_b), 1.5)):

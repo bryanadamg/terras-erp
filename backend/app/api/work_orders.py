@@ -29,7 +29,7 @@ from app.api.batches import (
 )
 from app.services import (
     audit_service, stock_service, beam_service, work_center_service, reject_service,
-    weaving_service, numbering_service, staging_service, dyeing_run_service,
+    weaving_service, numbering_service, staging_service, dyeing_run_service, netting_service,
 )
 from app.core.ws_manager import manager
 from datetime import datetime
@@ -1155,6 +1155,7 @@ async def _wo_required_rows(db: AsyncSession, wo: WorkOrder, mo: ManufacturingOr
         loc_names = {str(i): (n or c or "") for i, n, c in lres.all()}
 
     wo_qty = float(wo.qty or mo.qty or 0)
+    needed_variant = await netting_service.component_variants(db, [mo])
     rows: list[WORequiredMaterial] = []
     for c in comps:
         if c.percentage:
@@ -1168,8 +1169,8 @@ async def _wo_required_rows(db: AsyncSession, wo: WorkOrder, mo: ManufacturingOr
         # default issue location -> MO source (legacy fallback). The staging modal
         # can still override per row when none resolves.
         src = c.source_location_id or (it.default_source_location_id if it else None) or mo.source_location_id
-        attrs = list(c.attribute_value_ids or [])
-        on_hand = await stock_service.get_stock_balance(db, c.item_id, src, attrs) if src else 0.0
+        attrs, shade_id = needed_variant(mo, c)
+        on_hand = await stock_service.get_stock_balance(db, c.item_id, src, attrs, color_id=shade_id) if src else 0.0
         staged = staged_by_item.get(str(c.item_id), 0.0)
         # "Needs a batch pick" = the item is lot_tracked OR it physically sits as
         # batch stock at the source (e.g. a beam — batch-tracked but lot_tracked=false).
@@ -1198,7 +1199,7 @@ async def _wo_required_rows(db: AsyncSession, wo: WorkOrder, mo: ManufacturingOr
             sb_loc = sb_res.scalar()
             if sb_loc:
                 src = sb_loc
-                on_hand = await stock_service.get_stock_balance(db, c.item_id, src, attrs)
+                on_hand = await stock_service.get_stock_balance(db, c.item_id, src, attrs, color_id=shade_id)
                 if str(src) not in loc_names:
                     name_res = await db.execute(select(Location.name, Location.code).where(Location.id == src))
                     row = name_res.first()

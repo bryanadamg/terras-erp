@@ -568,7 +568,6 @@ async def create_dyeing_run(
         **({"lines": payload.lines} if payload.lines else {}),
     )
     # Status is never typed, here or anywhere else — see services/dyeing_run_service.
-    # A run cut with its bath volume already filled in is IN_PROGRESS from birth.
     run.status = dyeing_run_service.derive_status(run, wo.status)
     db.add(run)
     await db.flush()
@@ -677,7 +676,7 @@ async def configure_dyeing_bath_bulk(
                 setattr(run, field, value)
         await db.flush()
         await dyeing_run_service.price_dose_sheet(db, run)
-        # Derived, never typed: water in the vessel is what makes a run IN_PROGRESS.
+        # Derived, never typed. A bath set up here leaves the run waiting for its Start.
         await dyeing_run_service.sync_wo_runs(db, wo.id, wo_status=wo.status)
 
     await db.commit()
@@ -716,10 +715,9 @@ async def update_dyeing_run(
     the vessel and not at dispatch. This is where they are typed, and it is the one
     place: the work order log records kg of output and nothing else.
 
-    Filling in a volume IS filling the bath, so this moves the run to IN_PROGRESS
-    (via `derive_status`, never assigned here) and freezes the dose sheet, exactly as
-    `/start` does. `/start` stays for the monitor's phase button; this is the same
-    act from the setup screen.
+    Filling in a volume freezes the dose sheet so the kartu celup can be printed. It
+    does not start the run: the vessel is matched, rated and started from the dyeing
+    monitor, and until then this is only paperwork.
 
     Fields are applied only when sent — correcting a rope count must not blank the
     operator's name.
@@ -815,15 +813,14 @@ async def start_color_matching(
     """Stamp the moment the shade started being matched at the vessel.
 
     The first of a dye batch's three floor acts (match -> start -> complete). It is
-    its own tiny route rather than a field on the bath payload because it happens
-    BEFORE the bath exists: matching is what the vessel is doing while it waits for
+    its own tiny route rather than a field on the bath payload because it is a
+    floor act, not setup: matching is what the vessel is doing while it waits for
     a colour to be approved, and the whole reason to stamp it is to see how long
     that wait was. Folding it into `/start` would record it at the one moment it is
     already over.
 
-    Writes nothing but the timestamp. In particular it does not touch
-    `volume_air_liters`, which `dyeing_run_service.derive_status` reads as "this
-    vessel is running" — a batch being matched is not a batch being dyed.
+    Writes nothing but the timestamp. A bath already set up in Dyeing Orders is no
+    obstacle: that is paperwork for the kartu celup, not water in a running vessel.
 
     Idempotent-by-refusal rather than by overwrite: re-pressing it would silently
     reset the clock the supervisor is reading, so a second press is a 400.
@@ -840,8 +837,8 @@ async def start_color_matching(
     # else about the WO is a reason the colour match did or did not happen.
     if run.color_matching_at is not None:
         raise HTTPException(status_code=400, detail="Color matching already started")
-    if run.started_at is not None or run.volume_air_liters is not None:
-        raise HTTPException(status_code=400, detail="Run is already started — color matching comes before the bath")
+    if run.started_at is not None:
+        raise HTTPException(status_code=400, detail="Run is already started — color matching comes before the start")
     if run.completed_at is not None:
         raise HTTPException(status_code=400, detail="Run is already completed")
 
@@ -919,8 +916,7 @@ async def update_dyeing_run_bath(
     # The stored dose sheet follows the bath: a topped-up bath means every g/L
     # chemical is re-weighed (dyeing_run_service owns that rule for every surface).
     await dyeing_run_service.price_dose_sheet(db, run)
-    # A bath back-filled onto a run that never saw a Start is under way by
-    # definition — the vessel is full. Derived, never typed.
+    # Derived, never typed.
     await dyeing_run_service.sync_wo_runs(db, run.work_order_id)
     await db.commit()
 

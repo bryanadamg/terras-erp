@@ -214,11 +214,9 @@ def test_colour_matching_is_derived_from_its_stamp():
         _status_run(color_matching_at=NOW), "IN_PROGRESS") == "COLOR_MATCHING"
 
 
-def test_a_filled_bath_beats_the_colour_match():
-    """Matching is the phase BEFORE the machine runs, so a recorded bath means the
-    batch has left it."""
+def test_a_bath_set_up_ahead_does_not_end_the_colour_match():
     assert dyeing_run_service.derive_status(
-        _status_run(color_matching_at=NOW, volume_air_liters=900), "IN_PROGRESS") == "IN_PROGRESS"
+        _status_run(color_matching_at=NOW, volume_air_liters=900), "IN_PROGRESS") == "COLOR_MATCHING"
 
 
 def test_a_closed_wo_still_closes_a_matched_bath():

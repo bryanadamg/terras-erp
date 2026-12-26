@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
 import { TableSkeleton, useTableSkeletonMetrics, XPActionButton, CodeChip, CODE_FONT, xpFont, VariantChip, Chip, REF_TONES, statusTint, xpBtn as xpBtnBase, XP_BTN } from '../shared/xpTheme';
+import { offeredAttributes } from '../shared/attributeChips';
 import { useServerSort, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
 import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
@@ -345,7 +346,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
     const [newItem, setNewItem] = useState<any>(null);
     const newBoundAttrs = useMemo(() => {
         if (!newItem?.attribute_ids) return [];
-        return attributes.filter((a: any) => newItem.attribute_ids.includes(a.id));
+        return offeredAttributes(attributes).filter((a: any) => newItem.attribute_ids.includes(a.id));
     }, [newItem, attributes]);
 
     const openNew = () => {

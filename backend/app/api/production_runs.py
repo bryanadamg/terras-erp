@@ -27,7 +27,7 @@ from app.models.stock_balance import StockBalance
 from app.models.attribute import AttributeValue
 from app.services import stock_service, mrp_service, beam_service
 from app.services.netting_service import (
-    Availability, preview_production_run,
+    Availability, component_variants, preview_production_run,
     SizeResolver, allocate_onhand, onhand_size_rows, token_from_snapshot,
     normalize_size_token,
     _sales_order_linked_prs, _output_committed, rejected_batch_keys,
@@ -329,7 +329,7 @@ async def list_production_runs(
         _post_process_pr(pr)
     return window.envelope(prs, total)
 
-def _bom_traversal_order(pr) -> dict[tuple, int]:
+def _bom_traversal_order(pr, needed_variant) -> dict:
     """DFS from root MOs → component MOs via required_dependencies.
     Components within each MO are ordered by BOMOperation.sequence.
     Returns {(item_id_str, attr_key): rank} for top-down BOM ordering."""
@@ -355,8 +355,7 @@ def _bom_traversal_order(pr) -> dict[tuple, int]:
             return seq_map.get(c.bom_operation_id, 9999) if c.bom_operation_id else 9999
 
         for comp in sorted(mo.planned_components, key=comp_key):
-            attr_ids = sorted(str(a) for a in (comp.attribute_value_ids or []))
-            key = (str(comp.item_id), ",".join(attr_ids))
+            key = (str(comp.item_id), _generate_variant_key(*needed_variant(mo, comp)))
             if key not in visited_keys:
                 visited_keys.add(key)
                 order.append(key)
@@ -426,6 +425,8 @@ async def get_production_run_material_requirements(
         db, {c.item_id for mo in pr.manufacturing_orders for c in mo.planned_components}
     )
 
+    needed_variant = await component_variants(db, pr.manufacturing_orders)
+
     # Same weighing tolerance the MO's own DELIVERED transition allows short.
     met_frac = 1 - await stock_service.measurement_tolerance_pct(db) / 100
     for mo in pr.manufacturing_orders:
@@ -467,8 +468,8 @@ async def get_production_run_material_requirements(
             gross = _scale(float(mo.qty))
             req = _scale(outstanding)
 
-            attr_ids = sorted(comp.attribute_value_ids)
-            attr_key = ",".join(attr_ids)
+            attr_ids, shade_id = needed_variant(mo, comp)
+            attr_key = _generate_variant_key(attr_ids, shade_id)
             comp_token = sizes.component_token(comp.item_id, mo_token)
             key = (str(comp.item_id), attr_key, comp_token)
 
@@ -574,7 +575,7 @@ async def get_production_run_material_requirements(
     for brow in await booking_rows_cached():
         own = sum(float(d.required_qty) for d in (brow.demand_mos or [])
                   if str(d.mo_id) in own_mo_ids)
-        key = (str(brow.item_id), ",".join(sorted(str(a) for a in brow.attribute_value_ids)),
+        key = (str(brow.item_id), brow.variant_key,
                normalize_size_token(brow.size_label))
         claimed_elsewhere[key] = max(0.0, float(brow.qty_required) - own)
 
@@ -596,6 +597,8 @@ async def get_production_run_material_requirements(
             allocated_available[k] = qty
 
     results = []
+    variant_info = await stock_service.describe_variant_keys(db, {k[1] for k in agg})
+    row_keys: dict[int, str] = {}  # id(row) -> its variant key, for the BOM-order sort
     for key, data in agg.items():
         item_id_str, attr_key, size_tok = key
         item = item_map.get(data["item_id"])
@@ -603,7 +606,7 @@ async def get_production_run_material_requirements(
         # attrs on their stock rows (variant_key is always "" — the batch itself is
         # the identity), so match plant-wide on-hand by item only, not by variant.
         is_batch_identity = bool(item and (item.lot_tracked or beam_service.is_beam_item(item)))
-        v_key = ",".join(sorted(data["attr_ids"]))
+        v_key = attr_key
         available = allocated_available.get(key, 0.0)
         # What is left of that on-hand once every OTHER open order's outstanding
         # demand is honoured. This is the number a PIC should act on: "Available"
@@ -653,6 +656,8 @@ async def get_production_run_material_requirements(
             uom=item.uom if item else "",
             ends=item.ends if item else None,
             attribute_value_ids=[UUID(a) for a in data["attr_ids"]],
+            color_code=variant_info.get(attr_key, {}).get("color_code"),
+            color_name=variant_info.get(attr_key, {}).get("color_name"),
             size_label=sizes.label_for_token(size_tok),
             qty_claimed_elsewhere=others,
             qty_free=free,
@@ -674,13 +679,11 @@ async def get_production_run_material_requirements(
             supply_mos=sup["contributions"] if sup else [],
             production_mos=prod["mos"] if prod else [],
         ))
+        row_keys[id(results[-1])] = attr_key
 
-    bom_order = _bom_traversal_order(pr)
+    bom_order = _bom_traversal_order(pr, needed_variant)
     results.sort(key=lambda r: (
-        bom_order.get(
-            (str(r.item_id), ",".join(sorted(str(a) for a in r.attribute_value_ids))),
-            9999,
-        ),
+        bom_order.get((str(r.item_id), row_keys[id(r)]), 9999),
         r.item_code,
         r.size_label or "",
     ))
@@ -731,6 +734,7 @@ async def get_production_runs_material_status(
     produced_by_mo, _ = await _mo_output_aggregates(db, [mo.id for mo in all_mos])
     sizes = await SizeResolver.create(db)
     await sizes.load_items(db, {c.item_id for mo in all_mos for c in mo.planned_components})
+    needed_variant = await component_variants(db, all_mos)
     for pr in prs:
         agg: dict[tuple, float] = defaultdict(float)
         sup: dict[tuple, float] = defaultdict(float)
@@ -748,7 +752,7 @@ async def get_production_runs_material_status(
                 req = (outstanding * float(comp.percentage)) / 100 if comp.percentage else outstanding * float(comp.qty)
                 if tol > 0:
                     req *= (1 + tol / 100)
-                attr_key = ",".join(sorted(comp.attribute_value_ids))
+                attr_key = _generate_variant_key(*needed_variant(mo, comp))
                 agg[(str(comp.item_id), attr_key, sizes.component_token(comp.item_id, mo_token))] += req
                 all_item_ids.add(comp.item_id)
             if outstanding > 0 and not _output_committed(mo, so_linked_prs):

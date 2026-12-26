@@ -182,6 +182,10 @@ export default function DyeingMonitorView() {
         return null;
     };
 
+    // A bath set up in Dyeing Orders is only waiting here until its colour is matched
+    // (or it is started): no rate, no expected time, nothing to adjust yet.
+    const isUntouched = (r: any) => !r.color_matching_at && !r.started_at && !r.completed_at;
+
     const OutputCell = ({ r }: { r: any }) => {
         const why = missingWhy(r);
         if (why) {
@@ -350,14 +354,14 @@ export default function DyeingMonitorView() {
                                                     : '—'}
                                             </td>
                                             <td style={{ ...tdBase, textAlign: 'right' }}>{fmtMinutes(r.run_minutes)}</td>
-                                            <td style={tdBase}>{noRun ? '—' : <OutputCell r={r} />}</td>
+                                            <td style={tdBase}>{noRun || isUntouched(r) ? '—' : <OutputCell r={r} />}</td>
                                             <td style={{ ...tdBase, fontSize: 10 }}>{fmtStamp(r.color_matching_at)}</td>
                                             <td style={{ ...tdBase, fontSize: 10 }}>{fmtStamp(r.started_at)}</td>
                                             <td style={{ ...tdBase, fontSize: 10 }}>{fmtStamp(r.completed_at)}</td>
                                             <td style={{ ...tdBase, textAlign: 'right', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
                                                 {(canSetRate || canStart || canStop) && !noRun && (
                                                     <span style={{ display: 'inline-flex', gap: 3 }}>
-                                                        {canStart && !r.color_matching_at && !r.started_at && !r.completed_at && (
+                                                        {canStart && isUntouched(r) && (
                                                             <XPActionButton tone="neutral" icon="bi-eyedropper"
                                                                 title={`${t('start_color_matching')} — ${t('batch_matching_hint')}`}
                                                                 disabled={stamping === r.id}
@@ -373,7 +377,7 @@ export default function DyeingMonitorView() {
                                                                 disabled={stamping === r.id}
                                                                 onClick={() => stamp(r, 'complete', 'complete_batch')} />
                                                         )}
-                                                        {canSetRate && (
+                                                        {canSetRate && !isUntouched(r) && (
                                                             <XPActionButton tone="neutral" icon="bi-sliders" title={t('set_rate')}
                                                                 onClick={() => setRateRun(r)} />
                                                         )}
@@ -385,7 +389,7 @@ export default function DyeingMonitorView() {
                                             <tr>
                                                 <td colSpan={COLS} style={{ padding: 0 }}>
                                                     <ExpandedRowPanel>
-                                                        <DyeingWOHistory workOrderId={r.work_order_id} authFetch={authFetch} apiBase={API_BASE} calc={r} />
+                                                        <DyeingWOHistory workOrderId={r.work_order_id} authFetch={authFetch} apiBase={API_BASE} calc={isUntouched(r) ? undefined : r} />
                                                     </ExpandedRowPanel>
                                                 </td>
                                             </tr>

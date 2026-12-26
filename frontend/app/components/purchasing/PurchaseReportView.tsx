@@ -120,6 +120,7 @@ export default function PurchaseReportView() {
             <div style={{ fontWeight: 'bold' }}>{r.item_name}</div>
             <CodeChip code={r.item_code} tier={2} />
             {r.variant && <span style={{ marginLeft: 4, fontSize: 10, color: '#666' }}>{r.variant}</span>}
+            {kind === 'lines' && r.notes && <div style={{ fontSize: 10, color: '#666', fontStyle: 'italic' }}>{r.notes}</div>}
         </td>
     );
     const priceCell = (r: any) => (

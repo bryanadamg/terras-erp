@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ModalWrapper from '../shared/ModalWrapper';
+import { offeredAttributes } from '../shared/attributeChips';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import { useData } from '../../context/DataContext';
 import NettingPlanTable, { useNettingPreview } from './NettingPlanTable';
@@ -17,6 +18,7 @@ import QtyFormulaModal from '../shared/QtyFormulaModal';
 import { joinSize, sizeMeasurement } from '../shared/LotChips';
 import { useUser } from '../../context/UserContext';
 import { API_BASE } from '../shared/apiBase';
+import { pickedValueOf, searchColors } from '../shared/colorSearch';
 import { TintCard } from '../shared/RequestDetailPanel';
 import { useBomSearch, bomToOption } from '../shared/useEntitySearch';
 
@@ -126,7 +128,7 @@ function BomEntryRow({
     // so a run made to stock, with no SO to inherit them from, can still name them.
     const pickColor = !!selectedBom && item?.variant_type === 'color' && !entry.locked;
     const colorsAttr = pickColor ? attributes.find((a: any) => a.system_role === 'color') : null;
-    const freeAttributes = !selectedBom ? [] : attributes.filter((attr: any) => {
+    const freeAttributes = !selectedBom ? [] : offeredAttributes(attributes, entry.attributeValueIds).filter((attr: any) => {
         if (!attr.values?.length) return false;
         if (pickColor && attr.system_role === 'labdip_color') return false;
         if (!itemAttrIds.includes(String(attr.id)) && attr !== colorsAttr) return false;
@@ -136,19 +138,16 @@ function BomEntryRow({
     // Server-side Color Library search (30k+ shades can't be client-cached).
     const [colorSearch, setColorSearch] = useState('');
     const [colorResults, setColorResults] = useState<any[]>([]);
+    const pickedColorValue = pickedValueOf(colorsAttr, entry.attributeValueIds);
     useEffect(() => {
         if (!pickColor) return;
+        let cancelled = false;
         const h = setTimeout(async () => {
-            try {
-                const res = await authFetch(`${API_BASE}/colors?search=${encodeURIComponent(colorSearch.trim())}&size=20`);
-                if (res.ok) {
-                    const data = await res.json();
-                    setColorResults(Array.isArray(data) ? data : (data.items || []));
-                }
-            } catch { /* transient */ }
+            const found = await searchColors(authFetch, colorSearch, pickedColorValue);
+            if (!cancelled && found) setColorResults(found.rows);
         }, 300);
-        return () => clearTimeout(h);
-    }, [colorSearch, pickColor, authFetch]);
+        return () => { cancelled = true; clearTimeout(h); };
+    }, [colorSearch, pickColor, pickedColorValue, authFetch]);
     const colorOptions = [
         ...(entry.colorId && !colorResults.some(c => c.id === entry.colorId)
             ? [{ value: entry.colorId, label: entry.colorLabel || entry.colorId }] : []),

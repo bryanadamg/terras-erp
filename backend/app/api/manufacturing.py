@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_, inspect, case, union_all
+from sqlalchemy import select, func, or_, inspect, case, union_all, update as sa_update
 from sqlalchemy.orm import selectinload, joinedload, attributes as sa_attributes
 from collections import defaultdict
 from app.db.session import get_async_db
@@ -21,7 +21,8 @@ from app.services import (
     work_center_service, so_fulfilment_service, reject_service, weaving_service,
     staging_service, dyeing_run_service, work_queue_service,
 )
-from app.services.netting_service import Availability, preview_mo
+from app.services.stock_service import _generate_variant_key
+from app.services.netting_service import Availability, component_variants, preview_mo
 from app.schemas import (
     ManufacturingOrderCreate, ManufacturingOrderResponse,
     PaginatedManufacturingOrderResponse,
@@ -698,6 +699,7 @@ async def get_manufacturing_orders(
         )).all():
             onhand_map[(str(iid), vk or "")] = float(q or 0)
 
+    needed_variant = await component_variants(db, [m for m in items_list if m.status == "PENDING"])
     for item in items_list:
         item.is_material_available = True
         if item.status == "PENDING" and item.planned_components:
@@ -708,7 +710,7 @@ async def get_manufacturing_orders(
                 tol = float(item.bom.tolerance_percentage or 0) if item.bom else 0
                 if tol > 0: req *= (1 + (tol / 100))
 
-                v_key = ",".join(sorted(comp.attribute_value_ids))
+                v_key = _generate_variant_key(*needed_variant(item, comp))
                 if onhand_map.get((str(comp.item_id), v_key), 0) < req:
                     item.is_material_available = False
                     break
@@ -1355,6 +1357,24 @@ async def update_mo_color(
             raise HTTPException(status_code=404, detail="Color not found")
 
     old_color = str(mo.color_id) if mo.color_id else None
+    # A printed order's colour is dyed on its base (mrp_service.inherited_shade), so the
+    # base moves with it, or is refused for the same reasons as on the sales order.
+    if payload.color_id != mo.color_id and not mo.is_shared_component:
+        bases: list = []
+        if mo.color_id is None and mo.labdip_variant_code:
+            # Confirming the lab dip: every order on that dip gets this same code.
+            bases = list((await db.execute(
+                select(ManufacturingOrder.id)
+                .join(MODependency, MODependency.required_mo_id == ManufacturingOrder.id)
+                .where(MODependency.dependent_mo_id == mo.id, ManufacturingOrder.color_id.is_(None),
+                       ManufacturingOrder.labdip_variant_code == mo.labdip_variant_code)
+            )).scalars().all())
+        elif mo.color_id is not None:
+            from app.api.sales import dyed_bases
+            bases = await dyed_bases(db, mo.code, [mo.id], mo.color_id, mo.labdip_variant_code)
+        if bases:
+            await db.execute(sa_update(ManufacturingOrder).where(ManufacturingOrder.id.in_(bases))
+                             .values(color_id=payload.color_id))
     mo.color_id = payload.color_id
     await db.commit()
 
