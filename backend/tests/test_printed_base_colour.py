@@ -158,3 +158,13 @@ def test_every_readout_sees_the_coloured_base_as_what_the_printed_order_needs(
     got = {q["mo_code"]: m["allocated_qty"] for q in queue.json()["items"] for m in q["materials"] if m["item_id"] == p["BASE"]}
     roots = {m["color_id"]: m["code"] for m in pr["manufacturing_orders"] if m["item_id"] == p["RT"]}
     assert got == {roots[p["a"]]: 0.0, roots[p["b"]]: 40.0}
+
+
+def test_setting_a_printed_orders_colour_by_hand_moves_its_base(client, auth_headers, printed):
+    p = printed
+    mos = _run(client, auth_headers, f"PR-H-{p['tag']}", [_entry(p, "a", 20.0)])
+    root = next(m for m in mos if m["item_id"] == p["RT"])
+    base = next(m for m in mos if m["item_id"] == p["BASE"])
+    r = client.patch(f"/api/manufacturing-orders/{root['id']}/color", json={"color_id": p["b"]}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/manufacturing-orders/{base['id']}", headers=auth_headers).json()["color_id"] == p["b"]

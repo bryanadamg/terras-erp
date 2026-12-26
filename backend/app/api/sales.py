@@ -1286,13 +1286,13 @@ async def _check_line_edits(db: AsyncSession, so_id, lines: list) -> list:
         if held:
             raise HTTPException(status_code=400, detail=f"Line {n}: stock is allocated in the old colour; release it before changing the colour")
         roots = [uuid.UUID(m["mo_id"]) for m in prog["mos"]]
-        bases = await _dyed_bases(db, n, roots, prev[2], prev[3])
+        bases = await dyed_bases(db, f"Line {n}", roots, prev[2], prev[3])
         moves.append((roots + bases, line, old_attrs - new_attrs, new_attrs - old_attrs))
     return moves
 
 
-async def _dyed_bases(db: AsyncSession, n: int, root_ids: list, color_id, labdip_code) -> list:
-    """The component MOs made in this line's colour (the base dyed for a printed article,
+async def dyed_bases(db: AsyncSession, label: str, root_ids: list, color_id, labdip_code) -> list:
+    """The component MOs made in these orders' colour (the base dyed for a printed article,
     see mrp_service.inherited_shade). Refuses once one is being dyed, or when another
     order needs it in the old colour."""
     bases = (await db.execute(
@@ -1317,13 +1317,13 @@ async def _dyed_bases(db: AsyncSession, n: int, root_ids: list, color_id, labdip
         select(MOCompletion.id).where(MOCompletion.mo_id.in_(ids), MOCompletion.rejected.is_(False)).limit(1)
     )).first()
     if begun:
-        raise HTTPException(status_code=400, detail=f"Line {n}: dyeing has started on {bases[0].code}, so its colour can't change")
+        raise HTTPException(status_code=400, detail=f"{label}: dyeing has started on {bases[0].code}, so its colour can't change")
     shared = (await db.execute(
         select(MODependency.dependent_mo_id).where(
             MODependency.required_mo_id.in_(ids), MODependency.dependent_mo_id.notin_(root_ids)).limit(1)
     )).first()
     if shared:
-        raise HTTPException(status_code=400, detail=f"Line {n}: {bases[0].code} is dyed for another order line too, so its colour can't change")
+        raise HTTPException(status_code=400, detail=f"{label}: {bases[0].code} is dyed for another order line too, so its colour can't change")
     return ids
 
 

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_, inspect, case, union_all
+from sqlalchemy import select, func, or_, inspect, case, union_all, update as sa_update
 from sqlalchemy.orm import selectinload, joinedload, attributes as sa_attributes
 from collections import defaultdict
 from app.db.session import get_async_db
@@ -1357,6 +1357,24 @@ async def update_mo_color(
             raise HTTPException(status_code=404, detail="Color not found")
 
     old_color = str(mo.color_id) if mo.color_id else None
+    # A printed order's colour is dyed on its base (mrp_service.inherited_shade), so the
+    # base moves with it, or is refused for the same reasons as on the sales order.
+    if payload.color_id != mo.color_id and not mo.is_shared_component:
+        bases: list = []
+        if mo.color_id is None and mo.labdip_variant_code:
+            # Confirming the lab dip: every order on that dip gets this same code.
+            bases = list((await db.execute(
+                select(ManufacturingOrder.id)
+                .join(MODependency, MODependency.required_mo_id == ManufacturingOrder.id)
+                .where(MODependency.dependent_mo_id == mo.id, ManufacturingOrder.color_id.is_(None),
+                       ManufacturingOrder.labdip_variant_code == mo.labdip_variant_code)
+            )).scalars().all())
+        elif mo.color_id is not None:
+            from app.api.sales import dyed_bases
+            bases = await dyed_bases(db, mo.code, [mo.id], mo.color_id, mo.labdip_variant_code)
+        if bases:
+            await db.execute(sa_update(ManufacturingOrder).where(ManufacturingOrder.id.in_(bases))
+                             .values(color_id=payload.color_id))
     mo.color_id = payload.color_id
     await db.commit()
 
