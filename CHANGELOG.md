@@ -15,6 +15,19 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-28
+
+### Added
+- Quarantine Packing offers a Reject status, which keeps the lot on hold like every status but OK
+- Recording a shade in Dyeing Orders warns when the bath is still open on the Dyeing Monitor
+
+### Changed
+- Recording a shade needs only the Record Shade permission and no longer stops the bath, which stays open until it is stopped on the Dyeing Monitor or its work order is finished
+- The sign-in screen asks for username and password together, with a show-password button and the user's photo and name above the form, over a tilted city map that gives way to a simpler one on a slow machine
+
+### Fixed
+- Logging production with two or more lots of a substitute material no longer draws the replaced material from stock as well
+
 ## [1.32.0] - 2026-12-26
 
 ### Added
