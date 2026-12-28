@@ -185,10 +185,20 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     const { hasPermission } = useUser();
     // Setup (bath, ropes, chemicals) and the shade are separate jobs. The shade is
     // dye_order.record_shade's; closing a bath still running is the monitor's Stop,
-    // so an open one also needs dyeing_monitor.stop.
+    // so an open one also needs dyeing_monitor.stop. A finished WO closes its baths
+    // by status alone, without stamping completed_at.
     const canManage = hasPermission('dye_order.edit');
-    const canShade = (run?: { completed_at?: string | null } | null) =>
-        hasPermission('dye_order.record_shade') && (!!run?.completed_at || hasPermission('dyeing_monitor.stop'));
+    type ShadeRun = { started_at?: string | null; completed_at?: string | null; status?: string | null; shade_result?: string | null };
+    /** Why this user can't record the shade on this run, or null when they can. */
+    const shadeBlock = (run?: ShadeRun | null): string | null => {
+        if (!hasPermission('dye_order.record_shade')) return 'View only. Recording a shade needs the Record Shade permission.';
+        if (run?.completed_at || run?.status === 'COMPLETED' || hasPermission('dyeing_monitor.stop')) return null;
+        if (run?.status === 'CANCELLED') return 'This work order was cancelled, so there is no shade to record.';
+        return run?.started_at
+            ? 'This bath is still running. Stop it on the Dyeing Monitor first, then record the shade.'
+            : 'This bath has not started yet. Start and stop it on the Dyeing Monitor first, then record the shade.';
+    };
+    const canShade = (run?: ShadeRun | null) => !shadeBlock(run);
 
     const xpInput = makeInput();
     const xpBtn = makeBtn();
@@ -905,7 +915,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                                     tone={!bathClosed && bathRan && canShade(run) ? 'primary' : 'neutral'}
                                                                     icon={bathClosed || !canShade(run) ? 'bi-eye' : 'bi-eyedropper'}
                                                                     title={bathClosed || !canShade(run)
-                                                                        ? 'View the bath, its dose sheet and the chemicals used'
+                                                                        ? `View the bath, its dose sheet and the chemicals used${bathClosed ? '' : `. ${shadeBlock(run)}`}`
                                                                         : bathRan
                                                                             ? 'Record the shade result and close this bath'
                                                                             : 'This bath has not started yet. Start it on the Dyeing Monitor first'}
@@ -930,6 +940,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     // Read-only once the SHADE is recorded, not once the bath is closed: a batch
     // completed at the vessel is still waiting for QC to look at it.
     const shadeModalClosed = !!showCompleteModal?.shade_result;
+    const shadeModalBlock = shadeModalClosed ? null : shadeBlock(showCompleteModal);
     const canShadeModal = canShade(showCompleteModal);
 
     return (
@@ -1529,6 +1540,12 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                         {errorMsg && (
                             <div style={{ background: '#fff3cd', border: '1px solid #ffc107', padding: '3px 8px', fontSize: 11, color: '#664d03', marginBottom: 6 }}>
                                 {errorMsg}
+                            </div>
+                        )}
+
+                        {shadeModalBlock && (
+                            <div style={{ background: 'var(--terras-chip-amber-bg, #fff3cd)', border: '1px solid var(--terras-chip-amber-border, #ffc107)', borderRadius: CHIP_RADIUS, padding: '3px 8px', fontSize: 11, color: 'var(--terras-chip-amber-text, #664d03)', marginBottom: 6 }}>
+                                {shadeModalBlock}
                             </div>
                         )}
 

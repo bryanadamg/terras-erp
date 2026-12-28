@@ -1126,9 +1126,15 @@ async def complete_dyeing_run(
     if run.shade_result is not None:
         raise HTTPException(status_code=400, detail="Shade result already recorded for this run")
     # Closing the bath is the monitor's Stop; recording a shade on one already
-    # closed is QC's (dye_order.record_shade).
-    if run.completed_at is None and not user_has_permission(current_user, 'dyeing_monitor.stop'):
-        raise HTTPException(status_code=403, detail="Missing permission: dyeing_monitor.stop")
+    # closed is QC's (dye_order.record_shade). Status counts as closed too: a
+    # finished WO takes its baths off the machine without stamping `completed_at`,
+    # and the monitor can no longer stop them, so QC would be locked out for good.
+    if (run.completed_at is None and run.status != "COMPLETED"
+            and not user_has_permission(current_user, 'dyeing_monitor.stop')):
+        raise HTTPException(
+            status_code=403,
+            detail="This bath is still open. Stop it on the Dyeing Monitor first, then record the shade.",
+        )
     # The monitor's Stop closes the bath with no shade; writing one is QC's alone.
     if payload.shade_result is not None and not user_has_permission(current_user, 'dye_order.record_shade'):
         raise HTTPException(status_code=403, detail="Missing permission: dye_order.record_shade")

@@ -53,3 +53,19 @@ def test_stop_closes_a_bath_but_only_record_shade_writes_a_shade(user_factory, c
     assert client.post(f"/api/dyeing-runs/{run_ids[0]}/complete", json={}, headers=clock).status_code == 200
     res = client.post(f"/api/dyeing-runs/{run_ids[1]}/complete", json={"shade_result": "PASS"}, headers=both)
     assert res.status_code == 200, res.text
+
+
+def test_record_shade_alone_reaches_a_bath_its_finished_wo_closed(user_factory, client, auth_headers, async_db_session):
+    """The monitor can't stop a bath under a finished WO, so QC must not need it to."""
+    _mo, wo_id, run_ids = _setup_dyeing_wo(client, auth_headers, async_db_session, runs=1)
+    _, qc = user_factory(["dye_order.record_shade"], "qc")
+    url = f"/api/dyeing-runs/{run_ids[0]}/complete"
+
+    res = client.post(url, json={"shade_result": "PASS"}, headers=qc)
+    assert res.status_code == 403
+    assert "Dyeing Monitor" in res.json()["detail"]
+
+    assert client.put(f"/api/work-orders/{wo_id}/status?status=COMPLETED", headers=auth_headers).status_code == 200
+    res = client.post(url, json={"shade_result": "PASS"}, headers=qc)
+    assert res.status_code == 200, res.text
+    assert res.json()["shade_result"] == "PASS"
