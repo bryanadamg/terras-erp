@@ -101,7 +101,7 @@ class Batch(Base):
     # --- Quarantine disposition (separate axis from quality_status) ------------
     # quality_status is the binary scrap decision; this is the pre-packing QC
     # disposition of a lot sitting in a quarantine location — an open, client-
-    # extensible list (OK / Bulk Sample / Waiting Approval / ...). It is a value
+    # extensible list (OK / Bulk Sample / Waiting Approval / Reject / ...). It is a value
     # of the `Quarantine Status` system attribute, with `quarantine_status` kept
     # as the immutable display snapshot, exactly like sample category and dye
     # recipe wash-bath steps. Null = not yet dispositioned; packing treats that

@@ -59,7 +59,7 @@ export const qualityQuarantinePage: DocPage = {
         },
         {
             heading: 'Quarantine Status and Release',
-            body: 'A lot in a quarantine location carries a Quarantine Status. The standard values are OK, Bulk Sample and Waiting Approval, and a plant can add its own. Only OK releases a lot. Every other status, including ones added later, keeps it on hold.',
+            body: 'A lot in a quarantine location carries a Quarantine Status. The standard values are OK, Bulk Sample, Waiting Approval and Reject, and a plant can add its own. Only OK releases a lot. Every other status, including Reject and ones added later, keeps it on hold. Reject here does not change the lot\'s quality grade: to scrap or downgrade it, reject the lot on Inventory → Lot.',
             callout: {
                 type: 'warning',
                 text: 'Packing out of a quarantine location is checked when the pack is logged. Any lot whose status is not OK is refused, even if it was fine when the packing order was created. For a lot-tracked item, stock in a quarantine location that has no lot is blocked too.',
