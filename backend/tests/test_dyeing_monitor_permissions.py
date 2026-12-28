@@ -55,17 +55,27 @@ def test_stop_closes_a_bath_but_only_record_shade_writes_a_shade(user_factory, c
     assert res.status_code == 200, res.text
 
 
-def test_record_shade_alone_reaches_a_bath_its_finished_wo_closed(user_factory, client, auth_headers, async_db_session):
-    """The monitor can't stop a bath under a finished WO, so QC must not need it to."""
-    _mo, wo_id, run_ids = _setup_dyeing_wo(client, auth_headers, async_db_session, runs=1)
+def test_recording_a_shade_needs_only_its_own_code_and_leaves_the_bath_open(user_factory, client, auth_headers, async_db_session):
+    _mo, wo_id, run_ids = _setup_dyeing_wo(client, auth_headers, async_db_session, runs=2)
     _, qc = user_factory(["dye_order.record_shade"], "qc")
-    url = f"/api/dyeing-runs/{run_ids[0]}/complete"
+    _, clock = user_factory(["dyeing_monitor.start", "dyeing_monitor.stop"], "clock")
+    url = f"/api/dyeing-runs/{run_ids[0]}"
 
-    res = client.post(url, json={"shade_result": "PASS"}, headers=qc)
-    assert res.status_code == 403
-    assert "Dyeing Monitor" in res.json()["detail"]
-
-    assert client.put(f"/api/work-orders/{wo_id}/status?status=COMPLETED", headers=auth_headers).status_code == 200
-    res = client.post(url, json={"shade_result": "PASS"}, headers=qc)
+    assert client.post(f"{url}/start", json={}, headers=clock).status_code == 200
+    assert client.post(f"{url}/shade", json={"shade_result": "PASS"}, headers=clock).status_code == 403
+    assert client.post(f"{url}/shade", json={}, headers=qc).status_code == 422
+    res = client.post(f"{url}/shade", json={"shade_result": "REWORK", "shade_notes": "too red"}, headers=qc)
     assert res.status_code == 200, res.text
-    assert res.json()["shade_result"] == "PASS"
+    assert (res.json()["shade_result"], res.json()["completed_at"], res.json()["status"]) == ("REWORK", None, "IN_PROGRESS")
+    assert client.post(f"{url}/shade", json={"shade_result": "PASS"}, headers=qc).status_code == 400
+
+    # The monitor still stops it, and the stop leaves the shade alone.
+    res = client.post(f"{url}/complete", json={}, headers=clock)
+    assert res.status_code == 200, res.text
+    assert res.json()["completed_at"] is not None
+    assert (res.json()["shade_result"], res.json()["shade_notes"]) == ("REWORK", "too red")
+
+    # A bath nobody stopped under a finished WO takes its shade too.
+    assert client.put(f"/api/work-orders/{wo_id}/status?status=COMPLETED", headers=auth_headers).status_code == 200
+    res = client.post(f"/api/dyeing-runs/{run_ids[1]}/shade", json={"shade_result": "PASS"}, headers=qc)
+    assert res.status_code == 200, res.text

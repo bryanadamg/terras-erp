@@ -155,7 +155,7 @@ export const dyeingSettingPage: DocPage = {
                     ['PENDING', 'Bath created, nothing recorded yet.'],
                     ['COLOR_MATCHING', 'Color matching was stamped on the monitor; the bath is not filled yet.'],
                     ['IN_PROGRESS', 'A bath volume was recorded or Start was pressed.'],
-                    ['COMPLETED', 'The bath was closed (Complete on the monitor, or the shade result was recorded), or its work order was completed.'],
+                    ['COMPLETED', 'The bath was closed (Complete on the monitor), or its work order was completed.'],
                     ['CANCELLED', 'The work order was cancelled.'],
                 ],
             },
@@ -166,7 +166,7 @@ export const dyeingSettingPage: DocPage = {
             steps: [
                 'Choose PASS, FAIL or REWORK and add optional shade notes.',
                 'The bath as recorded and the chemicals used are shown read-only for reference.',
-                'Save. If the bath was not already closed on the monitor, it is closed now. A bath closed at the vessel keeps the time it actually finished.',
+                'Save Shade. This records the shade only and needs only the Record Shade permission. It does not stop the bath: a bath still open on the monitor shows a warning, and stays open until it is stopped there or its work order is finished.',
             ],
             callout: {
                 type: 'info',

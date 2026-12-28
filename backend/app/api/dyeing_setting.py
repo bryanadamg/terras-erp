@@ -31,6 +31,7 @@ from app.schemas import (
     DyeRecipeWashBathCreate, DyeRecipeWashBathResponse,
     DyeRecipeFinishingCreate, DyeRecipeFinishingResponse,
     DyeingRunCreate, DyeingRunBulkCreate, DyeingRunUpdate, DyeingRunCompletePayload,
+    DyeingRunShadePayload,
     DyeingRunResponse,
     DyeingRunStartPayload, DyeingRunBathUpdate, DyeingRunChemicalsUpdate, DyeDoseResponse,
     SettingRunCreate, SettingRunBulkCreate, SettingRunCompletePayload, SettingRunResponse,
@@ -1103,6 +1104,61 @@ async def update_dyeing_run_chemicals(
     return _enrich_dyeing_run(result.scalars().first())
 
 
+async def _adopt_output_lot(db: AsyncSession, run: DyeingRun) -> None:
+    """Link the run to its WO's first logged lot when it has none yet."""
+    if run.output_batch_id:
+        return
+    run.output_batch_id = (await db.execute(
+        select(MOCompletion.output_batch_id)
+        .filter(
+            MOCompletion.work_order_id == run.work_order_id,
+            MOCompletion.output_batch_id.isnot(None),
+            MOCompletion.rejected == False,  # noqa: E712
+        )
+        .order_by(MOCompletion.created_at)
+        .limit(1)
+    )).scalar()
+
+
+@router.post("/dyeing-runs/{run_id}/shade", response_model=DyeingRunResponse)
+async def record_dyeing_shade(
+    run_id: str,
+    payload: DyeingRunShadePayload,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission('dye_order.record_shade')),
+):
+    """QC's shade, and nothing else: the bath's clock and status are not touched.
+
+    Allowed on a bath that is still open — the floor does not always run every bath
+    through the monitor, and QC cannot stop one. The screen warns instead.
+    """
+    result = await db.execute(
+        select(DyeingRun).options(*_dyeing_run_opts()).filter(DyeingRun.id == run_id)
+    )
+    run = result.scalars().first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Dyeing run not found")
+    await work_center_service.require_scope(db, current_user, work_order_ids=[run.work_order_id])
+    if run.shade_result is not None:
+        raise HTTPException(status_code=400, detail="Shade result already recorded for this run")
+    run.shade_result = payload.shade_result
+    run.shade_notes = payload.shade_notes
+    await _adopt_output_lot(db, run)
+    await db.commit()
+    db.expire_all()  # the cached `output_batch` predates the lot adopted above
+    result = await db.execute(
+        select(DyeingRun).options(*_dyeing_run_opts()).filter(DyeingRun.id == run_id)
+    )
+    run = result.scalars().first()
+    await audit_service.log_activity(
+        db, str(current_user.id), "RECORD_SHADE", "DyeingRun", str(run.id),
+        details=f"Recorded shade {run.shade_result} on dyeing run #{run.run_number}",
+        changes={"shade_result": [None, run.shade_result]},
+    )
+    await manager.broadcast({"type": "DYEING_RUN_UPDATE", "wo_id": str(run.work_order_id)})
+    return _enrich_dyeing_run(run)
+
+
 @router.post("/dyeing-runs/{run_id}/complete", response_model=DyeingRunResponse)
 async def complete_dyeing_run(
     run_id: str,
@@ -1117,27 +1173,16 @@ async def complete_dyeing_run(
     if not run:
         raise HTTPException(status_code=404, detail="Dyeing run not found")
     await work_center_service.require_scope(db, current_user, work_order_ids=[run.work_order_id])
-    # Guarded on the SHADE, not on the close. Closing the bath is now a floor act of
-    # its own (the vessel card's Complete button, which stamps `completed_at` and
-    # nothing else), and QC records the shade afterwards — refusing on `completed_at`
-    # would make every monitor-closed bath un-QC-able. Refusing on the derived status
-    # would do the same to a bath under a finished WO. The shade is what this route
-    # writes, so the shade is what it declines to overwrite.
-    if run.shade_result is not None:
-        raise HTTPException(status_code=400, detail="Shade result already recorded for this run")
-    # Closing the bath is the monitor's Stop; recording a shade on one already
-    # closed is QC's (dye_order.record_shade). Status counts as closed too: a
-    # finished WO takes its baths off the machine without stamping `completed_at`,
-    # and the monitor can no longer stop them, so QC would be locked out for good.
-    if (run.completed_at is None and run.status != "COMPLETED"
-            and not user_has_permission(current_user, 'dyeing_monitor.stop')):
-        raise HTTPException(
-            status_code=403,
-            detail="This bath is still open. Stop it on the Dyeing Monitor first, then record the shade.",
-        )
-    # The monitor's Stop closes the bath with no shade; writing one is QC's alone.
-    if payload.shade_result is not None and not user_has_permission(current_user, 'dye_order.record_shade'):
-        raise HTTPException(status_code=403, detail="Missing permission: dye_order.record_shade")
+    # This route is the monitor's Stop. QC records the shade on its own through
+    # `/shade`, before or after the bath is stopped, so a shade already there never
+    # blocks a stop. A shade sent here still counts (older clients), never overwriting.
+    if run.completed_at is None and not user_has_permission(current_user, 'dyeing_monitor.stop'):
+        raise HTTPException(status_code=403, detail="Missing permission: dyeing_monitor.stop")
+    if payload.shade_result is not None:
+        if not user_has_permission(current_user, 'dye_order.record_shade'):
+            raise HTTPException(status_code=403, detail="Missing permission: dye_order.record_shade")
+        if run.shade_result is not None:
+            raise HTTPException(status_code=400, detail="Shade result already recorded for this run")
 
     # Output lot — ONE per physical dye lot. This route used to mint its own Batch
     # from a typed number while add_mo_completion separately minted the `DYE-` lot,
@@ -1149,18 +1194,7 @@ async def complete_dyeing_run(
     # Several bags off one bath: `output_batch_id` holds the FIRST lot only. The rest
     # trace through `BatchConsumption` + `Batch.source_wo_id`, exactly as multiple
     # bags per weaving WO already do; a join table would duplicate that lineage.
-    if not run.output_batch_id:
-        lot_res = await db.execute(
-            select(MOCompletion.output_batch_id)
-            .filter(
-                MOCompletion.work_order_id == run.work_order_id,
-                MOCompletion.output_batch_id.isnot(None),
-                MOCompletion.rejected == False,  # noqa: E712
-            )
-            .order_by(MOCompletion.created_at)
-            .limit(1)
-        )
-        run.output_batch_id = lot_res.scalar()
+    await _adopt_output_lot(db, run)
     # Legacy callers may still name a lot. Accept it only if it already exists —
     # minting here is what produced the duplicates.
     if not run.output_batch_id and (payload.output_batch_number or "").strip():
@@ -1178,8 +1212,9 @@ async def complete_dyeing_run(
             )
         run.output_batch_id = named.id
 
-    run.shade_result = payload.shade_result
-    run.shade_notes = payload.shade_notes
+    if payload.shade_result is not None:
+        run.shade_result = payload.shade_result
+        run.shade_notes = payload.shade_notes
     # Never re-stamp a close. A bath closed at the vessel and QC'd an hour later must
     # keep the hour it actually finished — moving it here would stretch the run
     # window the monitor divides the yard rate by, and silently drop the efficiency.
@@ -1224,7 +1259,7 @@ async def complete_dyeing_run(
     await audit_service.log_activity(
         db, str(current_user.id), "COMPLETE", "DyeingRun", str(run.id),
         details=(
-            f"Completed dyeing run #{run.run_number}, shade={payload.shade_result}"
+            f"Completed dyeing run #{run.run_number}, shade={run.shade_result}"
             + (f", lot {lot_no}" if lot_no else ", no output lot yet (log the WO output)")
         ),
         changes={"status": [status_before, run.status]},

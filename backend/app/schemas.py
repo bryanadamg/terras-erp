@@ -3267,8 +3267,15 @@ class DyeingRunChemicalsUpdate(BaseModel):
     chemicals: list[DyeingRunChemicalUpsert]
 
 
+class DyeingRunShadePayload(BaseModel):
+    """QC's verdict on a bath. Never closes it (see `POST /dyeing-runs/{id}/shade`)."""
+    shade_result: Literal["PASS", "FAIL", "REWORK"]
+    shade_notes: str | None = None
+
+
 class DyeingRunCompletePayload(BaseModel):
-    """Closes the bath — now the shade-result act, and nothing else has to ride on it.
+    """Closes the bath: the monitor's Stop. The shade has its own route (`/shade`);
+    one sent here is still taken, for clients loaded before the split.
 
     `chemicals` is **None = leave the recorded doses alone**, which is what the QC
     close sends: actuals are recorded from the work order flow
