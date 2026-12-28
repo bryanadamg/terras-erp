@@ -109,7 +109,7 @@ def seed_system_attributes(db):
             # Pre-packing QC disposition of a lot held in a quarantine location.
             # Open list — the client adds more values on the Attributes page. Only
             # QUARANTINE_PASS_VALUES (api/quarantine.py) releases a lot to packing.
-            ("Quarantine Status", "quarantine_status", ["OK", "Bulk Sample", "Waiting Approval"]),
+            ("Quarantine Status", "quarantine_status", ["OK", "Bulk Sample", "Waiting Approval", "Reject"]),
             # Rope speeds a dye vessel is run at, yards/min per rope. Picked on the
             # dyeing monitor and in the bath panel instead of typed, so the plant's
             # real speeds are a short curated list rather than a free number nobody

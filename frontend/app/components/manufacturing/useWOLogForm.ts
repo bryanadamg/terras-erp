@@ -413,10 +413,12 @@ export function useWOLogForm(mo: any, workOrder?: any) {
         // Multi-lot items are consumed explicitly via consumed_lots (the logged
         // draw, FIFO across the selected lots) — exclude them from the
         // BOM%/actual_items path and the single-lot consumed_batches so the qty is
-        // never deducted twice.
+        // never deducted twice. A multi-lot SUBSTITUTE is still listed: the backend skips
+        // its deduction the same way, but without the row it would see no material list,
+        // fall back to the BOM and draw the replaced material as well.
         const woActualItems = workOrder
             ? materialRows
-                .filter(row => parseFloat(row.actual_qty) > 0 && !isMultiLot(row.item_id))
+                .filter(row => parseFloat(row.actual_qty) > 0 && (row.is_substitute || !isMultiLot(row.item_id)))
                 .map(row => ({ item_id: row.item_id, qty_used: parseFloat(row.actual_qty) }))
             : (actualItems || []);
         return {

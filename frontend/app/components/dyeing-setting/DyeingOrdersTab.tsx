@@ -124,11 +124,13 @@ interface RunSummary {
     /** The bath the floor is on: the first nobody closed, else the last one cut. */
     current: any | null;
     open: any | null;
+    /** The bath QC is on: the first with no shade yet. */
+    toShade: any | null;
     closed: number;
     shade: string | null;
 }
 
-const EMPTY_SUMMARY: RunSummary = { runs: [], current: null, open: null, closed: 0, shade: null };
+const EMPTY_SUMMARY: RunSummary = { runs: [], current: null, open: null, toShade: null, closed: 0, shade: null };
 
 function summarize(runs: any[]): RunSummary {
     if (!runs.length) return EMPTY_SUMMARY;
@@ -138,6 +140,7 @@ function summarize(runs: any[]): RunSummary {
         runs,
         current: open ?? runs[runs.length - 1],
         open,
+        toShade: runs.find(r => !r.shade_result) ?? null,
         closed: runs.filter(r => r.completed_at).length,
         shade,
     };
@@ -183,12 +186,10 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     const { formatCustom: tzFmt } = useTimezone();
     const { workCenters, attributes, subscribeLiveEvents } = useData();
     const { hasPermission } = useUser();
-    // Setup (bath, ropes, chemicals) and the shade are separate jobs. The shade is
-    // dye_order.record_shade's; closing a bath still running is the monitor's Stop,
-    // so an open one also needs dyeing_monitor.stop.
+    // Setup (bath, ropes, chemicals) and the shade are separate jobs, and neither
+    // closes the bath: that is the Dyeing Monitor's Stop.
     const canManage = hasPermission('dye_order.edit');
-    const canShade = (run?: { completed_at?: string | null } | null) =>
-        hasPermission('dye_order.record_shade') && (!!run?.completed_at || hasPermission('dyeing_monitor.stop'));
+    const canShade = hasPermission('dye_order.record_shade');
 
     const xpInput = makeInput();
     const xpBtn = makeBtn();
@@ -680,22 +681,17 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     const handleCompleteFormChange = (field: keyof CompleteForm, value: string) =>
         setCompleteForm(prev => ({ ...prev, [field]: value }));
 
-    /** Record the shade and close the bath.
-     *
-     *  `chemicals` is deliberately absent from the payload: omitting it means "leave
-     *  the recorded doses alone" (backend DyeingRunCompletePayload). The actuals were
-     *  recorded from the WO flow, and a QC entry must not wipe them.
-     */
+    /** Record the shade, and only that: closing the bath is the monitor's Stop. */
     const handleSaveShade = async () => {
         if (!showCompleteModal) return;
         setSaving(true);
         setErrorMsg(null);
         try {
-            const res = await authFetch(`${API_BASE}/dyeing-runs/${showCompleteModal.id}/complete`, {
+            const res = await authFetch(`${API_BASE}/dyeing-runs/${showCompleteModal.id}/shade`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    shade_result: completeForm.shade_result || null,
+                    shade_result: completeForm.shade_result,
                     shade_notes: completeForm.shade_notes || null,
                 }),
             });
@@ -853,7 +849,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                     // later moment and must stay recordable after both.
                                                     const bathClosed = !!run.shade_result;
                                                     const bathFilled = !!run.started_at || run.volume_air_liters != null;
-                                                    // Setting a bath up is not running it: a shade waits for the start.
+                                                    // Setting a bath up is not running it: the shade button lights up after the start.
                                                     const bathRan = !!run.started_at || !!run.completed_at;
                                                     return (
                                                         <tr key={run.id} style={lvSubRow(ri)}>
@@ -902,13 +898,11 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                                                     />
                                                                 )}
                                                                 <XPActionButton
-                                                                    tone={!bathClosed && bathRan && canShade(run) ? 'primary' : 'neutral'}
-                                                                    icon={bathClosed || !canShade(run) ? 'bi-eye' : 'bi-eyedropper'}
-                                                                    title={bathClosed || !canShade(run)
+                                                                    tone={!bathClosed && bathRan && canShade ? 'primary' : 'neutral'}
+                                                                    icon={bathClosed || !canShade ? 'bi-eye' : 'bi-eyedropper'}
+                                                                    title={bathClosed || !canShade
                                                                         ? 'View the bath, its dose sheet and the chemicals used'
-                                                                        : bathRan
-                                                                            ? 'Record the shade result and close this bath'
-                                                                            : 'This bath has not started yet. Start it on the Dyeing Monitor first'}
+                                                                        : 'Record the shade result'}
                                                                     onClick={() => handleOpenShade(run)}
                                                                 />
                                                             </td>
@@ -930,7 +924,12 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     // Read-only once the SHADE is recorded, not once the bath is closed: a batch
     // completed at the vessel is still waiting for QC to look at it.
     const shadeModalClosed = !!showCompleteModal?.shade_result;
-    const canShadeModal = canShade(showCompleteModal);
+    const shadeOpenBath = !!showCompleteModal && !showCompleteModal.completed_at
+        && !['COMPLETED', 'CANCELLED'].includes(showCompleteModal.status);
+    const shadeModalNote = shadeModalClosed ? null
+        : !canShade ? 'View only. Recording a shade needs the Record Shade permission.'
+        : !shadeOpenBath ? null
+        : `This bath ${showCompleteModal.started_at ? 'is still running' : 'was never started'} on the Dyeing Monitor. You can record the shade, but the bath stays open until it is stopped there or its work order is finished.`;
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, fontFamily: xpFont}}>
@@ -1222,15 +1221,15 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                         </td>
                                         <td style={{ ...tdBase, textAlign: 'right', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
                                             {/* The shade is the only thing this tab writes. It acts on the
-                                                WO's open bath; every bath is reachable in the expanded row. */}
-                                            {sum.open ? (
+                                                WO's first bath with no shade; every bath is reachable in the expanded row. */}
+                                            {sum.toShade ? (
                                                 <XPActionButton
-                                                    tone={canShade(sum.open) && sum.open.started_at ? 'primary' : 'neutral'}
-                                                    icon={canShade(sum.open) ? 'bi-eyedropper' : 'bi-eye'}
-                                                    title={canShade(sum.open)
-                                                        ? `Record the shade result for bath #${sum.open.run_number}`
+                                                    tone={canShade && (sum.toShade.started_at || sum.toShade.completed_at) ? 'primary' : 'neutral'}
+                                                    icon={canShade ? 'bi-eyedropper' : 'bi-eye'}
+                                                    title={canShade
+                                                        ? `Record the shade result for bath #${sum.toShade.run_number}`
                                                         : 'View the bath and the chemicals used'}
-                                                    onClick={() => handleOpenShade(sum.open)}
+                                                    onClick={() => handleOpenShade(sum.toShade)}
                                                 />
                                             ) : sum.current ? (
                                                 <XPActionButton
@@ -1495,8 +1494,8 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                 recording them on two screens is what let a WO be finished with its
                 bath never recorded. What is left here is genuinely a different
                 person at a later moment, judging the colour — so everything below
-                the shade fields is read-only context for that judgement. A bath that
-                is already closed opens the same panel with the fields locked. */}
+                the shade fields is read-only context for that judgement. A bath whose
+                shade is recorded opens the same panel with the fields locked. */}
             {showCompleteModal && (
                 <ModalWrapper
                     isOpen={!!showCompleteModal}
@@ -1505,14 +1504,14 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                     size="lg"
                     modeless
                     footer={<>
-                        {!shadeModalClosed && canShadeModal && (
+                        {!shadeModalClosed && canShade && (
                             <button
                                 className={XP_BTN}
                                 style={{ ...xpBtn, padding: '3px 16px' }}
                                 onClick={handleSaveShade}
-                                disabled={saving}
+                                disabled={saving || !completeForm.shade_result}
                             >
-                                {saving ? 'Saving...' : 'Save & Close Bath'}
+                                {saving ? 'Saving...' : 'Save Shade'}
                             </button>
                         )}
                         <button
@@ -1521,7 +1520,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                             onClick={() => { setShowCompleteModal(null); setErrorMsg(null); }}
                             disabled={saving}
                         >
-                            {shadeModalClosed || !canShadeModal ? 'Close' : 'Cancel'}
+                            {shadeModalClosed || !canShade ? 'Close' : 'Cancel'}
                         </button>
                     </>}
                 >
@@ -1532,6 +1531,12 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                             </div>
                         )}
 
+                        {shadeModalNote && (
+                            <div style={{ background: 'var(--terras-chip-amber-bg, #fff3cd)', border: '1px solid var(--terras-chip-amber-border, #ffc107)', borderRadius: CHIP_RADIUS, padding: '3px 8px', fontSize: 11, color: 'var(--terras-chip-amber-text, #664d03)', marginBottom: 6 }}>
+                                {shadeModalNote}
+                            </div>
+                        )}
+
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px', marginBottom: 8 }}>
                             <label style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                                 <span style={{ fontSize: 10, color: '#444' }}>Shade Result</span>
@@ -1539,7 +1544,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                     style={{ ...xpInput, height: 22 }}
                                     value={completeForm.shade_result}
                                     onChange={e => handleCompleteFormChange('shade_result', e.target.value)}
-                                    disabled={shadeModalClosed || !canShadeModal}
+                                    disabled={shadeModalClosed || !canShade}
                                     autoFocus
                                 >
                                     <option value="">-- select --</option>
@@ -1565,7 +1570,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                     style={{ ...xpInput, height: 48, resize: 'vertical' }}
                                     value={completeForm.shade_notes}
                                     onChange={e => handleCompleteFormChange('shade_notes', e.target.value)}
-                                    disabled={shadeModalClosed || !canShadeModal}
+                                    disabled={shadeModalClosed || !canShade}
                                     placeholder="optional notes"
                                 />
                             </label>

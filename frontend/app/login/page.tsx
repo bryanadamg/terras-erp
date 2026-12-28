@@ -98,7 +98,7 @@ export default function LoginPage() {
         if (mounted && !loading && currentUser) router.push('/dashboard');
     }, [currentUser, loading, mounted, router]);
 
-    // Read once, after the boot gate — LoginScreen seeds its field and badge from
+    // Read once, after the boot gate — LoginScreen seeds its field and photo from
     // this on the first render only, so it must not arrive late. localStorage is
     // gated on `mounted` because it does not exist during prerender and reading
     // it while rendering would desync the hydrated markup.
