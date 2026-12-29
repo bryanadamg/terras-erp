@@ -195,7 +195,9 @@ export function usePaginatedFetch<T = any>({
                 if (gen === genRef.current) setLoading(false);
             }
         })();
-    }, [enabled, endpoint, authFetch, q, pageSize, buildQuery]);
+        // Depend on q's contents, never on `q` itself: React may replay a setQ updater while
+        // it re-renders, which hands back an equal but new object and refetches forever.
+    }, [enabled, endpoint, authFetch, q.page, q.key, q.nonce, pageSize, buildQuery]);
 
     /**
      * The whole filtered set in one shot, bypassing the page window — for "print
