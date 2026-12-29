@@ -679,6 +679,15 @@ async def upload_bom_design_file(
     await audit_service.log_activity(db, current_user.id, "UPDATE", "BOM", bom_id, details=f"Uploaded design file for BOM {bom.code}")
     return {"design_file_url": bom.design_file_url}
 
+def _audit_lines(bom: BOM) -> list[dict]:
+    """A BOM's recipe as the audit log shows it. Sorted, because every save replaces the
+    line rows and their order isn't part of the recipe."""
+    return sorted((
+        {"item_code": bl.item_code, "item_id": str(bl.item_id), "qty": float(bl.qty), "percentage": float(bl.percentage)}
+        for bl in bom.lines
+    ), key=lambda l: (l["item_code"] or "", l["percentage"], l["qty"]))
+
+
 def _bom_eager_options():
     return [
         joinedload(BOM.item),
@@ -706,12 +715,6 @@ async def update_bom(
     if not bom:
         raise HTTPException(status_code=404, detail="BOM not found")
 
-    # Capture before state for audit diff
-    before_lines = [
-        {"item_id": str(bl.item_id), "qty": float(bl.qty), "percentage": float(bl.percentage)}
-        for bl in bom.lines
-    ]
-
     # Update header fields
     scalar_fields = [
         "description", "qty", "tolerance_percentage", "overdelivery_tolerance_percentage",
@@ -725,6 +728,7 @@ async def update_bom(
         "celup_panjang_tarikan_bandul_9kg",
     ]
     was_active = bom.active
+    before = {**audit_service.fields_of(bom, scalar_fields), "lines": _audit_lines(bom)}
     # An explicit null clears a nullable column (unset Machine/Customer, a blank
     # spec) — skipping it kept the old value, as item edit did before 006dc310.
     # Fields the client didn't send, and NOT NULL columns, are left alone.
@@ -838,14 +842,16 @@ async def update_bom(
 
     await db.commit()
 
-    # Re-fetch with full eager loading
-    result = await db.execute(select(BOM).options(*_bom_eager_options()).filter(BOM.id == bom.id))
+    # Re-fetch with full eager loading. populate_existing: the session keeps its objects
+    # after a commit (expire_on_commit=False), so without it `lines` is still the old
+    # collection — in the response and in the audit row's "after".
+    result = await db.execute(
+        select(BOM).options(*_bom_eager_options()).filter(BOM.id == bom.id)
+        .execution_options(populate_existing=True)
+    )
     updated_bom = result.unique().scalars().first()
 
-    after_lines = [
-        {"item_id": str(bl.item_id), "qty": float(bl.qty), "percentage": float(bl.percentage)}
-        for bl in updated_bom.lines
-    ]
+    after = {**audit_service.fields_of(updated_bom, scalar_fields), "lines": _audit_lines(updated_bom)}
 
     verb = "Updated" if was_active == updated_bom.active else "Restored" if updated_bom.active else "Archived"
     await audit_service.log_activity(
@@ -855,7 +861,7 @@ async def update_bom(
         entity_type="BOM",
         entity_id=str(updated_bom.id),
         details=f"{verb} BOM {updated_bom.code}",
-        changes={"lines": [before_lines, after_lines], "active": [was_active, updated_bom.active]},
+        changes=audit_service.diff(before, after),
     )
 
     await _sync_beam_ends(db, updated_bom)

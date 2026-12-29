@@ -201,3 +201,28 @@ def test_bom_usage_plan_and_archive(client, auth_headers):
     assert base not in {m["bom_id"] for m in run("PRB", other)}
     client.put(f"/api/boms/{base}", json={"active": True}, headers=auth_headers)
     assert base in {m["bom_id"] for m in run("PRC", other)}
+
+
+def test_bom_update_audit_shows_the_recipe_change(client, auth_headers, async_db_session):
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    for code in ("OLD", "NEW", "FIN"):
+        client.post("/api/items", json={"code": f"{code}-{tag}", "name": f"{code} {tag}", "uom": "kg"}, headers=auth_headers)
+    lines = lambda item: [{"item_code": f"{item}-{tag}", "qty": 1, "percentage": 100.0}]
+    bom_id = client.post("/api/boms", json={
+        "code": f"B-{tag}", "item_code": f"FIN-{tag}", "qty": 1, "lines": lines("OLD"),
+    }, headers=auth_headers).json()["id"]
+
+    async def last_changes():
+        from sqlalchemy import select
+        from app.models.audit import AuditLog
+        return (await async_db_session.execute(
+            select(AuditLog.changes).where(AuditLog.entity_id == bom_id, AuditLog.action == "UPDATE")
+        )).scalar_one()
+
+    r = client.put(f"/api/boms/{bom_id}", json={"qty": 3, "lines": lines("NEW")}, headers=auth_headers)
+    assert r.status_code == 200 and [l["item_code"] for l in r.json()["lines"]] == [f"NEW-{tag}"]
+    changes = client.portal.call(last_changes)
+    assert set(changes) == {"qty", "lines"}
+    assert [[l["item_code"] for l in side] for side in changes["lines"]] == [[f"OLD-{tag}"], [f"NEW-{tag}"]]
