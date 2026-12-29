@@ -5,6 +5,7 @@ import SettingsView from '../components/settings/SettingsView';
 import { useData } from '../context/DataContext';
 import { clearMasterCache } from '../context/masterCache';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 export default function SettingsPage() {
     const { fetchData, companyProfile, authFetch } = useData();
@@ -26,7 +27,7 @@ export default function SettingsPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(profile)
         });
-        if (!res.ok) throw new Error('Failed to update profile');
+        if (!res.ok) throw new Error(await errorDetail(res, 'Failed to update profile'));
         fetchData('settings');
     };
 
@@ -35,7 +36,8 @@ export default function SettingsPage() {
             method: 'POST',
             body: formData // No Content-Type header for FormData
         });
-        if (res.ok) fetchData('settings');
+        if (!res.ok) throw new Error(await errorDetail(res, 'Failed to upload logo'));
+        fetchData('settings');
     };
 
     return (

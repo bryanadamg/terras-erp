@@ -42,8 +42,8 @@ export default function CompanyProfileView({ profile, onUpdate, onUploadLogo, au
             // partial update, so leaving it out here keeps it as it is.
             await onUpdate(editProfile);
             showToast('Company profile updated!', 'success');
-        } catch (e) {
-            showToast('Failed to update profile', 'danger');
+        } catch (e: any) {
+            showToast(e?.message || 'Failed to update profile', 'danger');
         } finally {
             setIsSaving(false);
         }
@@ -57,8 +57,8 @@ export default function CompanyProfileView({ profile, onUpdate, onUploadLogo, au
             formData.append('file', e.target.files[0]);
             await onUploadLogo(formData);
             showToast('Logo uploaded successfully!', 'success');
-        } catch (e) {
-            showToast('Failed to upload logo', 'danger');
+        } catch (e: any) {
+            showToast(e?.message || 'Failed to upload logo', 'danger');
         } finally {
             setIsUploading(false);
         }

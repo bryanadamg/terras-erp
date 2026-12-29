@@ -41,8 +41,8 @@ function WeighingTolerance({ profile, onUpdate }: { profile: any; onUpdate: (p: 
             // The PUT is partial but `name` is required by the schema.
             await onUpdate({ name: profile?.name || '', measurement_tolerance_pct: Number(pct) || 0 });
             showToast('Weighing tolerance saved', 'success');
-        } catch {
-            showToast('Failed to save weighing tolerance', 'danger');
+        } catch (e: any) {
+            showToast(e?.message || 'Failed to save weighing tolerance', 'danger');
         } finally {
             setSaving(false);
         }
