@@ -34,6 +34,7 @@ import LotLabelPrintModal from './LotLabelPrintModal';
 import BeamPrepModal, { BeamPrep, BeamPrepBeam } from './BeamPrepModal';
 import TunerPicker, { useOperatorNames } from './machineMonitor/TunerPicker';
 import { isLoomType } from '../shared/workCenterTree';
+import { errorDetail } from '../shared/apiError';
 
 // Measurement accents from the shared five-family palette — see DESIGN.md's one
 // semantic layer rule; the weaving grid resolves the same three.
@@ -492,6 +493,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
     const stopRun = async (runId: string) => {
         const res = await authFetch(`${apiBase}/weaving-runs/${runId}/stop`, { method: 'POST' });
         if (res.ok) load();
+        else showToast(await errorDetail(res, 'Could not stop the run'), 'danger');
     };
     // Park / un-park a run. Pausing keeps the run and its earned efficiency but stops
     // it accruing elapsed working days, so reprioritising the loom onto one WO does
@@ -516,6 +518,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         });
         if (res.ok) { setOverrideRunId(null); load(); }
+        else showToast(await errorDetail(res, 'Could not save the actual qty'), 'danger');
     };
     const saveTarget = async (runId: string) => {
         const v = parseFloat(targetVal);
@@ -524,6 +527,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target_efficiency_pct: v }),
         });
         if (res.ok) { setTargetRunId(null); load(); }
+        else showToast(await errorDetail(res, 'Could not save the target'), 'danger');
     };
     const saveLines = async (runId: string) => {
         const v = parseInt(linesVal, 10);
@@ -532,6 +536,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines: v }),
         });
         if (res.ok) { setLinesRunId(null); load(); }
+        else showToast(await errorDetail(res, 'Could not save the lines'), 'danger');
     };
     const saveRate = async (runId: string) => {
         const v = parseFloat(rateVal);
@@ -540,6 +545,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rate_per_line_g_min: v }),
         });
         if (res.ok) { setRateRunId(null); load(); }
+        else showToast(await errorDetail(res, 'Could not save the rate'), 'danger');
     };
     const toggleWeekday = (d: number) => {
         setWeekdays(prev => prev.includes(d) ? prev.filter(x => x !== d) : [...prev, d].sort((a, b) => a - b));
@@ -550,6 +556,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
             body: JSON.stringify({ working_weekdays: weekdays }),
         });
         if (res.ok) load();
+        else showToast(await errorDetail(res, 'Could not save the working days'), 'danger');
     };
     const addHolidayDate = async (ds: string, note: string | null) => {
         const res = await authFetch(`${apiBase}/work-centers/${wcId}/holidays`, {
@@ -557,14 +564,17 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
             body: JSON.stringify({ holiday_date: ds, note }),
         });
         if (res.ok) load();
+        else showToast(await errorDetail(res, 'Could not add the holiday'), 'danger');
     };
     const deleteHoliday = async (hid: string) => {
         const res = await authFetch(`${apiBase}/work-center-holidays/${hid}`, { method: 'DELETE' });
         if (res.ok) load();
+        else showToast(await errorDetail(res, 'Could not remove the holiday'), 'danger');
     };
     const importNational = async () => {
         const res = await authFetch(`${apiBase}/work-centers/${wcId}/holidays/import-national?year=${calRef.getFullYear()}`, { method: 'POST' });
         if (res.ok) load();
+        else showToast(await errorDetail(res, 'Could not import the national holidays'), 'danger');
     };
 
     const moOptions = moCands.map((mo: any) => ({
