@@ -200,20 +200,18 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
       setRejectNotes('');
       setRejectImage(null);
   };
-  const confirmReject = () => {
+  const confirmReject = async () => {
       if (!rejectTarget) return;
-      onUpdateColorStatus(rejectTarget.sampleId, rejectTarget.colorId, 'REJECTED', rejectReason, rejectNotes, rejectImage);
-      setRejectTarget(null);
+      if (await onUpdateColorStatus(rejectTarget.sampleId, rejectTarget.colorId, 'REJECTED', rejectReason, rejectNotes, rejectImage)) setRejectTarget(null);
   };
 
   // ── Approve confirmation (note + photo, mirrors the reject side) ─────────
   const [approveTarget, setApproveTarget] = useState<{ sampleId: string; colorId: string; colorName: string } | null>(null);
   const [approveNotes, setApproveNotes] = useState('');
   const [approveImage, setApproveImage] = useState<File | null>(null);
-  const confirmApprove = () => {
+  const confirmApprove = async () => {
       if (!approveTarget) return;
-      onUpdateColorStatus(approveTarget.sampleId, approveTarget.colorId, 'APPROVED', undefined, approveNotes, approveImage);
-      setApproveTarget(null);
+      if (await onUpdateColorStatus(approveTarget.sampleId, approveTarget.colorId, 'APPROVED', undefined, approveNotes, approveImage)) setApproveTarget(null);
   };
 
   // Existing codes sharing a prefix. The list is server-paginated, so "is this
@@ -514,7 +512,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
       setIsCreateOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
       const payload = {
           ...newSample,
@@ -528,11 +526,10 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
           estimated_completion_date: newSample.estimated_completion_date || null,
           colors: newSample.colors.filter(c => c.name.trim() !== ''),
       };
-      if (editingSample) {
-          onEditSample(editingSample.id, payload, completionImageFile || undefined, designPdfFile || undefined);
-      } else {
-          onCreateSample(payload, completionImageFile || undefined, designPdfFile || undefined);
-      }
+      const ok = editingSample
+          ? await onEditSample(editingSample.id, payload, completionImageFile || undefined, designPdfFile || undefined)
+          : await onCreateSample(payload, completionImageFile || undefined, designPdfFile || undefined);
+      if (!ok) return; // the page said why; keep what was typed
       setNewSample(emptyForm());
       setPendingColorName('');
       setPendingColorIsRepeat(false);

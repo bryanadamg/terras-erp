@@ -5,6 +5,7 @@ import { useData } from '../context/DataContext';
 import { useToast } from '../components/shared/Toast';
 import { useConfirm } from '../context/ConfirmContext';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 export default function SamplesPage() {
     const { partners, samples, refreshSamples, authFetch } = useData();
@@ -15,25 +16,35 @@ export default function SamplesPage() {
     // The photo and design file go up after the request itself is saved — on create
     // AND on edit (edit used to drop a newly picked file without a word).
     const uploadSampleFiles = (id: string, completionImage?: File, designPdf?: File) => Promise.all(
-        ([[completionImage, 'completion-image'], [designPdf, 'design-pdf']] as const)
+        ([[completionImage, 'completion-image', 'photo'], [designPdf, 'design-pdf', 'design file']] as const)
             .filter(([f]) => f)
-            .map(([f, path]) => {
+            .map(async ([f, path, what]) => {
                 const fd = new FormData();
                 fd.append('file', f as File);
-                return authFetch(`${API_BASE}/samples/${id}/${path}`, { method: 'POST', body: fd });
+                const res = await authFetch(`${API_BASE}/samples/${id}/${path}`, { method: 'POST', body: fd });
+                if (!res.ok) showToast(`Request saved, but not its ${what}: ${await errorDetail(res, 'upload failed')}`, 'danger');
             }));
+
+    // Handlers return whether the server accepted the change; the form stays open if not.
+    const refused = async (res: Response, fallback: string) => {
+        showToast(await errorDetail(res, fallback), 'danger');
+        return false;
+    };
 
     const handleCreateSample = async (p: any, completionImage?: File, designPdf?: File) => {
         const res = await authFetch(`${API_BASE}/samples`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
-        if (!res.ok) return;
+        if (!res.ok) return refused(res, 'Could not create the sample request');
         const created = await res.json();
         await uploadSampleFiles(created.id, completionImage, designPdf);
         refreshSamples();
+        return true;
     };
 
     const handleUpdateSampleStatus = async (id: string, status: string) => {
         const res = await authFetch(`${API_BASE}/samples/${id}/status?status=${status}`, { method: 'PUT' });
-        if (res.ok) refreshSamples();
+        if (!res.ok) return refused(res, 'Could not change the status');
+        refreshSamples();
+        return true;
     };
 
     // The photo is a second call on purpose: the status PUT is what decides which side
@@ -44,21 +55,24 @@ export default function SamplesPage() {
         if (reason) url += `&reason=${encodeURIComponent(reason)}`;
         if (notes) url += `&notes=${encodeURIComponent(notes)}`;
         const res = await authFetch(url, { method: 'PUT' });
-        if (!res.ok) return;
+        if (!res.ok) return refused(res, 'Could not change the color status');
         if (image) {
             const fd = new FormData();
             fd.append('file', image);
-            await authFetch(`${API_BASE}/samples/${sampleId}/colors/${colorId}/status-image`, { method: 'POST', body: fd });
+            const up = await authFetch(`${API_BASE}/samples/${sampleId}/colors/${colorId}/status-image`, { method: 'POST', body: fd });
+            if (!up.ok) await refused(up, 'Status saved, but the photo was not uploaded');
         }
         refreshSamples();
+        return true;
     };
 
     const handleEditSample = async (id: string, p: any, completionImage?: File, designPdf?: File) => {
         const res = await authFetch(`${API_BASE}/samples/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
-        if (!res.ok) return;
+        if (!res.ok) return refused(res, 'Could not save the sample request');
         await uploadSampleFiles(id, completionImage, designPdf);
         refreshSamples();
         showToast('Sample request updated', 'success');
+        return true;
     };
 
     const handleDeleteSample = async (id: string) => {
