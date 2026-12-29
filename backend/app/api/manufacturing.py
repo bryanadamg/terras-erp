@@ -448,9 +448,9 @@ async def create_manufacturing_order(payload: ManufacturingOrderCreate, db: Asyn
             if payload.code:
                 mo.code = payload.code
             await db.commit()
-        except Exception as e:
+        except Exception:
             await db.rollback()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise  # a refusal keeps its own status and reason instead of becoming a 500
     else:
         # Standard Single MO logic (code uniqueness already checked above)
         mo = ManufacturingOrder(

@@ -123,6 +123,26 @@ def test_database_refusals_are_worded_not_a_500():
     assert code == 422 and "64" in detail
 
 
+def test_a_refused_nested_order_keeps_its_reason(client, auth_headers, monkeypatch):
+    from fastapi import HTTPException
+    from app.services import mrp_service
+    tag = uuid.uuid4().hex[:6]
+    client.post("/api/uoms", json={"name": "yd"}, headers=auth_headers)
+    top, mat = [client.post("/api/items", json={"code": f"{k}-{tag}", "name": k, "uom": "yd"}, headers=auth_headers).json()
+                for k in ("NTOP", "NMAT")]
+    bom = client.post("/api/boms", json={
+        "code": f"NB-{tag}", "item_code": top["code"], "qty": 1,
+        "lines": [{"item_code": mat["code"], "qty": 1, "percentage": 100}]}, headers=auth_headers)
+    assert bom.status_code == 200, bom.text
+
+    async def refuse(*a, **k):
+        raise HTTPException(status_code=422, detail="Component has no recipe")
+    monkeypatch.setattr(mrp_service, "create_mo_recursive", refuse)
+    r = client.post("/api/manufacturing-orders", json={
+        "code": f"NMO-{tag}", "bom_id": bom.json()["id"], "qty": 1, "create_nested": True}, headers=auth_headers)
+    assert (r.status_code, r.json()["detail"]) == (422, "Component has no recipe")
+
+
 def test_a_lot_still_in_stock_is_refused(client, auth_headers, async_db_session):
     """Its balance is keyed by the lot's id as text, so no foreign key would object."""
     from app.models.location import Location
