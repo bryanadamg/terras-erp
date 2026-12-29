@@ -30,8 +30,13 @@ export const bomPage: DocPage = {
                 'Bahan Keluar Dari Mesin (Lebar, Panjang Tulisan, Panjang Tarikan, Tarikan Bandul 1 kg / 9 kg) and Bahan Dari Celup / Setting — the greige-side and finished-side specs printed side by side on the SPK Produksi.',
                 'Components — the material lines (see Component Lines below). Re-apply to children copies the current node\'s fields down to every child BOM.',
                 'Routing Steps — sequence, work centre and operation type for each step of the process.',
-                'Node badges: Existing Recipe (the item already has a BOM for this variant), New Inventory Record (saving will create the item), Shared Recipe (an existing BOM reused here — shown read-only and never overwritten; open that BOM to change it).',
-                'Saving shows a confirmation listing every node and whether it will be created, updated or skipped, plus any new items that will be created along the way.',
+                'Node badges: Existing Recipe (the item already has a BOM for this variant), New Inventory Record (saving will create the item), Shared Recipe (an existing BOM reused here — shown read-only and never overwritten; open that BOM to change it), Own Recipe (a BOM saved only for the one above it).',
+                'The tree shows the recipe an order would really use. If a component has several BOMs for the same combo, the list marks one Default and the others Alternate. Orders use the default unless the parent has its own recipe. The oldest is the default until you choose Set as default in another one\'s ⋯ menu; existing orders keep the recipe they have.',
+                'Editing a sub-BOM that other products use: the save confirmation lists them and asks whether to change it for all of them, or save it as a new BOM only for this product. Shared levels in between are saved as new too, so the other products stay as they are. To name the new BOM, type its code in BOM Code first; otherwise the next free number is used.',
+                'To go back to the standard recipe, remove the component line and add it again.',
+                'Saving shows a confirmation listing every node and whether it will be created, updated, left as it is or skipped, plus any new items that will be created along the way. Only the levels you changed are written.',
+                'To rename a saved BOM, type the new code in BOM Code. Its Finished Item is fixed.',
+                'A size that a production run was planned with can\'t be removed.',
             ],
         },
         {
@@ -61,7 +66,7 @@ export const bomPage: DocPage = {
             table: {
                 headers: ['Setting', 'Options', 'What it does'],
                 rows: [
-                    ['Step', 'A routing step, or Any step', 'The routing step that consumes this material. A Work Order cut for that step stages and consumes only its own step\'s materials; a WO with no step uses the whole recipe.'],
+                    ['Step', 'A routing step', 'The routing step that consumes this material. Every material needs one once the BOM has routing steps. A Work Order cut for that step stages and consumes only its own step\'s materials; a WO with no step uses the whole recipe.'],
                     ['MRP planning', 'Auto (inherit) / Pool (MTS) / Make here', 'Auto follows the item master\'s setting. Pool (make-to-stock) records the demand but creates no component order inside the run — replenish it on a separate pooled order. Make here always creates the component order inside the run, even for a make-to-stock item.'],
                     ['Combo', 'Inherited from the parent', 'A combo on the line makes each combo of the component its own recipe and its own component order. A component whose recipe has no combo is pooled across all combos.'],
                 ],

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
+import CameraScanner from '../shared/CameraScanner';
 import { StatusChip } from '../shared/xpTheme';
 import { ScreenHeader } from './MobileShell';
 import { Button } from '@bryanadamg/terras-ui/components/Button';
@@ -37,7 +37,6 @@ export default function MobileScannerView({
     const [scannedWOId, setScannedWOId]         = useState<string | null>(initialWOId || null);
     const [error, setError]                     = useState<string | null>(null);
 
-    const scannerRef = useRef<Html5QrcodeScanner | null>(null);
     const terminalId = useRef(Math.random().toString(36).substr(2, 6).toUpperCase());
     const audioCtxRef = useRef<AudioContext | null>(null);
     const scanLockRef = useRef(false);   // one beep / one transition per successful scan
@@ -109,80 +108,38 @@ export default function MobileScannerView({
     const woDone   = scannedWO?.qty_completed_total ?? 0;
     const woPct    = woTarget > 0 ? Math.min(100, Math.round((woDone / woTarget) * 100)) : 0;
 
-    // Scanner lifecycle — active when no WO selected
-    useEffect(() => {
-        if (scannedWOId) return;
+    // The camera is up only while no WO is selected; a fresh one starts unlocked.
+    useEffect(() => { if (!scannedWOId) scanLockRef.current = false; }, [scannedWOId]);
 
-        const timer = setTimeout(() => {
-            if (!document.getElementById('mobile-reader')) return;
-            // Responsive box: fill ~70% of the smaller viewfinder side (min 180px) so the
-            // target stays large on narrow phone screens — small fixed boxes are hard to fill.
-            const qrbox = (vw: number, vh: number) => {
-                const size = Math.max(180, Math.floor(Math.min(vw, vh) * 0.7));
-                return { width: size, height: size };
-            };
-            const scanner = new Html5QrcodeScanner('mobile-reader', {
-                fps: 10,
-                qrbox,
-                // Use the native BarcodeDetector where available (Android Chrome) — far more
-                // reliable at locking onto a QR than the JS fallback decoder.
-                useBarCodeDetectorIfSupported: true,
-                // Factory floor: dark dye-houses need the torch.
-                showTorchButtonIfSupported: true,
-                // Rear camera + continuous autofocus + a sharp frame. Without these the
-                // library starts a default low-res, fixed/hunting-focus stream → blurry
-                // preview the decoder never reads. focusMode isn't in the TS MediaTrack
-                // types but the lib only bans audio keys, so it's passed through verbatim.
-                videoConstraints: {
-                    facingMode: { ideal: 'environment' },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 },
-                    focusMode: 'continuous',
-                    advanced: [{ focusMode: 'continuous' } as any],
-                } as MediaTrackConstraints,
-            }, false);
-            scannerRef.current = scanner;
-            scanLockRef.current = false;
-            scanner.render(
-                (decodedText: string) => {
-                    if (scanLockRef.current) return;   // ignore extra frames after a match
-                    if (!isUUID(decodedText)) {
-                        // The shared scanner routes these prefixes on its own, so
-                        // this branch only fires on a WO screen already open —
-                        // point back at the entry rather than at a dead route.
-                        const upper = decodedText.trim().toUpperCase();
-                        if (upper.startsWith('PL-') || upper.startsWith('PK-') || upper.startsWith('PCK-') || upper.startsWith('PU-')) {
-                            setError('That is a packing or pick code — tap Back, then scan it again.');
-                            return;
-                        }
-                        setError('Not a valid Work Order QR code.');
-                        return;
-                    }
-                    // Only the orders already scanned are held; any other WO is
-                    // looked up on the spot rather than preloading every order.
-                    scanLockRef.current = true;
-                    const known = allWOs.some((wo: any) => wo.id === decodedText);
-                    (known ? Promise.resolve(true) : onLookupWO(decodedText)).then(ok => {
-                        if (!ok) {
-                            scanLockRef.current = false;
-                            setError(`WO "${decodedText.slice(0, 8)}..." not found in active orders.`);
-                            return;
-                        }
-                        playBeep();
-                        setScannedWOId(decodedText);
-                        setError(null);
-                        scanner.clear().catch(() => {});
-                    });
-                },
-                () => {}
-            );
-        }, 100);
-
-        return () => {
-            clearTimeout(timer);
-            scannerRef.current?.clear().catch(() => {});
-        };
-    }, [manufacturingOrders, scannedWOId, onLookupWO]);
+    const onDecode = (decodedText: string) => {
+        if (scanLockRef.current) return;   // ignore extra frames after a match
+        if (!isUUID(decodedText)) {
+            // The shared scanner routes these prefixes on its own, so
+            // this branch only fires on a WO screen already open —
+            // point back at the entry rather than at a dead route.
+            const upper = decodedText.trim().toUpperCase();
+            if (upper.startsWith('PL-') || upper.startsWith('PK-') || upper.startsWith('PCK-') || upper.startsWith('PU-')) {
+                setError('That is a packing or pick code — tap Back, then scan it again.');
+                return;
+            }
+            setError('Not a valid Work Order QR code.');
+            return;
+        }
+        // Only the orders already scanned are held; any other WO is
+        // looked up on the spot rather than preloading every order.
+        scanLockRef.current = true;
+        const known = allWOs.some((wo: any) => wo.id === decodedText);
+        (known ? Promise.resolve(true) : onLookupWO(decodedText)).then(ok => {
+            if (!ok) {
+                scanLockRef.current = false;
+                setError(`WO "${decodedText.slice(0, 8)}..." not found in active orders.`);
+                return;
+            }
+            playBeep();
+            setScannedWOId(decodedText);
+            setError(null);
+        });
+    };
 
     const handleReset = () => {
         scanLockRef.current = false;
@@ -260,7 +217,7 @@ export default function MobileScannerView({
                         <MobileCaption><i className="bi bi-camera-fill" aria-hidden="true" /> Ready to Scan</MobileCaption>
                         <MobileList style={{ padding: 12 }}>
                             <div style={{ ...readerInset, overflow: 'hidden' }}>
-                                <div id="mobile-reader" style={{ width: '100%' }} />
+                                {!scannedWOId && <CameraScanner id="mobile-reader" onDecode={onDecode} />}
                             </div>
                             <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--terras-mobile-text-3)', marginTop: 6 }}>
                                 Point camera at a Work Order QR code (Kartu Kerja)

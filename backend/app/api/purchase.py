@@ -16,9 +16,10 @@ from app.models.partner import Partner
 from app.models.location import Location
 from app.models.category import Category
 from app.services.xlsx_service import xlsx_response, zone_or_400, local_cell
-from app.api.auth import get_current_user, require_permission
+from app.api.auth import require_permission
 from app.models.auth import User
 from app.services import stock_service, audit_service, kpi_service
+from app.core.plant_day import plant_today
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
 from typing import Optional
@@ -282,7 +283,7 @@ async def create_goods_receipt(
                 if matched_batch is not None:
                     batch_id = matched_batch.id
             if batch_id is None:
-                internal_no = f"GR-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+                internal_no = f"GR-{plant_today():%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
                 b = Batch(batch_number=internal_no, vendor_lot=vendor_lot, item_id=po_line.item_id, created_by=current_user.username)
                 db.add(b)
                 await db.flush()

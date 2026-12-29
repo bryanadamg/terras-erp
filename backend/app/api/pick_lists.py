@@ -20,10 +20,11 @@ from app.models.bom import BOM, BOMSize
 from app.api.auth import require_permission, require_any_permission
 from app.models.auth import User
 from app.services import (
-    audit_service, kpi_service, stock_service, packing_service, so_fulfilment_service,
+    audit_service, stock_service, packing_service, so_fulfilment_service,
     numbering_service,
 )
 from app.core.ws_manager import manager
+from app.core.plant_day import plant_today
 from app.core.pagination import PageParams, PageWindow
 
 router = APIRouter(prefix="/pick-lists", tags=["pick-lists"])
@@ -244,8 +245,9 @@ async def _next_code(db: AsyncSession) -> str:
     return code
 
 
-async def _remaining_by_so_line(db: AsyncSession, so: SalesOrder, exclude_pl_id=None) -> dict:
-    """qty remaining to ship per SO line = ordered - already picked (non-cancelled).
+async def _remaining_by_so_line(db: AsyncSession, sos: list[SalesOrder], exclude_pl_id=None) -> dict:
+    """qty remaining to ship per SO line = ordered - already picked (non-cancelled),
+    for every line of `sos` in one pass — the readiness board asks for the whole book.
 
     exclude_pl_id drops one pick list's own lines from the "picked" sum — used
     when editing a DRAFT so it doesn't count its own not-yet-saved allocation
@@ -259,18 +261,17 @@ async def _remaining_by_so_line(db: AsyncSession, so: SalesOrder, exclude_pl_id=
     query = (
         select(PickListLine.sales_order_line_id, func.coalesce(func.sum(PickListLine.qty_picked), 0))
         .join(PickList, PickListLine.pick_list_id == PickList.id)
-        .filter(PickList.sales_order_id == so.id, PickList.status != "CANCELLED")
+        .filter(PickList.sales_order_id.in_([so.id for so in sos]), PickList.status != "CANCELLED")
         .group_by(PickListLine.sales_order_line_id)
     )
     if exclude_pl_id:
         query = query.filter(PickList.id != exclude_pl_id)
     picked = await db.execute(query)
     picked_map = {str(sol_id): float(qty) for sol_id, qty in picked.all()}
-    ordered_map = await so_fulfilment_service.ordered_base_map(
-        db, [line.id for line in so.lines]
-    )
+    lines = [line for so in sos for line in so.lines]
+    ordered_map = await so_fulfilment_service.ordered_base_map(db, [line.id for line in lines])
     remaining = {}
-    for line in so.lines:
+    for line in lines:
         ordered = ordered_map.get(str(line.id))
         # No derivable ordered qty means no safe suggestion: seed nothing rather
         # than guess, so a missing item weight can't over-pick the store.
@@ -281,7 +282,7 @@ async def _remaining_by_so_line(db: AsyncSession, so: SalesOrder, exclude_pl_id=
     return remaining
 
 
-async def _remaining_alt_by_so_line(db: AsyncSession, so: SalesOrder, exclude_pl_id=None) -> dict:
+async def _remaining_alt_by_so_line(db: AsyncSession, sos: list[SalesOrder], exclude_pl_id=None) -> dict:
     """The same "ordered - already picked" subtraction as `_remaining_by_so_line`,
     but counted in the line's own alt selling unit (`SalesOrderLine.uom2`).
 
@@ -302,7 +303,7 @@ async def _remaining_alt_by_so_line(db: AsyncSession, so: SalesOrder, exclude_pl
         .join(PickList, PickListLine.pick_list_id == PickList.id)
         .join(Batch, PickListLine.batch_id == Batch.id)
         .outerjoin(PackingOrder, PackingOrder.id == Batch.packing_order_id)
-        .filter(PickList.sales_order_id == so.id, PickList.status != "CANCELLED", Batch.alt_qty.isnot(None))
+        .filter(PickList.sales_order_id.in_([so.id for so in sos]), PickList.status != "CANCELLED", Batch.alt_qty.isnot(None))
     )
     if exclude_pl_id:
         query = query.filter(PickList.id != exclude_pl_id)
@@ -311,7 +312,7 @@ async def _remaining_alt_by_so_line(db: AsyncSession, so: SalesOrder, exclude_pl
     # line counts 4 Pic (through the length), never "1". A line with a box that
     # can't be restated is dropped, so it reads in base qty, not a wrong count.
     length_uom = await packing_service.alt_length_uoms(db)
-    lines = {str(l.id): l for l in so.lines}
+    lines = {str(l.id): l for so in sos for l in so.lines}
     picked_map: dict = {}
     unknown = set()
     for sol_id, alt, c_uom, c_factor, c_len in rows:
@@ -325,7 +326,7 @@ async def _remaining_alt_by_so_line(db: AsyncSession, so: SalesOrder, exclude_pl
         else:
             picked_map[str(sol_id)] = picked_map.get(str(sol_id), 0.0) + n
     out = {}
-    for line in so.lines:
+    for line in lines.values():
         uom2 = (line.uom2 or "").strip()
         if not uom2 or line.qty2 is None or str(line.id) in unknown:
             continue
@@ -451,8 +452,8 @@ async def _suggest_cartons(db: AsyncSession, so: SalesOrder, source_location_id=
     Surat Jalan that no physical box backed and left the carton genealogy with
     a hole.)
     """
-    remaining = await _remaining_by_so_line(db, so)
-    remaining_alt = await _remaining_alt_by_so_line(db, so)
+    remaining = await _remaining_by_so_line(db, [so])
+    remaining_alt = await _remaining_alt_by_so_line(db, [so])
     ordered_map = await so_fulfilment_service.ordered_base_map(db, [line.id for line in so.lines])
     taken = await packing_service.allocated_unit_ids(db, so_id=so.id)
     line_sizes = await packing_service.line_size_names(db, [l.id for l in so.lines])
@@ -748,7 +749,7 @@ async def list_pickable_orders(
     # one they were allocated to reads 0 ready (same claim `_suggest_cartons` makes).
     pinned = await packing_service.pinned_carton_ids(db)
     line_sizes = await packing_service.line_size_names(db, [l.id for so in so_rows for l in so.lines])
-    today = datetime.utcnow().date()
+    today = plant_today()
 
     # Whole-order fulfilment for the page in one batched pass — four grouped
     # aggregates for the entire board, not one query per order.
@@ -765,9 +766,9 @@ async def list_pickable_orders(
     ordered = sorted(so_rows, key=lambda s: (_so_due_date(s) is None, _so_due_date(s) or datetime.max))
 
     out: list[PickableOrderResponse] = []
+    remaining = await _remaining_by_so_line(db, so_rows)
+    remaining_alt = await _remaining_alt_by_so_line(db, so_rows)
     for so in ordered:
-        remaining = await _remaining_by_so_line(db, so)
-        remaining_alt = await _remaining_alt_by_so_line(db, so)
         qty_outstanding = 0.0
         # Outstanding restated in the SO's selling unit, summed only while every
         # outstanding line counts in the same one (same rule as the fulfilment alt).
@@ -1010,9 +1011,9 @@ async def get_remaining_for_pick_list(
     if not so:
         raise HTTPException(status_code=404, detail="Sales order not found")
     if alt:
-        rem_alt = await _remaining_alt_by_so_line(db, so, exclude_pl_id=pl_id)
+        rem_alt = await _remaining_alt_by_so_line(db, [so], exclude_pl_id=pl_id)
         return {k: q for k, (q, _u) in rem_alt.items()}
-    return await _remaining_by_so_line(db, so, exclude_pl_id=pl_id)
+    return await _remaining_by_so_line(db, [so], exclude_pl_id=pl_id)
 
 
 @router.post("", response_model=PickListResponse)
@@ -1046,7 +1047,7 @@ async def create_pick_list(
     # Packing comes first: a pick list picks cartons, so there is nothing to pick
     # until a packing order has minted some. Checked before the pick list row is
     # written so an order with nothing packed never leaves an empty DRAFT behind.
-    remaining_now = await _remaining_by_so_line(db, so)
+    remaining_now = await _remaining_by_so_line(db, [so])
     taken_now = await packing_service.allocated_unit_ids(db, so_id=so.id)
     line_sizes = await packing_service.line_size_names(db, [l.id for l in so.lines])
     has_cartons = False

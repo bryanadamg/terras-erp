@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { TableBlockSkeleton } from './xpTheme';
 import { SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
 import { viewShellStyle, scrollAreaStyle } from './shellTheme';

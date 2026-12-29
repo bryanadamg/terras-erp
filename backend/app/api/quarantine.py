@@ -10,7 +10,6 @@ The status list is a system attribute, not an enum: the client adds values on
 the Attributes page. Only the *passing* value is fixed in code, because it is a
 gate rather than a label.
 """
-import uuid
 from datetime import datetime
 from typing import Optional
 
@@ -33,7 +32,7 @@ from app.models.color import Color
 from app.models.stock_balance import StockBalance
 from app.models.stock_ledger import StockLedger
 from app.models.work_order import WorkOrder
-from app.api.auth import get_current_user, require_permission
+from app.api.auth import require_permission
 from app.api.batches import _resolve_batch_variants
 from app.schemas import (
     QuarantineGroupResponse, QuarantineListResponse, QuarantineLotResponse,

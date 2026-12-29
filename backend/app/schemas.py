@@ -97,6 +97,7 @@ class BOMLineCreate(BaseModel):
     source_location_code: str | None = None
     bom_operation_sequence: Optional[int] = None
     is_decoupling_point: bool | None = None  # null = inherit item-master default
+    sub_bom_id: UUID | None = None  # recipe saved for this parent only; null = the item's standard one
 
 class BOMLineResponse(BaseModel):
     id: UUID
@@ -110,6 +111,7 @@ class BOMLineResponse(BaseModel):
     source_location_id: UUID | None = None
     bom_operation_id: UUID | None = None
     is_decoupling_point: bool | None = None
+    sub_bom_id: UUID | None = None
 
     class Config:
         from_attributes = True
@@ -146,11 +148,17 @@ class BOMItemLookupRequest(BaseModel):
     item_codes: list[str]
 
 
+class BOMParent(BaseModel):
+    id: UUID
+    code: str
+
+
 class BOMItemLookupEntry(BaseModel):
     item_code: str
     bom_id: UUID
     bom_code: str
     attribute_value_ids: list[UUID] = []
+    used_by: list[BOMParent] = []  # active BOMs whose component line resolves to this one
 
 
 class BOMItemLookupResponse(BaseModel):
@@ -229,6 +237,8 @@ class BOMResponse(BaseModel):
     overdelivery_tolerance_percentage: float = 10.0
     size_mode: str = 'sized'
     active: bool
+    created_at: datetime | None = None
+    is_default: bool = False
     lines: list[BOMLineResponse]
     operations: list[BOMOperationResponse] = []
     sizes: list[BOMSizeResponse] = []
@@ -294,8 +304,13 @@ class BOMSummaryResponse(BaseModel):
     overdelivery_tolerance_percentage: float = 10.0
     size_mode: str = 'sized'
     active: bool
+    created_at: datetime | None = None
+    is_default: bool = False
     lines: list[BOMLineResponse]
     operation_count: int = 0
+    # Set when the item is a component and has several active recipes for this combo:
+    # which one orders use for a parent that doesn't name its own.
+    recipe_role: Literal['default', 'alternate'] | None = None
     sizes: list[BOMSizeResponse] = []
     kerapatan_picks: float | None = None
     kerapatan_unit: str | None = None
@@ -347,6 +362,7 @@ BOMLineTreeResponse.model_rebuild()
 BOMTreeResponse.model_rebuild()
 
 class BOMUpdate(BaseModel):
+    code: str | None = Field(None, max_length=255)
     description: str | None = None
     qty: float | None = None
     tolerance_percentage: float | None = None

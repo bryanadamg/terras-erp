@@ -8,10 +8,10 @@ from app.models.partner import Partner
 from app.models.audit import AuditLog
 from app.services import audit_service
 from app.core.ws_manager import broadcast_sync
-from app.api.auth import get_current_user, require_permission, require_any_permission, user_has_permission
+from app.api.auth import get_current_user, user_has_permission
 from app.core.pagination import PageParams, PageWindow
 from app.models.auth import User
-from typing import List, Optional
+from typing import Optional
 import uuid
 
 router = APIRouter(prefix="/partners", tags=["partners"])

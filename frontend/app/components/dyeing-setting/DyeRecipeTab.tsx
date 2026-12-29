@@ -11,7 +11,7 @@ import CodeConfigModal, { CodeConfig } from '../shared/CodeConfigModal';
 import ModalWrapper from '../shared/ModalWrapper';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import Pager from '../shared/Pager';
-import { StatusChip, useFloatingMenu, MenuTriggerButton, FloatingMenu, CodeChip, ColorSwatchChip, xpFont, TableSkeleton, useTableSkeletonMetrics, CHIP_RADIUS, FORM_SECTION_BLUE, xpBtn as xpBtnBase } from '../shared/xpTheme';
+import { StatusChip, useFloatingMenu, MenuTriggerButton, FloatingMenu, CodeChip, ColorSwatchChip, xpFont, TableSkeleton, useTableSkeletonMetrics, CHIP_RADIUS, xpBtn as xpBtnBase } from '../shared/xpTheme';
 import { TintCard } from '../shared/RequestDetailPanel';
 import { ExpandedRowPanel, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { field as xpInputBase, toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
@@ -22,40 +22,14 @@ import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
 import { useColorSearch, useChemicalSearch, itemToOption } from '../shared/useEntitySearch';
 
-const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const xpInput: React.CSSProperties = xpInputBase({ padding: '1px 4px' });
-const modernInput: React.CSSProperties = {
-    fontFamily: modernFont, fontSize: 13, border: '1px solid #cbd3df',
-    borderRadius: 7, background: '#fff', color: '#1e293b',
-    padding: '4px 8px', outline: 'none', height: 'auto',
-};
 const xpBtn: React.CSSProperties = xpBtnBase({ fontSize: 10, padding: '2px 8px' });
-const modernBtn: React.CSSProperties = {
-    fontFamily: modernFont, fontSize: 12.5, fontWeight: 500, padding: '5px 12px',
-    background: '#fff', color: '#334155', border: '1px solid #cbd3df',
-    borderRadius: 7, cursor: 'pointer',
-};
-const xpSectionHeader: React.CSSProperties = {
-    background: FORM_SECTION_BLUE,
-    color: 'white', padding: '3px 8px',
-    fontFamily: xpFont, fontSize: 11, fontWeight: 'bold',
-};
-const modernSectionHeader: React.CSSProperties = {
-    background: '#eef1f6', color: '#475569',
-    textTransform: 'uppercase', fontWeight: 700, fontSize: 11,
-    letterSpacing: '0.04em', padding: '7px 12px',
-    borderBottom: '1px solid #dbe1ea', fontFamily: modernFont,
-};
 const xpPanel: React.CSSProperties = {
     border: '1px solid #7f9db9', background: 'white',
-};
-const modernPanel: React.CSSProperties = {
-    border: '1px solid #dbe1ea', background: '#fff', borderRadius: 9,
 };
 
 const inputStyle = (): React.CSSProperties => xpInput;
 const btnStyle = (): React.CSSProperties => xpBtn;
-const primaryBtnStyle = (): React.CSSProperties => xpBtn;
 
 const LINE_TYPES = ['DYE', 'AUXILIARY', 'SALT', 'OTHER'];
 const RECIPE_PAGE_SIZE = 25;
@@ -1058,21 +1032,6 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
     );
 }
 
-function DetailField({ label, value }: { label: string; value?: string | null }) {
-    return (
-        <div>
-            <div style={{ fontSize: 10, color: '#555', marginBottom: 1}}>{label}</div>
-            <div style={{
-                fontFamily: xpFont, fontSize: 11,
-                color: value ? '#1a1a1a' : '#aaa',
-                background: '#f7f9fc', border: '1px solid #c8d8e8',
-                padding: '1px 5px', minHeight: 18,
-            }}>
-                {value || '—'}
-            </div>
-        </div>
-    );
-}
 
 function typeColor(type: string): { bg: string; fg: string; border: string } {
     switch ((type || '').toUpperCase()) {

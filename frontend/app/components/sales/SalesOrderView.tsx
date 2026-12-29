@@ -330,11 +330,12 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   const tdBase: React.CSSProperties = lvTdRuled();
 
 
+  const { formatDate: tzDate, formatCustom: tzFmt, timezone, todayInput } = useTimezone();
   const [newSO, setNewSO] = useState({
       po_number: '',
       customer_po_ref: '',
       customer_name: '',
-      order_date: new Date().toISOString().split('T')[0],
+      order_date: todayInput(),
       lines: [] as any[]
   });
 
@@ -877,7 +878,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   };
 
   const resetForm = () => {
-      setNewSO({ po_number: '', customer_po_ref: '', customer_name: '', order_date: new Date().toISOString().split('T')[0], lines: [] });
+      setNewSO({ po_number: '', customer_po_ref: '', customer_name: '', order_date: todayInput(), lines: [] });
       setLastDeliveryDates({ due_date: '', internal_confirmation_date: '' });
       setNewLine({ item_id: '', qty: 0, due_date: '', attribute_value_ids: [], ket_stock: '', internal_confirmation_date: '', qty_kg: '', qty2: '', uom2: '', uom2_factor: null, bom_id: '', size_token: '', size_id: '', size_label: '', bom_size_id: '', color_id: '', color_label: '', color_hex: '', labdip_variant_code: '', labdip_item_id: '', labdip_label: '', no_color_swatch: false });
       setQtyMeter('');
@@ -892,7 +893,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
           po_number: so.po_number,
           customer_po_ref: so.customer_po_ref || '',
           customer_name: so.customer_name,
-          order_date: so.order_date ? so.order_date.split('T')[0] : new Date().toISOString().split('T')[0],
+          order_date: so.order_date ? so.order_date.split('T')[0] : todayInput(),
           lines: (so.lines || []).map((l: any) => ({
               id: l.id,
               // Edit gates from the list's production progress (the server re-checks).
@@ -994,7 +995,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
           showToast(`PO# "${newSO.po_number}" already exists. Suggesting: ${suggestedPO}`, 'warning');
           setNewSO({ ...newSO, po_number: suggestedPO });
       } else if (res && res.ok) {
-          setNewSO({ po_number: '', customer_po_ref: '', customer_name: '', order_date: new Date().toISOString().split('T')[0], lines: [] });
+          setNewSO({ po_number: '', customer_po_ref: '', customer_name: '', order_date: todayInput(), lines: [] });
           setLastDeliveryDates({ due_date: '', internal_confirmation_date: '' });
           setIsCreateOpen(false);
           showToast('Sales Order created successfully', 'success');
@@ -1005,7 +1006,6 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
   const getItemCode = (id: string, embedded?: string) => resolveItem(id)?.code || embedded || itemIndex?.[String(id)]?.code || id;
   const isSample = (id: string) => resolveItem(id)?.category === 'Sample';
 
-  const { formatDate: tzDate, formatCustom: tzFmt, timezone } = useTimezone();
 
   const formatDate = (date: string | null) => {
       if (!date) return '—';
@@ -2222,7 +2222,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                    </ToolbarButton>
                    )}
                    {canCreate && (
-                       <ToolbarButton tone="create" icon="bi-plus-lg" onClick={() => setIsCreateOpen(true)}>
+                       <ToolbarButton tone="create" icon="bi-plus-lg" onClick={() => { setNewSO(prev => ({ ...prev, order_date: todayInput() })); setIsCreateOpen(true); }}>
                            {t('new_sales_order')}
                        </ToolbarButton>
                    )}

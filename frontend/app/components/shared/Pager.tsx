@@ -45,10 +45,3 @@ export default function Pager({ page, total, pageSize, onPageChange, hideWhenEmp
 }
 
 /** Modern's summary reads "Showing 1-20 of 97"; classic drops the verb. */
-function summaryRange(page: number, total: number, pageSize: number): string {
-    const pages = Math.max(1, Math.ceil((total || 0) / pageSize));
-    const clamped = Math.min(Math.max(page || 1, 1), pages);
-    const from = total ? (clamped - 1) * pageSize + 1 : 0;
-    const to = Math.min(clamped * pageSize, total || 0);
-    return `${from}-${to} of ${total || 0}`;
-}

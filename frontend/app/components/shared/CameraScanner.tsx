@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Html5QrcodeScanner } from 'html5-qrcode';
 
 /**
@@ -17,8 +17,8 @@ import { Html5QrcodeScanner } from 'html5-qrcode';
  *    running gives two video tracks fighting for the device. Render this
  *    conditionally and unmount the other branch first.
  *  - Repeat reads are the caller's problem, not the camera's: a QR in frame
- *    fires many frames a second, so `onDecode` must debounce by code. (Both
- *    current callers keep a `code -> last-seen ms` map.)
+ *    fires many frames a second, so `onDecode` must debounce (a `code -> last-seen
+ *    ms` map, or a lock held while one code resolves).
  *
  * `id` must be unique on the page — html5-qrcode addresses its container by
  * DOM id, so two instances sharing an id render into each other.
@@ -58,6 +58,7 @@ export default function CameraScanner({
                 videoConstraints: {
                     facingMode: { ideal: 'environment' },
                     width: { ideal: 1280 }, height: { ideal: 720 },
+                    focusMode: 'continuous',
                     advanced: [{ focusMode: 'continuous' } as any],
                 } as MediaTrackConstraints,
             }, false);

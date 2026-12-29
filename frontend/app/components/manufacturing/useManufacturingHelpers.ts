@@ -1,5 +1,4 @@
 import { useTimezone } from '../../context/TimezoneContext';
-import { colorHexFor } from '../shared/xpTheme';
 import { joinSize, sizeMeasurement } from '../shared/LotChips';
 // One definition of "what does this attribute value look like" — see attributeChips.
 import { attributeValueName, attributeValueHex } from '../shared/attributeChips';

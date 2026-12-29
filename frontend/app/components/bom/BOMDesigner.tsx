@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback, useMemo, memo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useData } from '../../context/DataContext';
+import { useUser } from '../../context/UserContext';
 import CodeConfigModal, { CodeConfig, buildCodeWithCounter } from '../shared/CodeConfigModal';
 import { offeredAttributes } from '../shared/attributeChips';
 import BOMAutomatorModal from './BOMAutomatorModal';
-import BOMConfirmModal, { BOMPlan, BOMPlanNode, BOMPlanLine } from './BOMConfirmModal';
+import BOMConfirmModal, { BOMPlan, BOMPlanNode, BOMPlanLine, ShareChoice } from './BOMConfirmModal';
+import { BomRef, otherUsers, nodesToCopy } from './sharedBoms';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import { useToast } from '../shared/Toast';
 import { CodeChip, CODE_FONT, xpFont, CHIP_RADIUS, BUTTON_RADIUS, xpBtn as xpBtnBase, XP_BTN } from '../shared/xpTheme';
@@ -13,6 +15,7 @@ import { TintCard } from '../shared/RequestDetailPanel';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { API_BASE, STATIC_BASE } from '../shared/apiBase';
 import { isBeamItemRecord } from '../shared/beamItem';
+import { sumsTo100 } from '../shared/bomMatch';
 
 // Types for Recursive Structure
 interface BOMSizeEntry {
@@ -32,6 +35,7 @@ interface BOMLineNode {
     source_location_code: string;
     bom_operation_sequence: number | null;
     is_decoupling_point: boolean | null; // null = inherit item-master default
+    sub_bom_id: string | null; // recipe saved for this parent only; null = the item's standard one
     subBOM?: BOMNodeData;
     isNewItem?: boolean;
 }
@@ -40,6 +44,7 @@ interface BOMNodeData {
     id: string;
     bomId?: string;
     code: string;
+    copyCode?: string; // free code to use if this BOM is saved as a new one
     item_code: string;
     attribute_value_ids: string[];
     qty: number;
@@ -123,19 +128,20 @@ const xpBadge = (color = '#316ac5'): React.CSSProperties => {
 
 // --- Tree View Component ---
 // The BOM an item already has, when that BOM is the one shared across combos.
-interface SharedBomInfo { id: string; code: string; attrIds: string[] }
+interface SharedBomInfo { id: string; code: string; attrIds: string[]; usedBy: BomRef[] }
 
 const TreeView = memo(({
-    node, level = 0, selectedNodeId, items, onSelect, hasExistingBOM, sharedBomFor
+    node, level = 0, selectedNodeId, items, onSelect, hasExistingBOM, sharedBomFor, ownRecipe
 }: {
-    node: BOMNodeData, level: number, selectedNodeId: string,
+    node: BOMNodeData, level: number, selectedNodeId: string, ownRecipe?: boolean,
     items: any[], onSelect: (id: string) => void,
     hasExistingBOM: (code: string, attributeValueIds: string[]) => boolean,
     sharedBomFor: (node: BOMNodeData) => SharedBomInfo | null
 }) => {
+    const { t } = useLanguage();
     const itemExists = items.some((i: any) => (i.code || '').trim().toLowerCase() === (node.item_code || '').trim().toLowerCase());
     const shared = sharedBomFor(node);
-    const recipeExists = hasExistingBOM(node.item_code, node.attribute_value_ids);
+    const recipeExists = !!node.bomId || hasExistingBOM(node.item_code, node.attribute_value_ids);
     const hasLocalDef = node.lines.length > 0 || node.operations.length > 0;
     const isSelected = selectedNodeId === node.id;
 
@@ -162,7 +168,8 @@ const TreeView = memo(({
                 </span>
                 <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
                     {shared && <span style={xpBadge('#6a4b9a')} title={`Reuses existing BOM ${shared.code} — shared across combos`}>SHARED</span>}
-                    {!shared && recipeExists && <span style={xpBadge('#2a7a2a')}>RECIPE✓</span>}
+                    {!shared && ownRecipe && <span style={xpBadge('#b46a00')} title={t('bom_own_recipe_hint')}>{t('bom_own_recipe')}</span>}
+                    {!shared && !ownRecipe && recipeExists && <span style={xpBadge('#2a7a2a')}>RECIPE✓</span>}
                     {!shared && !recipeExists && hasLocalDef && <span style={xpBadge('#316ac5')}>DRAFT</span>}
                     {!shared && !itemExists && <span style={xpBadge('#a02020')}>NEW</span>}
                 </div>
@@ -172,6 +179,7 @@ const TreeView = memo(({
                     key={line.subBOM.id}
                     node={line.subBOM}
                     level={level + 1}
+                    ownRecipe={!!line.sub_bom_id}
                     selectedNodeId={selectedNodeId}
                     items={items}
                     onSelect={onSelect}
@@ -246,6 +254,27 @@ function applyFieldsToDescendants(node: BOMNodeData, fields: InheritableFields):
     };
 }
 
+// Everything about a node that a save writes, minus its children (each has its own), so
+// an opened BOM can be told apart from an edited one.
+function nodeSignature(node: BOMNodeData): string {
+    const { id, bomId, copyCode, isNewItem, sample_photo_url, design_file_url, lines, operations, attribute_value_ids, ...header } = node;
+    return JSON.stringify([
+        header, [...attribute_value_ids].sort(),
+        operations.map(({ _key, ...op }: any) => op),
+        lines.map(l => [l.item_code, [...l.attribute_value_ids].sort(), l.percentage, l.qty,
+            l.source_location_code, l.bom_operation_sequence, l.is_decoupling_point, l.sub_bom_id]),
+    ]);
+}
+
+// A new node with nothing in it writes no BOM. An existing one that was emptied does.
+const isBlankNode = (n: BOMNodeData) => !n.bomId && n.lines.length === 0 && n.operations.length === 0;
+
+function signaturesOf(node: BOMNodeData, out = new Map<string, string>()): Map<string, string> {
+    if (node.bomId) out.set(node.bomId, nodeSignature(node));
+    node.lines.forEach(l => { if (l.subBOM) signaturesOf(l.subBOM, out); });
+    return out;
+}
+
 function buildNodeFromTree(data: any, locations: any[]): BOMNodeData {
     return {
         id: Math.random().toString(36).substr(2, 9),
@@ -274,6 +303,7 @@ function buildNodeFromTree(data: any, locations: any[]): BOMNodeData {
                 ? (data.operations || []).find((o: any) => o.id === l.bom_operation_id)?.sequence ?? null
                 : null,
             is_decoupling_point: l.is_decoupling_point ?? null,
+            sub_bom_id: l.sub_bom_id || null,
             subBOM: l.sub_bom ? buildNodeFromTree(l.sub_bom, locations) : undefined,
             isNewItem: false,
         })),
@@ -332,6 +362,7 @@ export default function BOMDesigner({
     const { t } = useLanguage();
     const { itemIndex, authFetch } = useData();
     const { showProgressToast } = useToast();
+    const { hasPermission } = useUser();
 
     const [rootBOM, setRootBOM] = useState<BOMNodeData>(() => {
         if (initialBOMData) {
@@ -356,6 +387,9 @@ export default function BOMDesigner({
         };
     });
 
+    // The recipes as opened: only an edited one is written, and has to ask who else uses it.
+    const [openedAs] = useState(() => signaturesOf(rootBOM));
+
     const [selectedNodeId, setSelectedNodeId] = useState<string>('root');
     const [isConfigOpen, setIsConfigOpen] = useState(false);
     const [isAutomatorOpen, setIsAutomatorOpen] = useState(false);
@@ -372,11 +406,13 @@ export default function BOMDesigner({
     const [pendingPercentage, setPendingPercentage] = useState<string>('');
     const [pendingQty, setPendingQty] = useState<string>('');
     const [pctError, setPctError] = useState<string | null>(null);
-    // Save-time confirmation: the plan is snapshotted when the user hits Save so the
-    // panel can't drift from what was reviewed.
     const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-    const [savePlan, setSavePlan] = useState<BOMPlan | null>(null);
-    // Tree the confirmed save will write — same shape as rootBOM but with every new
+    // Per edited BOM that other products use too: change it for all, or save a new one.
+    const [shareChoices, setShareChoices] = useState<Record<string, ShareChoice>>({});
+    // BOMs a failed save already created, so a retry updates them instead of adding a second.
+    const createdBoms = useRef(new Map<string, string>());
+    // Tree the confirmed save will write: a snapshot from when the user hit Save, so the
+    // panel can't drift from what was reviewed — same shape as rootBOM but with every new
     // node's code resolved against the server (see resolveTreeCodes).
     const [pendingTree, setPendingTree] = useState<BOMNodeData | null>(null);
     // itemCode (lowercased) -> the BOM that item already owns
@@ -739,40 +775,44 @@ export default function BOMDesigner({
     // exactly the shared sub-assemblies this lookup is for (see /boms/lookup-by-items).
     const treeItemCodes = useMemo(() => {
         const codes = new Set<string>();
-        const walk = (node: BOMNodeData, isRoot: boolean) => {
-            if (!isRoot && node.item_code) codes.add(node.item_code);
+        const walk = (node: BOMNodeData) => {
+            if (node.item_code) codes.add(node.item_code);
             for (const line of node.lines) {
                 if (line.item_code) codes.add(line.item_code);
-                if (line.subBOM) walk(line.subBOM, false);
+                if (line.subBOM) walk(line.subBOM);
             }
         };
-        walk(rootBOM, true);
+        walk(rootBOM);
         return Array.from(codes).sort();
     }, [rootBOM]);
     const treeItemCodesKey = treeItemCodes.join('|');
 
-    useEffect(() => {
-        if (!treeItemCodesKey) { setSharedBomByItem({}); return; }
-        let cancelled = false;
-        (async () => {
-            try {
-                const res = await authFetch(`${API_BASE}/boms/lookup-by-items`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ item_codes: treeItemCodesKey.split('|') }),
+    const lookupItemBoms = async (): Promise<Record<string, SharedBomInfo[]> | null> => {
+        if (!treeItemCodesKey) return {};
+        try {
+            const res = await authFetch(`${API_BASE}/boms/lookup-by-items`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ item_codes: treeItemCodesKey.split('|') }),
+            });
+            if (!res.ok) return null;
+            const data = await res.json();
+            const map: Record<string, SharedBomInfo[]> = {};
+            for (const m of (data.matches || [])) {
+                const key = String(m.item_code).trim().toLowerCase();
+                (map[key] ||= []).push({
+                    id: String(m.bom_id), code: m.bom_code, attrIds: (m.attribute_value_ids || []).map(String),
+                    usedBy: m.used_by || [],
                 });
-                if (!res.ok || cancelled) return;
-                const data = await res.json();
-                const map: Record<string, SharedBomInfo[]> = {};
-                for (const m of (data.matches || [])) {
-                    const key = String(m.item_code).trim().toLowerCase();
-                    (map[key] ||= []).push({
-                        id: String(m.bom_id), code: m.bom_code, attrIds: (m.attribute_value_ids || []).map(String),
-                    });
-                }
-                if (!cancelled) setSharedBomByItem(map);
-            } catch { /* leave the map as-is; nothing is marked shared */ }
-        })();
+            }
+            return map;
+        } catch { return null; }
+    };
+
+    useEffect(() => {
+        let cancelled = false;
+        // On failure the map stays as-is; nothing is marked shared.
+        lookupItemBoms().then(map => { if (map && !cancelled) setSharedBomByItem(map); });
         return () => { cancelled = true; };
     }, [treeItemCodesKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -782,22 +822,26 @@ export default function BOMDesigner({
     // greige recipe to a BLUE tree; matching on combo means a combo-less node reuses
     // the combo-less recipe (beams, greige under a color tree) exactly as before.
     // The root is never shared — it IS the BOM being built.
-    const sharedBomForItem = useCallback((itemCode: string, attributeValueIds: string[] = []): SharedBomInfo | null => {
-        if (!itemCode) return null;
-        const list = sharedBomByItem[itemCode.trim().toLowerCase()];
-        if (!list?.length) return null;
+    const itemBomsForCombo = useCallback((itemCode: string, attributeValueIds: string[] = []): SharedBomInfo[] => {
         const want = comboKeyOf(attributeValueIds);
-        return list.find(b => comboKeyOf(b.attrIds) === want) || null;
+        return (sharedBomByItem[(itemCode || '').trim().toLowerCase()] || []).filter(b => comboKeyOf(b.attrIds) === want);
     }, [sharedBomByItem, comboKeyOf]);
+
+    const sharedBomForItem = useCallback((itemCode: string, attributeValueIds: string[] = []): SharedBomInfo | null =>
+        itemBomsForCombo(itemCode, attributeValueIds)[0] || null,
+    [itemBomsForCombo]);
 
     const sharedBomFor = useCallback((node: BOMNodeData): SharedBomInfo | null => {
         if (!node || node.id === 'root') return null;
-        const info = sharedBomForItem(node.item_code, node.attribute_value_ids);
-        if (!info) return null;
-        // Editing an existing tree: this node already *is* that BOM, so it stays editable.
-        if (node.bomId && String(node.bomId) === info.id) return null;
-        return info;
-    }, [sharedBomForItem]);
+        const boms = itemBomsForCombo(node.item_code, node.attribute_value_ids);
+        // Editing an existing tree: this node already *is* one of them, so it stays
+        // editable. Any of them, not just the first: an item can own a second recipe.
+        if (node.bomId && boms.some(b => b.id === String(node.bomId))) return null;
+        return boms[0] || null;
+    }, [itemBomsForCombo]);
+
+    const usedByOf = (map: Record<string, SharedBomInfo[]>) =>
+        new Map(Object.values(map).flat().map(b => [b.id, b.usedBy] as const));
 
     const getInheritedFields = (source: BOMNodeData) => inheritFields
         ? extractInheritableFields(source)
@@ -850,7 +894,7 @@ export default function BOMDesigner({
                     item_code: expectedChildCode,
                     attribute_value_ids: matchingAttrs,
                     percentage: 0, qty: 0, source_location_code: '', bom_operation_sequence: null,
-                    is_decoupling_point: null,
+                    is_decoupling_point: null, sub_bom_id: null,
                     subBOM, isNewItem,
                 });
             }
@@ -864,12 +908,27 @@ export default function BOMDesigner({
         setRootBOM(prev => ({ ...prev, lines: newLines }));
     }, [rootBOM.item_code, rootBOM.attribute_value_ids, getItemByCode, inheritAttrsFor, attributes, existingBOMs, suggestBOMCode, inheritFields]);
 
+    // Writing a level nobody touched would put back what someone else changed meanwhile.
+    const isChanged = (node: BOMNodeData, lines = node.lines) =>
+        !node.bomId || openedAs.get(node.bomId) !== nodeSignature({ ...node, lines });
+    const hasNewFile = (node: BOMNodeData) =>
+        !!pendingPhotos[node.id] || (node.id === 'root' && !!pendingDesignFile);
+
+    const lineToSave = (line: BOMLineNode, copies: Set<string>, copyId?: string): BOMLineNode => !line.subBOM ? line : {
+        ...line,
+        // Name the copy, or orders keep building this line from the shared recipe.
+        sub_bom_id: copies.has(line.subBOM.id) ? copyId || null
+            // Its variant now has another recipe: that one is reused, not the named one.
+            : sharedBomFor(line.subBOM) ? null : line.sub_bom_id,
+    };
+
     // onNodeSaved fires once per BOM actually written (skipped nodes don't call it), so
-    // the caller's tally matches the plan's create+update count exactly.
-    const saveNode = async (node: BOMNodeData, onNodeSaved?: (n: BOMNodeData) => void): Promise<boolean> => {
+    // the caller's tally matches the plan's create+update count exactly. `copies` are the
+    // nodes written as new BOMs; resolves to the id written (if any), or false on failure.
+    const saveNode = async (node: BOMNodeData, copies: Set<string>, onNodeSaved?: (n: BOMNodeData) => void): Promise<false | { bomId?: string }> => {
         // Shared sub-assembly: the item's one BOM is reused across combos, so this node
         // and its whole subtree are reference-only — nothing is written for them.
-        if (sharedBomFor(node)) return true;
+        if (sharedBomFor(node)) return {};
         // Resolved via the code lookups (paginated items + cached full index) so
         // inline-created WIP items still inherit the root's uom when the root item
         // sits outside the current items page.
@@ -893,12 +952,15 @@ export default function BOMDesigner({
                 return false;
             }
         }
+        const lines: BOMLineNode[] = [];
         for (const line of node.lines) {
             if (line.subBOM) {
-                const success = await saveNode(line.subBOM, onNodeSaved);
-                if (!success) return false;
+                const child = await saveNode(line.subBOM, copies, onNodeSaved);
+                if (!child) return false;
+                lines.push(lineToSave(line, copies, child.bomId));
                 continue;
             }
+            lines.push(line);
             if (line.isNewItem) {
                 const res = await onCreateItem({
                     code: line.item_code, name: line.item_code,
@@ -911,13 +973,19 @@ export default function BOMDesigner({
                 await ensureItemHasAttributes(line.item_code, line.attribute_value_ids);
             }
         }
-        if (node.lines.length === 0 && node.operations.length === 0) return true;
+        if (isBlankNode(node)) return {};
         try {
-            const bomId = await onSave(node);
+            const copying = copies.has(node.id);
+            const writes = copying || isChanged(node, lines);
+            if (!writes && !hasNewFile(node)) return { bomId: node.bomId };
+            const createdKey = `${node.id}:${copying}`;
+            const target = createdBoms.current.get(createdKey) ?? (copying ? undefined : node.bomId);
+            const bomId = !writes ? node.bomId : await onSave({ ...node, lines, bomId: target, code: copying ? node.copyCode || node.code : node.code });
+            if (!target && bomId) createdBoms.current.set(createdKey, bomId);
             if (bomId && pendingPhotos[node.id] && onUploadPhoto) await onUploadPhoto(bomId, pendingPhotos[node.id]);
             if (bomId && node.id === 'root' && pendingDesignFile && onUploadDesign) await onUploadDesign(bomId, pendingDesignFile);
             onNodeSaved?.(node);
-            return true;
+            return { bomId };
         } catch (e) {
             console.error("Save failed for", node.code, e);
             return false;
@@ -929,8 +997,7 @@ export default function BOMDesigner({
         if (sharedBomFor(node)) return null;
         if (node.lines.length > 0) {
             const hasZero = node.lines.some(l => (l.percentage || 0) === 0);
-            const total = node.lines.reduce((sum, l) => sum + (l.percentage || 0), 0);
-            if (hasZero || Math.abs(total - 100) > 0.01) {
+            if (hasZero || !sumsTo100(node.lines.map(l => l.percentage || 0))) {
                 return node.item_code || node.code || 'root';
             }
         }
@@ -939,6 +1006,17 @@ export default function BOMDesigner({
                 const err = validatePercentages(line.subBOM);
                 if (err) return err;
             }
+        }
+        return null;
+    };
+
+    // Returns the item whose BOM has no code, if any.
+    const validateCodes = (node: BOMNodeData): string | null => {
+        if (sharedBomFor(node)) return null;
+        if (!isBlankNode(node) && !node.code.trim()) return node.item_code || 'root';
+        for (const line of node.lines) {
+            const err = line.subBOM && validateCodes(line.subBOM);
+            if (err) return err;
         }
         return null;
     };
@@ -961,12 +1039,20 @@ export default function BOMDesigner({
         return null;
     };
 
+    const copiesOf = (tree: BOMNodeData) => nodesToCopy(
+        tree, otherUsers(tree, usedByOf(sharedBomByItem), n => !!sharedBomFor(n)),
+        new Set(Object.keys(shareChoices).filter(id => shareChoices[id] === 'copy')),
+    );
+
     // Walks the draft tree and describes exactly what saving will do, in the same order
-    // and by the same rules as saveNode — including its "no lines and no operations →
-    // don't write a BOM" skip. Feeds the confirmation modal; building it here keeps all
+    // and by the same rules as saveNode — including leaving out new nodes with nothing in
+    // them and existing ones nobody changed. Feeds the confirmation modal; building it here keeps all
     // the code→name/uom/beam lookups in the one component that owns them.
-    const buildSavePlan = useCallback((tree: BOMNodeData = rootBOM): BOMPlan => {
-        let createCount = 0, updateCount = 0, skipCount = 0;
+    const buildSavePlan = (tree: BOMNodeData): BOMPlan => {
+        let createCount = 0, updateCount = 0, skipCount = 0, undecidedCount = 0;
+        const usedBy = usedByOf(sharedBomByItem);
+        const others = otherUsers(tree, usedBy, n => !!sharedBomFor(n));
+        const copies = copiesOf(tree);
         const newItemCodes: string[] = [];
         const noteNewItem = (code: string) => {
             if (code && !newItemCodes.includes(code)) newItemCodes.push(code);
@@ -976,11 +1062,24 @@ export default function BOMDesigner({
         // returns early on the shared node, so nothing under it is written either.
         const walk = (node: BOMNodeData, depth: number, sharedWith?: string): BOMPlanNode => {
             const shared = sharedWith || sharedBomFor(node)?.code;
-            const isSkipped = !!shared || (node.lines.length === 0 && node.operations.length === 0);
-            const action: BOMPlanNode['action'] = isSkipped ? 'skip' : (node.bomId ? 'update' : 'create');
-            if (action === 'create') createCount++;
+            const isSkipped = !!shared || isBlankNode(node);
+            const edited = !isSkipped && !!node.bomId && (isChanged(node) || hasNewFile(node));
+            const action: BOMPlanNode['action'] = isSkipped ? 'skip'
+                : copies.has(node.id) ? 'copy'
+                : !node.bomId ? 'create'
+                // Not edited itself, but it may have to name a new BOM below it.
+                : edited || isChanged(node, node.lines.map(l => lineToSave(l, copies, 'new'))) ? 'update' : 'keep';
+            if (action === 'create' || action === 'copy') createCount++;
             else if (action === 'update') updateCount++;
-            else skipCount++;
+            else if (action === 'skip') skipCount++;
+
+            const choice = shareChoices[node.id];
+            // Copied only because a level below it is.
+            const forced = action === 'copy' && nodesToCopy(tree, others, new Set(
+                Object.keys(shareChoices).filter(id => id !== node.id && shareChoices[id] === 'copy'))).has(node.id);
+            const reaches = others.get(node.id) || [];
+            const asks = edited && reaches.length > 0 && !forced;
+            if (asks && !choice) undecidedCount++;
 
             // Mirrors saveNode: the node's own item is created when it is flagged new
             // and still absent from both item lookups.
@@ -1017,17 +1116,23 @@ export default function BOMDesigner({
             return {
                 key: node.id,
                 depth,
-                bomCode: node.code,
+                bomCode: action === 'copy' ? node.copyCode || node.code : node.code,
                 itemCode: node.item_code,
                 itemName: getItemName(node.item_code),
                 action,
-                skipReason: shared
+                share: asks ? { others: reaches.map(o => o.code), choice, newCode: node.copyCode || node.code } : undefined,
+                copiedForChild: forced,
+                // The opened BOM has no parent here to keep a copy for, so it only says so.
+                alsoChanges: depth === 0 && edited ? (usedBy.get(node.bomId!) || []).map(o => o.code) : undefined,
+                note: shared
                     ? (sharedWith
                         ? `Part of shared BOM ${shared} — nothing is written for this node.`
                         : `${node.item_code} already has BOM ${shared}, shared across combos — it is reused as-is and nothing is written for it or its components.`)
                     : isSkipped
                         ? 'No components and no routing steps — no BOM will be written for this node.'
-                        : undefined,
+                        : action !== 'keep' && node.lines.length === 0
+                            ? t('bom_saved_without_components')
+                            : undefined,
                 itemWillBeCreated: nodeItemNew,
                 qty: node.qty,
                 uom: getItemUom(node.item_code),
@@ -1040,12 +1145,12 @@ export default function BOMDesigner({
                 sizeSummary: sizeCount === 0
                     ? 'No measurements'
                     : `${node.sizeMode === 'free' ? 'Free' : 'Sized'} · ${sizeCount} row${sizeCount === 1 ? '' : 's'}`,
-                operations: sortedNodeOps.map((op: any) => ({
+                operations: action === 'keep' ? [] : sortedNodeOps.map((op: any) => ({
                     sequence: op.sequence,
                     label: getWcName(op.work_center_id) || (operations || []).find((o: any) => o.id === op.operation_id)?.name || 'Step',
                     minutes: op.time_minutes || 0,
                 })),
-                lines,
+                lines: action === 'keep' ? [] : lines,
                 children: node.lines
                     .filter(l => l.subBOM)
                     .map(l => walk(l.subBOM!, depth + 1, shared)),
@@ -1053,8 +1158,8 @@ export default function BOMDesigner({
         };
 
         const root = walk(tree, 0);
-        return { root, createCount, updateCount, skipCount, newItemCodes };
-    }, [rootBOM, getItemByCode, getItemName, getItemUom, isBeamNode, getAttributeValueName, getWcName, operations, sharedBomFor]);
+        return { root, createCount, updateCount, skipCount, undecidedCount, newItemCodes };
+    };
 
     // `suggestBOMCode` can only dedup against `existingBOMs`, which is one page of
     // /boms/summary filtered to root BOMs — so a sub-BOM code it generates (e.g.
@@ -1062,14 +1167,18 @@ export default function BOMDesigner({
     // to it and collides on save. The server owns bom.code uniqueness, so ask it to
     // resolve the counters for every node about to be created, then write those codes
     // back into the tree so the confirmation panel shows what will actually be saved.
-    const resolveTreeCodes = async (tree: BOMNodeData): Promise<BOMNodeData> => {
+    // An existing BOM that other products use gets a spare code too (`copyCode`), in case
+    // the user saves it as a new one. A code typed over the old one is used if it is free.
+    const resolveTreeCodes = async (tree: BOMNodeData, usedBy: Map<string, BomRef[]>): Promise<BOMNodeData> => {
+        const others = otherUsers(tree, usedBy);
+        const needsCode = (n: BOMNodeData) => !!n.code && (!n.bomId || !!others.get(n.id)?.length);
         const wanted: string[] = [];
         const collect = (node: BOMNodeData) => {
             // A shared subtree is reused as-is — no node under it needs a code.
             if (sharedBomFor(node)) return;
-            const skipped = node.lines.length === 0 && node.operations.length === 0;
-            // Updates keep their own code; skipped nodes write no BOM at all.
-            if (!skipped && !node.bomId && node.code) wanted.push(node.code);
+            const skipped = isBlankNode(node);
+            // Updates keep the code they show; skipped nodes write no BOM at all.
+            if (!skipped && needsCode(node)) wanted.push(node.code);
             node.lines.forEach(l => { if (l.subBOM) collect(l.subBOM); });
         };
         collect(tree);
@@ -1093,15 +1202,15 @@ export default function BOMDesigner({
         const used = new Set<string>();
         const apply = (node: BOMNodeData): BOMNodeData => {
             if (sharedBomFor(node)) return node;
-            const skipped = node.lines.length === 0 && node.operations.length === 0;
+            const skipped = isBlankNode(node);
             let code = node.code;
-            if (!skipped && !node.bomId && node.code) {
+            if (!skipped && needsCode(node)) {
                 code = resolved[node.code] || node.code;
                 while (used.has(code)) code = bumpCodeCounter(code);
                 used.add(code);
             }
             return {
-                ...node, code,
+                ...node, ...(node.bomId ? { copyCode: code } : { code }),
                 lines: node.lines.map(l => l.subBOM ? { ...l, subBOM: apply(l.subBOM) } : l),
             };
         };
@@ -1115,6 +1224,11 @@ export default function BOMDesigner({
             setPctError(`Components under "${pctErr}" must all have percentages set and sum to 100%.`);
             return;
         }
+        const codeErr = validateCodes(rootBOM);
+        if (codeErr) {
+            setPctError(t('bom_code_missing').replace('{item}', codeErr));
+            return;
+        }
         const stepErr = validateSteps(rootBOM);
         if (stepErr) {
             setPctError(`Every material under "${stepErr}" must be assigned a routing step (the BOM has operations).`);
@@ -1126,15 +1240,21 @@ export default function BOMDesigner({
         setIsSaving(true);
         let tree: BOMNodeData;
         try {
-            tree = await resolveTreeCodes(rootBOM);
+            // Asked again now: another user may have started using one of these since.
+            const itemBoms = await lookupItemBoms();
+            if (!itemBoms) { setPctError(t('bom_usage_check_failed')); return; }
+            setSharedBomByItem(itemBoms);
+            tree = await resolveTreeCodes(rootBOM, usedByOf(itemBoms));
         } finally {
             setIsSaving(false);
         }
         setRootBOM(tree);
         setPendingTree(tree);
-        setSavePlan(buildSavePlan(tree));
+        setShareChoices({});
         setIsConfirmOpen(true);
     };
+
+    const savePlan = isConfirmOpen && pendingTree ? buildSavePlan(pendingTree) : null;
 
     const handleConfirmedSave = async () => {
         // Total comes from the reviewed plan, so the bar is measured against exactly the
@@ -1147,7 +1267,8 @@ export default function BOMDesigner({
         );
 
         setIsSaving(true);
-        const success = await saveNode(pendingTree || rootBOM, (node) => {
+        const tree = pendingTree || rootBOM;
+        const success = await saveNode(tree, copiesOf(tree), (node) => {
             saved++;
             progress.update((saved / total) * 100, `${saved} of ${total} · ${node.item_code || node.code}`);
         });
@@ -1158,6 +1279,12 @@ export default function BOMDesigner({
             progress.finish(`Saved ${saved} BOM${saved === 1 ? '' : 's'}`);
             onCancel();
         } else {
+            // A BOM this save created is an existing one from here on.
+            const adopt = (n: BOMNodeData): BOMNodeData => ({
+                ...n, bomId: n.bomId ?? createdBoms.current.get(`${n.id}:false`),
+                lines: n.lines.map(l => l.subBOM ? { ...l, subBOM: adopt(l.subBOM) } : l),
+            });
+            setRootBOM(adopt);
             // Name how far it got — sub-BOMs written before the failure have persisted.
             progress.fail(saved > 0
                 ? `BOM save failed after ${saved} of ${total} — ${total - saved} not written`
@@ -1178,7 +1305,9 @@ export default function BOMDesigner({
                 // the line's component IS what the sub-BOM produces. Letting the two drift is
                 // how a combo cleared on the node stayed stamped on the parent line, which
                 // MRP Pass 2 reads as the split key.
-                return line.subBOM.id === targetId
+                // Only when the variant itself was edited, so any other change to a sub-node
+                // doesn't rewrite a parent that other products may share.
+                return line.subBOM.id === targetId && line.subBOM.attribute_value_ids !== newNode.attribute_value_ids
                     ? { ...line, subBOM, attribute_value_ids: [...(newNode.attribute_value_ids || [])] }
                     : { ...line, subBOM };
             })
@@ -1280,7 +1409,8 @@ export default function BOMDesigner({
                 type="BOM"
                 onSave={(cfg) => {
                     setCodeConfig(cfg);
-                    if (rootBOM.item_code) setRootBOM(p => ({ ...p, code: suggestBOMCode(p.item_code, p.attribute_value_ids, cfg) }));
+                    // An existing BOM is renamed by typing, never by a new pattern or variant.
+                    if (rootBOM.item_code && !rootBOM.bomId) setRootBOM(p => ({ ...p, code: suggestBOMCode(p.item_code, p.attribute_value_ids, cfg) }));
                 }}
                 initialConfig={codeConfig}
                 attributes={attributes}
@@ -1295,6 +1425,8 @@ export default function BOMDesigner({
                 isOpen={isConfirmOpen}
                 plan={savePlan}
                 saving={isSaving}
+                canCopy={hasPermission('bom.create')}
+                onChoose={(key, choice) => setShareChoices(prev => ({ ...prev, [key]: choice }))}
                 onConfirm={handleConfirmedSave}
                 onClose={() => setIsConfirmOpen(false)}
             />
@@ -1363,7 +1495,7 @@ export default function BOMDesigner({
                                     {!selectedShared && selectedNode.isNewItem && (
                                         <span style={xpBadge('#a02020')}>New Inventory Record</span>
                                     )}
-                                    {!selectedShared && hasExistingBOM(selectedNode.item_code, selectedNode.attribute_value_ids) && (
+                                    {!selectedShared && (selectedNode.bomId || hasExistingBOM(selectedNode.item_code, selectedNode.attribute_value_ids)) && (
                                         <span style={xpBadge('#2a7a2a')}>Existing Recipe</span>
                                     )}
                                 </div>
@@ -1426,7 +1558,8 @@ export default function BOMDesigner({
                                         {/* Finished Item */}
                                         <div style={{ flex: 3, minWidth: 160 }}>
                                             <label style={xpLabel}>Finished Item</label>
-                                            {selectedNodeId === 'root' ? (
+                                            {/* Fixed once saved: a BOM can't move to another item. */}
+                                            {selectedNodeId === 'root' && !selectedNode.bomId ? (
                                                 <SearchableSelect
                                                     options={items.map((i: any) => ({ value: i.code, label: i.name, subLabel: i.code }))}
                                                     value={selectedNode.item_code}
@@ -1517,7 +1650,7 @@ export default function BOMDesigner({
                                                             const respread = reinheritSubtree(selectedNode, newVals);
                                                             updateSelectedNode({
                                                                 ...respread,
-                                                                code: selectedNodeId === 'root' ? suggestBOMCode(selectedNode.item_code, newVals) : selectedNode.code
+                                                                code: selectedNodeId === 'root' && !selectedNode.bomId ? suggestBOMCode(selectedNode.item_code, newVals) : selectedNode.code
                                                             });
                                                         }}
                                                         placeholder="Any..."
@@ -2099,6 +2232,7 @@ export default function BOMDesigner({
                                                                 source_location_code: '',
                                                                 bom_operation_sequence: null,
                                                                 is_decoupling_point: null,
+                                                                sub_bom_id: null,
                                                                 isNewItem: !exists
                                                             };
                                                             const newLines = [...selectedNode.lines, newLine];
@@ -2187,7 +2321,7 @@ export default function BOMDesigner({
                                                                     updateSelectedNode({ lines: newLines });
                                                                 }}
                                                             >
-                                                                <option value="">Any step</option>
+                                                                <option value="" disabled>{t('bom_choose_step')}</option>
                                                                 {sortedOps.map((op: any) => {
                                                                     const wc = workCenters?.find((w: any) => w.id === op.work_center_id);
                                                                     return (
@@ -2246,7 +2380,7 @@ export default function BOMDesigner({
                                                             )}
                                                             {line.subBOM && (
                                                                 <button className={XP_BTN} style={xpBtnInfo} onClick={() => setSelectedNodeId(line.subBOM!.id)}>
-                                                                    Draft ▶
+                                                                    {line.subBOM.bomId ? 'Recipe' : 'Draft'} ▶
                                                                 </button>
                                                             )}
                                                             <button
@@ -2269,11 +2403,11 @@ export default function BOMDesigner({
                                                 if (selectedNode.lines.length === 0) return null;
                                                 const nodePct = selectedNode.lines.reduce((sum, l) => sum + (l.percentage || 0), 0);
                                                 const hasZero = selectedNode.lines.some(l => (l.percentage || 0) === 0);
-                                                const isValid = !hasZero && Math.abs(nodePct - 100) < 0.01;
+                                                const isValid = !hasZero && sumsTo100(selectedNode.lines.map(l => l.percentage || 0));
                                                 return (
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '3px 6px', borderTop: '1px solid var(--terras-table-line, #d6d3ce)', background: 'var(--terras-toolbar-bg, #f5f4ef)' }}>
                                                         <span style={{ fontSize: 10, color: '#555', flex: 1 }}>Total %:</span>
-                                                        <span style={xpBadge(isValid ? '#2a7a2a' : '#a02020')}>{nodePct.toFixed(1)}%</span>
+                                                        <span style={xpBadge(isValid ? '#2a7a2a' : '#a02020')}>{Number(nodePct.toFixed(2))}%</span>
                                                         {!isValid && <span style={{ fontSize: 10, color: '#a02020' }}>{hasZero ? 'set all percentages' : 'must = 100%'}</span>}
                                                     </div>
                                                 );

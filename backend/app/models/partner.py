@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import String, Text, Boolean, Enum
+from sqlalchemy import String, Text, Boolean
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base

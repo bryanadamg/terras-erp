@@ -1,5 +1,5 @@
 'use client';
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import PrintModalShell, { PrintModalFooter } from '../shared/PrintModalShell';
 import { useTimezone } from '../../context/TimezoneContext';
@@ -34,11 +34,6 @@ export default function PurchaseReportPrintModal({
     }), [rows, amount, periodLabel, filtersSummary, formatDate, companyProfile]);
     const { widthMm: paperW, heightMm: paperH } = paperDimsMm(layout.paper);
 
-    const handlePrint = () => {
-        window.addEventListener('afterprint', () => onClose(), { once: true });
-        window.print();
-    };
-
     return (
         <>
             <PrintModalShell
@@ -60,7 +55,7 @@ export default function PurchaseReportPrintModal({
                         <TemplateRenderer layout={layout} ctx={ctx} docType={docType} />
                     </div>
                 </div>
-                <PrintModalFooter note="Paper size, orientation and margins come from Print Layouts — no need to change the browser print dialog." onClose={onClose} onPrint={handlePrint} />
+                <PrintModalFooter note="Paper size, orientation and margins come from Print Layouts — no need to change the browser print dialog." onClose={onClose} />
             </PrintModalShell>
             <TemplatePrintPortal layout={layout} ctx={ctx} docType={docType} />
         </>

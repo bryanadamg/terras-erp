@@ -1,9 +1,10 @@
-from datetime import datetime
+from datetime import datetime, time
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session, aliased, selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from app.core.plant_day import plant_today
 from app.db.session import get_db, get_async_db
 from app.services import kpi_service, so_fulfilment_service
 from app.services.netting_service import OPEN_SO_STATUSES
@@ -364,7 +365,7 @@ async def get_flow(
         }
 
     if can(current_user, *SALES_PERMS):
-        today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        today = datetime.combine(plant_today(), time.min)
         late = select(SalesOrderLine.id).where(
             SalesOrderLine.sales_order_id == SalesOrder.id, SalesOrderLine.due_date < today,
         ).exists()

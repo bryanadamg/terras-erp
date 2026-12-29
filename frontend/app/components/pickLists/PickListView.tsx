@@ -40,7 +40,6 @@ import ColumnsButton from '../shared/ColumnsButton';
 // was split out of, tracked separately.
 const xpFont = LV_XP_FONT;
 const xpInput: React.CSSProperties = lvInput();
-const xpSelect: React.CSSProperties = { ...xpInput, height: 22 };
 const xpTableHeader: React.CSSProperties = lvThSticky();
 const xpBtn = (extra: React.CSSProperties = {}): React.CSSProperties => lvBtn('default', extra);
 const xpBtnGreen = (extra: React.CSSProperties = {}) => lvBtn('success', extra);

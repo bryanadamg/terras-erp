@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import UIBootSplash, { useBootIndicator } from '@bryanadamg/terras-ui/components/BootSplash';
 import type { BootPhase } from '../../context/UserContext';
 

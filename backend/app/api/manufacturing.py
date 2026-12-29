@@ -11,7 +11,7 @@ from app.models.manufacturing import (
 )
 from app.models.work_order import WorkOrder as WorkOrderModel
 from app.models.bom import BOM, BOMLine, BOMSize, BOMOperation
-from app.models.routing import Operation as OperationModel, WorkCenter
+from app.models.routing import WorkCenter
 from app.models.location import Location
 from app.models.color import Color
 from app.models.sales import SalesOrder
@@ -28,7 +28,7 @@ from app.schemas import (
     PaginatedManufacturingOrderResponse,
     MOCompleteWithBatchesPayload,
     BatchConsumptionInMO,
-    MOCompletionCreate, MOCompletionResponse, MOCompletionItemCreate,
+    MOCompletionCreate,
     MOCompletionReject, MOCompletionVoid,
     MOAttributeUpdate,
     MOColorUpdate,
@@ -40,7 +40,7 @@ from app.schemas import (
 )
 from app.models.attribute import AttributeValue
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission, require_wo_scope, user_has_permission
+from app.api.auth import require_permission, require_any_permission, require_wo_scope, user_has_permission
 from app.models.item import Item
 from app.models.stock_balance import StockBalance
 from app.models.batch import Batch, BatchConsumption, BeamMount
@@ -1799,9 +1799,10 @@ async def add_mo_completion(
         missing = [i for i in deducted_ids if i not in batch_by_item and i not in lot_item_ids]
         if missing:
             lt_res = await db.execute(
-                select(Item.code).filter(Item.id.in_(missing), Item.lot_tracked == True)  # noqa: E712
+                select(Item.code, Item.id).filter(Item.id.in_(missing), Item.lot_tracked == True)  # noqa: E712
             )
-            lt_codes = list(lt_res.scalars().all())
+            lt_ids = dict(lt_res.all())
+            lt_codes = list(lt_ids)
             # Weaving beams are exempt from the lot-pick requirement: warp is drawn
             # FIFO from whatever is mounted on the loom, so the operator never picks
             # a beam and the UI offers no picker. Without this the check would fire
@@ -1815,10 +1816,15 @@ async def add_mo_completion(
                     beam_codes = set(beam_res.scalars().all())
                     lt_codes = [c for c in lt_codes if c not in beam_codes]
             if lt_codes:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Lot-tracked materials require a lot/batch selection: {', '.join(lt_codes)}",
-                )
+                # The pickers only offer lots at the input location, so a lot put away
+                # anywhere else is simply absent there — say where it is.
+                detail = f"Lot-tracked materials require a lot/batch selection: {', '.join(lt_codes)}"
+                loc_name = (await db.execute(select(Location.name).filter(Location.id == wo_input_loc))).scalar()
+                for code in lt_codes:
+                    elsewhere = await stock_service.held_elsewhere(db, lt_ids[code], wo_input_loc)
+                    if elsewhere:
+                        detail += f". {code} is in stock at: {elsewhere} — this work order draws from {loc_name}"
+                raise HTTPException(status_code=400, detail=detail)
 
     # Create completion record
     completion = MOCompletion(

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { layoutRectOf } from '@bryanadamg/terras-ui/scale';
-import { xpFont, modernFont, CODE_FONT, PRINT_CODE_FONT, PRINT_FONT, PRINT_SERIF_FONT } from './typography';
+import { xpFont, CODE_FONT } from './typography';
 import { FloatingLayer, POPOUT_DELAY, TIP_DELAY, Tooltip, TooltipSurface, useHoverAnchor, isClipped } from '@bryanadamg/terras-ui/components/Tooltip';
 import UIToggleChip from '@bryanadamg/terras-ui/components/ToggleChip';
 import UIProgressBar from '@bryanadamg/terras-ui/components/ProgressBar';
@@ -11,7 +11,6 @@ import UIButton from '@bryanadamg/terras-ui/components/Button';
 import UIActionButton from '@bryanadamg/terras-ui/components/ActionButton';
 import UIEmptyState from '@bryanadamg/terras-ui/components/EmptyState';
 import {
-    SKEL_PAGE_ROWS,
     TableSkeleton as UITableSkeleton, TableBlockSkeleton as UITableBlockSkeleton,
 } from '@bryanadamg/terras-ui/components/Skeleton';
 import UIChip from '@bryanadamg/terras-ui/components/Chip';

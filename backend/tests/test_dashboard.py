@@ -97,3 +97,26 @@ def test_flow_links_stations_by_bom_and_gates_by_role(client, auth_headers, user
     _, headers = user_factory(["sample_request.view"], "flow-reader")
     restricted = client.get("/api/dashboard/flow", headers=headers).json()
     assert restricted == {"stations": [], "links": [], "orders": None, "dispatch": None}
+
+
+def test_flow_counts_an_order_late_from_the_day_after_it_was_due(client, auth_headers, monkeypatch):
+    import uuid
+    from datetime import date
+
+    client.post("/api/uoms", json={"name": "pcs"}, headers=auth_headers)
+    item = client.post("/api/items", json={"code": f"LATE-{uuid.uuid4().hex[:6]}", "name": "D", "uom": "pcs"},
+                       headers=auth_headers).json()
+
+    def late(today):
+        monkeypatch.setattr("app.api.dashboard.plant_today", lambda: today)
+        return client.get("/api/dashboard/flow", headers=auth_headers).json()["orders"]["late"]
+
+    due_day, day_after = date(2026, 3, 1), date(2026, 3, 2)
+    before = late(due_day), late(day_after)
+    res = client.post("/api/sales-orders", json={
+        "po_number": f"PO-LATE-{uuid.uuid4().hex[:6]}", "customer_name": "Acme",
+        "order_date": "2026-02-04T00:00:00",
+        "lines": [{"item_id": item["id"], "qty": 5.0, "due_date": "2026-03-01T00:00:00", "attribute_value_ids": []}],
+    }, headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert (late(due_day), late(day_after)) == (before[0], before[1] + 1)

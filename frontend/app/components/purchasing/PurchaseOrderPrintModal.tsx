@@ -66,12 +66,6 @@ export default function PurchaseOrderPrintModal({
     const footerInLayout = layout.bands.some(b => b.id === 'po_footer_notes' && b.show !== false);
     const bandOverrides = { po_footer_notes: settings.showFooterNotes };
 
-    const handlePrint = () => {
-        const handler = () => onClose();
-        window.addEventListener('afterprint', handler, { once: true });
-        window.print();
-    };
-
     const sectionLabel: React.CSSProperties = { fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase' as const, color: '#111', letterSpacing: '0.5px', marginBottom: 6 };
     const fieldLabel: React.CSSProperties = { fontSize: 10, color: '#111', marginBottom: 3, fontWeight: 500 };
     const fieldInput: React.CSSProperties = { width: '100%', fontSize: 11, padding: '3px 6px', border: '1px solid #ced4da', boxSizing: 'border-box' as const, color: '#000' };
@@ -144,7 +138,7 @@ export default function PurchaseOrderPrintModal({
                     </div>
 
                     {/* Footer */}
-                    <PrintModalFooter note="Settings saved automatically" onClose={onClose} onPrint={handlePrint} />
+                    <PrintModalFooter note="Settings saved automatically" onClose={onClose} />
             </PrintModalShell>
 
             <TemplatePrintPortal layout={layout} ctx={ctx} docType={PURCHASE_ORDER_DOC} bandOverrides={bandOverrides} />

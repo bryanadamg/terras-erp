@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func
+from app.core.plant_day import plant_today
 from app.models.kpi import KPICache, KPIHistory
 from app.models.item import Item
 from app.models.manufacturing import ManufacturingOrder as WorkOrder
@@ -62,7 +63,7 @@ def refresh_all_kpis(db: Session):
 def _snapshot_kpi_history(db: Session):
     """Upsert today's value for every cached KPI — one row per key per day.
     Builds the daily time series behind the dashboard trend charts."""
-    today = datetime.now(timezone.utc).date()
+    today = plant_today()
     for k in db.query(KPICache).all():
         existing = db.query(KPIHistory).filter(
             KPIHistory.key == k.key, KPIHistory.snapshot_date == today

@@ -1,8 +1,7 @@
 'use client';
-import React from 'react';
 
 import type {
-    PrintLayout, Band, GridBand, GridItem, FieldSpec, KeyValueBand,
+    PrintLayout, GridBand, GridItem, FieldSpec, KeyValueBand,
     TableBand, TableFooterCell, TallyBand, SignatureBand, SpacerBand, Align,
 } from '../shared/printTemplate/types';
 import { FIELD_MANIFESTS } from '../shared/printTemplate/fieldRegistry';

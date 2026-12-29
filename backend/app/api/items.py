@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from asyncpg.exceptions import ForeignKeyViolationError
 from app.db.session import get_async_db
 from app.services import item_service, stock_service, import_service, audit_service
-from app.schemas import ItemCreate, ItemResponse, StockEntryCreate, ItemUpdate, VariantCreate, PaginatedItemResponse
+from app.schemas import ItemCreate, ItemResponse, StockEntryCreate, ItemUpdate, PaginatedItemResponse
 from app.models.location import Location
 from app.models.category import Category
 from app.models.auth import User

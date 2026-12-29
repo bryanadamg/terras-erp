@@ -81,11 +81,6 @@ export default function BOMPrintModal({ bom, companyProfile, getAttributeValueNa
         bs_design: settings.showDesignFile && has.designFile,
     };
 
-    const handlePrint = () => {
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
-    };
-
     // ── Styles ──────────────────────────────────────────────────────────────────
     const sectionLabelStyle: React.CSSProperties = { fontSize: 10, fontWeight: 'bold', textTransform: 'uppercase', color: '#212529', letterSpacing: '0.5px', marginBottom: 6 };
     const toggleLabelStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#212529', cursor: 'pointer' };
@@ -189,7 +184,7 @@ export default function BOMPrintModal({ bom, companyProfile, getAttributeValueNa
                     </div>
 
                     {/* Footer */}
-                    <PrintModalFooter note="Settings saved automatically." onClose={onClose} onPrint={handlePrint} />
+                    <PrintModalFooter note="Settings saved automatically." onClose={onClose} />
 
             </PrintModalShell>
 

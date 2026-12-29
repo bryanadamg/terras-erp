@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import DeletePanel, { deleteListBox, deleteListRow } from '../shared/DeletePanel';
 import { SectionTitle } from '../shared/xpTheme';
 import { useLanguage } from '../../context/LanguageContext';

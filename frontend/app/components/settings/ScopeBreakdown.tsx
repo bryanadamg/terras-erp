@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { xpFont, CHIP_RADIUS } from '../shared/xpTheme';
 import { PermissionSectionTable, PermissionSectionRow } from '@bryanadamg/terras-ui/components/Permissions';
 import { useData } from '../../context/DataContext';

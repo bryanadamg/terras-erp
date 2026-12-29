@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, cast, String, or_
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import selectinload, joinedload, aliased
+from sqlalchemy.orm import joinedload, aliased
 from app.db.session import get_async_db
 from app.models.batch import Batch, BatchConsumption, BeamMount
 from app.models.packing import PackingOrder
@@ -23,7 +23,7 @@ from app.models.goods_receipt import GoodsReceipt, GoodsReceiptLine
 from app.models.purchase import PurchaseOrder
 from app.models.stock_ledger import StockLedger
 from app.schemas import BatchCreate, BatchReject, BatchSplit, BatchDispose, BatchReassign, BatchSizeChange, BatchResponse, BatchTraceResponse, BatchConsumptionResponse, BatchTraceBackNode, PaginatedBatchResponse
-from app.api.auth import get_current_user, require_permission, require_any_permission
+from app.api.auth import require_permission, require_any_permission
 from app.models.auth import User
 from app.services import audit_service, kpi_service, stock_service, reject_service, numbering_service, quarantine_service, staging_service, work_center_service
 from app.core.ws_manager import manager
@@ -318,10 +318,6 @@ async def _resolve_beam_components(db: AsyncSession, batches: list[Batch]) -> No
         by_root.setdefault(out_id, []).append({"item_code": code, "item_name": name})
     for b in beams:
         b.beam_components = by_root.get(root_of[b.id]) or None
-
-
-def _build_batch_number(date_str: str, counter: int) -> str:
-    return f"BAT-{date_str}-{str(counter).zfill(4)}"
 
 
 async def generate_batch_number(db: AsyncSession, prefix: str = "BAT") -> str:

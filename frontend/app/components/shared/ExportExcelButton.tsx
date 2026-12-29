@@ -4,7 +4,7 @@
 // takes the rows (already fully loaded) or fetches them (every row matching the
 // screen's filters, not just the page), maps them through the columns and has
 // POST /export/xlsx render the file. Hidden without the screen's export grant.
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useToast } from './Toast';

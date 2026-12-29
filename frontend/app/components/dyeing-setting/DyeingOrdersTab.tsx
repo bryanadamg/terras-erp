@@ -1,40 +1,20 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { xpFont, CODE_FONT, CHIP_RADIUS, XP_BTN, colorLabel, CodeChip, StatusChip, StagingIcon, ProgressBar, XPEmptyState, TableSkeleton, useTableSkeletonMetrics, XPActionButton, FORM_SECTION_BLUE } from '../shared/xpTheme';
-import { rowStateBg, ExpandedRowPanel, useSortable } from '@bryanadamg/terras-ui/components/Table';
-import { field as xpInputBase, toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
-import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
-import { ExpanderCell, lvThSticky, lvTd, lvZebra, lvSubTable, lvSubTh, lvSubTd, lvSubRow, Dash, lvBtn, lvInput, ResizableTable } from '../shared/listViewTheme';
-import { SortableTh, EXPANDER_COL_W as LV_EXPANDER_COL_W } from '@bryanadamg/terras-ui/components/Table';
-import { SearchField } from '../shared/shellTheme';
-import { getChipStyle } from '../manufacturing/WorkOrderPanel';
-import VariantChips from '../shared/VariantChips';
+import { xpFont, CHIP_RADIUS, XP_BTN, CodeChip, StatusChip, XPActionButton, FORM_SECTION_BLUE } from '../shared/xpTheme';
+import { lvSubTable, lvSubTh, lvSubTd, lvSubRow, Dash, lvBtn, lvInput } from '../shared/listViewTheme';
 import ModalWrapper from '../shared/ModalWrapper';
 import { TintCard } from '../shared/RequestDetailPanel';
-import Pager from '../shared/Pager';
 import { useData } from '../../context/DataContext';
-import { usePaginatedFetch } from '../../context/usePaginatedList';
 import { useUser } from '../../context/UserContext';
-import { useTimezone } from '../../context/TimezoneContext';
-import { isMachineWC } from '../shared/workCenterTree';
 import DoseSheet, { fmtDose, doseUnitFor, type DosePreview } from '../shared/DoseSheet';
 import { speedPresets, presetFor } from '../shared/dyeingSpeed';
 import { API_BASE } from '../shared/apiBase';
 import { useDyeRecipeSearch, recipeToOption } from '../shared/useEntitySearch';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
+import RunOrdersList, { runTd, useRunOrders, useShortDates, type RunSummary } from './RunOrdersList';
 import DyeRecipePrintView from './DyeRecipePrintView';
 import type { KartuCelupBath } from '../shared/printTemplate/doctypes/dyeRecipe';
-import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
-import ColumnsButton from '../shared/ColumnsButton';
-
-const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-
-
-const WO_PAGE_SIZE = 25;
-const STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
-/** 15 columns: chevron + select + 12 data + actions. */
-const COLS = 15;
 
 const SHADE_COLORS: Record<string, { bg: string; color: string }> = {
     PASS: { bg: '#d4edda', color: '#155724' },
@@ -119,20 +99,15 @@ interface ChemRow {
 const emptyCompleteForm: CompleteForm = { shade_result: '', shade_notes: '' };
 
 /** One WO's baths, rolled up for its list row. */
-interface RunSummary {
-    runs: any[];
-    /** The bath the floor is on: the first nobody closed, else the last one cut. */
-    current: any | null;
-    open: any | null;
+interface DyeSummary extends RunSummary {
     /** The bath QC is on: the first with no shade yet. */
     toShade: any | null;
-    closed: number;
     shade: string | null;
 }
 
-const EMPTY_SUMMARY: RunSummary = { runs: [], current: null, open: null, toShade: null, closed: 0, shade: null };
+const EMPTY_SUMMARY: DyeSummary = { runs: [], current: null, open: null, toShade: null, closed: 0, shade: null };
 
-function summarize(runs: any[]): RunSummary {
+function summarize(runs: any[]): DyeSummary {
     if (!runs.length) return EMPTY_SUMMARY;
     const open = runs.find(r => !r.completed_at) ?? null;
     const shade = SHADE_RANK.find(s => runs.some(r => r.shade_result === s)) ?? null;
@@ -162,29 +137,8 @@ function ShadeChip({ shade }: { shade: string }) {
     );
 }
 
-// Column widths for the dyeing WO grid. Order matches the `<thead>` cells exactly —
-// the resize grips index into this array.
-const DY_COL_W: (number | string)[] = [
-    LV_EXPANDER_COL_W,  // chevron
-    26,                 // select
-    '13%',              // WO
-    170,                // MO
-    '14%',              // Product
-    '15%',              // Variant
-    '10%',              // Vessel
-    '12%',              // Recipe
-    74,                 // Substrate
-    74,                 // Bath (L)
-    86,                 // Target / Done
-    58,                 // Baths
-    74,                 // Shade
-    140,                // Status — IN PROGRESS chip + staging box
-    52,                 // Actions
-];
-
 export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabProps) {
-    const { formatCustom: tzFmt } = useTimezone();
-    const { workCenters, attributes, subscribeLiveEvents } = useData();
+    const { attributes } = useData();
     const { hasPermission } = useUser();
     // Setup (bath, ropes, chemicals) and the shade are separate jobs, and neither
     // closes the bath: that is the Dyeing Monitor's Stop.
@@ -194,11 +148,6 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     const xpInput = makeInput();
     const xpBtn = makeBtn();
     const xpPrimaryBtn = makePrimaryBtn();
-    const formInput: React.CSSProperties = xpInputBase({ padding: '1px 4px' });
-
-    const [filterStatus, setFilterStatus] = useState('');
-    const [filterWC, setFilterWC] = useState('');
-    const [expandedId, setExpandedId] = useState<string | null>(null);
 
     const [createWo, setCreateWo] = useState<any | null>(null);
     // The run the modal is configuring, or null when it is cutting a new one. Held
@@ -213,7 +162,6 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     // thousands — one per lab dip), primed only while the run modal is open.
     const { results: recipeResults, onSearch: onSearchRecipes, resolve: resolveRecipe, ensure: ensureRecipes } =
         useDyeRecipeSearch({ enabled: !!createWo });
-    const [selected, setSelected] = useState<Set<string>>(new Set());
     const [chemRows, setChemRows] = useState<ChemRow[]>([]);
     const [showCompleteModal, setShowCompleteModal] = useState<any | null>(null);
     const [createForm, setCreateForm] = useState<CreateForm>(emptyCreateForm);
@@ -241,63 +189,15 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     // for a bath the operator has already changed.
     const doseGen = useRef(0);
 
-    // Server-paginated, and the same endpoint the Work Orders page reads — this list
-    // is the WO table filtered to dyeing, so it must not re-derive its own shape.
-    const {
-        rows: workOrders, total: woTotal, loading: woLoading,
-        page, setPage, searchInput, setSearch, refetch,
-    } = usePaginatedFetch<any>({
-        endpoint: `${API_BASE}/work-orders`,
+    const list = useRunOrders<DyeSummary>({
+        centerTypes: ['DYEING', 'CELUP'],
+        runsPath: 'dyeing-runs',
+        summarize,
+        sortBy: { recipe: sum => sum.current?.recipe_name, shade: sum => sum.shade },
         authFetch,
-        pageSize: WO_PAGE_SIZE,
-        // `order_by: 'color'` is what makes grouping possible at all: the list is
-        // windowed, so a shade with 30 work orders would otherwise group as 25 on
-        // this page and 5 on the next, and a bath set up from the group would
-        // silently cover only the loaded half.
-        params: { center_type: 'DYEING', status: filterStatus, work_center_id: filterWC, order_by: 'color' },
     });
-
-    // Lots are staged from the Work Orders screen or a scanner, so the staging box
-    // only stays true if this list follows those events.
-    useEffect(() => subscribeLiveEvents(['production'], () => refetch()), [subscribeLiveEvents, refetch]);
-
-    // ── Baths for the visible page, in one call ───────────────────────────────
-    // Keyed by WO id. Fetched for the whole page rather than per expanded row: the
-    // recipe, bath and shade are list columns here, and a request per row is 25
-    // round trips for a screen the supervisor is scanning, not drilling.
-    const [runsByWo, setRunsByWo] = useState<Record<string, any[]>>({});
-    const [runsLoading, setRunsLoading] = useState(false);
-    const [runsNonce, setRunsNonce] = useState(0);
-    const runsGen = useRef(0);
-    const woIdsKey = useMemo(() => workOrders.map((w: any) => String(w.id)).join(','), [workOrders]);
-
-    useEffect(() => {
-        if (!woIdsKey) { setRunsByWo({}); return; }
-        const gen = ++runsGen.current;
-        setRunsLoading(true);
-        (async () => {
-            try {
-                const res = await authFetch(`${API_BASE}/dyeing-runs?work_order_ids=${encodeURIComponent(woIdsKey)}`);
-                if (gen !== runsGen.current) return;
-                if (!res.ok) return;
-                const data = await res.json();
-                const list: any[] = Array.isArray(data) ? data : (data.items ?? []);
-                const grouped: Record<string, any[]> = {};
-                for (const r of list) {
-                    const k = String(r.work_order_id);
-                    (grouped[k] ||= []).push(r);
-                }
-                if (gen !== runsGen.current) return;
-                setRunsByWo(grouped);
-            } catch {
-                /* the rows degrade to "no bath recorded" rather than blocking the list */
-            } finally {
-                if (gen === runsGen.current) setRunsLoading(false);
-            }
-        })();
-    }, [woIdsKey, runsNonce, authFetch]);
-
-    const reloadRuns = useCallback(() => setRunsNonce(n => n + 1), []);
+    const { runsByWo, reloadRuns } = list;
+    const { fmtDateTime } = useShortDates();
 
     // How many runs share each bath, across every WO on this page. A shared bath is
     // one vessel of water recorded once per order, so a dose sheet read on its own
@@ -323,55 +223,6 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
         () => presetFor(speedOptions, createForm.yards_per_min),
         [speedOptions, createForm.yards_per_min],
     );
-
-    // ── Vessels (dyeing machines) for the filter ──────────────────────────────
-    const dyeVessels = useMemo(() => (workCenters || [])
-        .filter((wc: any) => isMachineWC(wc) && ['DYEING', 'CELUP'].includes(String(wc.center_type || '').toUpperCase()))
-        .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true })),
-        [workCenters]);
-
-    // ── Sorting (the loaded page, same as the Work Orders list) ───────────────
-    const { sorted: sortedWOs, sort, toggle: toggleSort } = useSortable(workOrders, {
-        code: (w: any) => w.code || w.name,
-        mo: (w: any) => w.root_mo_code || w.mo_code,
-        product: (w: any) => w.item_name,
-        wc: (w: any) => w.work_center_name,
-        recipe: (w: any) => summarize(runsByWo[String(w.id)] || []).current?.recipe_name,
-        done: (w: any) => (w.qty ? (w.qty_completed_total ?? 0) / w.qty : null),
-        shade: (w: any) => summarize(runsByWo[String(w.id)] || []).shade,
-        status: (w: any) => w.status,
-        created: (w: any) => w.created_at,
-    });
-
-    // One bath = one shade on one vessel, so that pair is the group key. Orders with
-    // no shade yet (greige, or a lab dip still pending) key on their lab dip code so
-    // they at least group with each other rather than forming one bucket of
-    // everything unshaded.
-    const groupKeyOf = (wo: any) =>
-        `${wo.color_code || wo.labdip_variant_code || ''}|${wo.work_center_id || ''}`;
-
-    // Grouping follows the server's own ordering, so it is switched off the moment a
-    // column sort re-orders the page — a group header over rows that are no longer
-    // contiguous would be a lie.
-    const grouped = !sort?.key;
-
-    /** The rows of the group `wo` belongs to, on this page. Server-ordered, so they
-     *  are contiguous; the count is still page-local and the header says so. */
-    const groupRows = useCallback((key: string) =>
-        sortedWOs.filter((w: any) => groupKeyOf(w) === key), [sortedWOs]);
-
-    // A selection that outlives the page it was made on would set up a bath from
-    // orders nobody can see.
-    useEffect(() => { setSelected(new Set()); }, [page, filterStatus, filterWC, searchInput]);
-
-    const toggleSelected = (id: string) => setSelected(prev => {
-        const next = new Set(prev);
-        next.has(id) ? next.delete(id) : next.add(id);
-        return next;
-    });
-
-    const listBodyRef = useRef<HTMLTableSectionElement>(null);
-    const skel = useTableSkeletonMetrics('dyeing-orders', listBodyRef, workOrders.length > 0);
 
     /** Weigh a recipe against a bath, server-side. Volume wins over ratio; the
      *  backend derives whichever is missing (dyeing_dose_service.solve_bath). */
@@ -464,7 +315,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
     /** The recipe a bath's card prints: the first of its orders' current runs that
      *  carries one. Null means nothing in the vessel has a recipe to print. */
     const bathRecipeIdOf = (wos: any[]) =>
-        wos.map(w => summarize(runsByWo[String(w.id)] || []).current?.recipe_id).find(Boolean) ?? null;
+        wos.map(w => list.summaryOf(w).current?.recipe_id).find(Boolean) ?? null;
 
     /** Print one Kartu Celup for the whole vessel. The load is every order's cloth
      *  summed; the water is the vessel's, counted once (a shared bath carries the
@@ -480,9 +331,9 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
         const rres = await authFetch(`${API_BASE}/dye-recipes/${recipeId}`);
         if (!rres.ok) return;
         const recipe = await rres.json();
-        const runs = wos.map(w => summarize(runsByWo[String(w.id)] || []).current).filter(Boolean);
+        const runs = wos.map(w => list.summaryOf(w).current).filter(Boolean);
         const load = wos.reduce((t, w) => {
-            const run = summarize(runsByWo[String(w.id)] || []).current;
+            const run = list.summaryOf(w).current;
             return t + (Number(run?.substrate_qty ?? w.qty) || 0);
         }, 0);
         const withBath = runs.find((r: any) => r.volume_air_liters != null);
@@ -496,7 +347,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                 const rows = res?.ok ? await res.json() : [];
                 const lots = (rows || []).flatMap((r: any) => (r.staged_lots || []).map((l: any) =>
                     `${l.batch_number}${l.qty ? ` (${Number(l.qty).toLocaleString()}${r.uom ? ` ${r.uom}` : ''})` : ''}`));
-                const run = summarize(runsByWo[String(w.id)] || []).current;
+                const run = list.summaryOf(w).current;
                 return { wo: w.code || w.name, lots: lots.length ? lots : [run?.input_batch_number].filter(Boolean) };
             })),
         ]);
@@ -610,7 +461,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                 setCreateWo(null);
                 setBulkWos(null);
                 setCreateForm(emptyCreateForm);
-                setSelected(new Set());
+                list.clearSelection();
                 reloadRuns();
                 return;
             }
@@ -711,215 +562,104 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
         }
     };
 
-    const fmtDateTime = (dt: string | null | undefined) => {
-        if (!dt) return '—';
-        try {
-            return tzFmt(dt, { dateStyle: 'short', timeStyle: 'short' } as Intl.DateTimeFormatOptions, 'en-GB');
-        } catch {
-            return dt;
-        }
-    };
-    const fmtDate = (dt: string | null | undefined) => {
-        if (!dt) return '—';
-        try {
-            return tzFmt(dt, { dateStyle: 'short' } as Intl.DateTimeFormatOptions, 'en-GB');
-        } catch {
-            return dt;
-        }
-    };
-
-    // Full cell borders rather than lvTd's single rule — same call the Work Orders
-    // list makes, and these rows carry the same density of dates and quantities.
-    const thStyle: React.CSSProperties = lvThSticky({ border: '1px solid #808080' });
-    const tdBase: React.CSSProperties = { ...lvTd(), border: '1px solid #c0bdb5' };
-
-    const filterBarStyle: React.CSSProperties = xpToolbar({ padding: '4px 8px', gap: 8 });
-
     const subTh = lvSubTh();
     const subTd = lvSubTd();
 
-    // ── Expanded row: the supervisory detail ──────────────────────────────────
-    const renderDetailPanel = (wo: any, sum: RunSummary) => {
-        const colHeaderStyle: React.CSSProperties = {
-            fontSize: 9, fontWeight: 'bold', textTransform: 'uppercase', color: '#555',
-            letterSpacing: 0.5, borderBottom: '1px solid #c0bdb5', paddingBottom: 2, marginBottom: 4, width: '100%',
-        };
-        const infoRow = (label: string, val: React.ReactNode) => (
-            <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 1, fontSize: 9 }}>
-                <span style={{ color: '#888' }}>{label}</span>
-                <span style={{ fontWeight: 'bold', color: '#222', textAlign: 'right', maxWidth: 170, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{val}</span>
-            </div>
-        );
-
-        return (
-            <tr key={`${wo.id}-detail`}>
-                <td colSpan={COLS} style={{ padding: 0 }}>
-                    <ExpandedRowPanel>
-                        <div style={{
-                            display: 'grid', gridTemplateColumns: '270px minmax(0, 1fr)',
-                            border: '1px solid #7f9db9',
-                            fontFamily: xpFont, fontSize: 10,
-                        }}>
-                            {/* Order — the chain this bath hangs off, so QC can judge the
-                                colour against the order it belongs to without leaving. */}
-                            <div style={{ borderRight: '1px solid #c0bdb5', padding: '6px 8px', background: '#f5f4ef' }}>
-                                <div style={colHeaderStyle}>Order</div>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2, fontSize: 9 }}>
-                                    <span style={{ color: '#888' }}>MO</span>
-                                    <CodeChip code={wo.mo_code} style={{ fontSize: 9 }} />
-                                </div>
-                                {wo.root_mo_code && wo.root_mo_code !== wo.mo_code && (
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2, fontSize: 9 }}>
-                                        <span style={{ color: '#888' }}>Root MO</span>
-                                        <CodeChip code={wo.root_mo_code} tier={2} style={{ fontSize: 9 }} />
-                                    </div>
-                                )}
-                                {infoRow('Product', wo.item_name || '—')}
-                                {wo.color_label && infoRow('Variant', wo.color_label)}
-                                {(wo.color_code || wo.labdip_variant_code) && infoRow(
-                                    'Color',
-                                    wo.color_code
-                                        ? colorLabel(wo.color_code, wo.color_name)
-                                        : `${wo.labdip_variant_code} (lab dip pending)`
-                                )}
-                                {infoRow('Vessel', wo.work_center_name || '—')}
-                                <div style={{ borderTop: '1px solid #e0ddd8', margin: '3px 0' }} />
-                                {infoRow('Target Start', fmtDate(wo.target_start_date))}
-                                {infoRow('Target End', fmtDate(wo.target_end_date))}
-                                {infoRow('Actual Start', fmtDateTime(wo.actual_start_date))}
-                                {infoRow('Actual End', fmtDateTime(wo.actual_end_date))}
-                                {infoRow('Created', fmtDateTime(wo.created_at))}
-                                <div style={{ borderTop: '1px solid #e0ddd8', margin: '3px 0' }} />
-                                {infoRow('Logged', `${(wo.qty_completed_total ?? 0).toFixed(2)}${wo.qty != null ? ` / ${wo.qty}` : ''}`)}
-                                {(wo.qty_rejected_total ?? 0) > 0 && infoRow('Rejected', (wo.qty_rejected_total ?? 0).toFixed(2))}
-                                {infoRow('Baths', `${sum.runs.length} (${sum.closed} closed)`)}
-                                {wo.notes && (
-                                    <div style={{ marginTop: 4, padding: '2px 5px', background: '#fffbe6', border: '1px solid #e0d080', fontSize: 9, fontStyle: 'italic', color: '#666' }}>
-                                        {wo.notes}
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Baths — one row per DyeingRun. Everything here is read-only
-                                except the shade: the bath itself is filled from the WO log,
-                                where the operator is standing. */}
-                            <div style={{ padding: '6px 8px', background: '#f5f4ef', overflow: 'hidden' }}>
-                                <div style={{ ...colHeaderStyle, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                                    <span>Baths ({sum.runs.length})</span>
-                                    {canManage && (
+    // One row per DyeingRun. Everything here is read-only except the shade: the bath
+    // itself is filled from the WO log, where the operator is standing.
+    const renderRuns = (wo: any, sum: DyeSummary) => (
+        <div style={{ maxHeight: 240, overflowY: 'auto' }}>
+            <table style={{ ...lvSubTable(), border: 'none' }}>
+                <thead>
+                    <tr>
+                        <th style={{ ...subTh, width: 34 }}>Run</th>
+                        <th style={subTh}>Recipe</th>
+                        <th style={{ ...subTh, textAlign: 'right', width: 62 }}>Substrate</th>
+                        <th style={{ ...subTh, textAlign: 'right', width: 62 }} title="Bath planned at WO creation. Only on runs cut before the bath moved onto the run itself.">Plan L</th>
+                        <th style={{ ...subTh, textAlign: 'right', width: 62 }} title="Water the floor actually filled">Actual L</th>
+                        <th style={{ ...subTh, textAlign: 'right', width: 52 }}>L:R</th>
+                        <th style={{ ...subTh, width: 78 }}>Status</th>
+                        <th style={{ ...subTh, width: 62 }}>Shade</th>
+                        <th style={{ ...subTh, width: 96 }} title="When the shade started being matched at the vessel">Matching</th>
+                        <th style={{ ...subTh, width: 96 }}>Started</th>
+                        <th style={{ ...subTh, width: 96 }}>Completed</th>
+                        <th style={{ ...subTh, width: 30 }} />
+                    </tr>
+                </thead>
+                <tbody>
+                    {sum.runs.map((run: any, ri: number) => {
+                        const recipeName = run.recipe_name ?? null;
+                        // Gate the action on the SHADE, not on `status` and not on
+                        // the close: status is derived from the WO too (backend
+                        // services/dyeing_run_service), and closing the bath is now
+                        // its own floor act on the vessel card. The shade is QC at a
+                        // later moment and must stay recordable after both.
+                        const bathClosed = !!run.shade_result;
+                        const bathFilled = !!run.started_at || run.volume_air_liters != null;
+                        // Setting a bath up is not running it: the shade button lights up after the start.
+                        const bathRan = !!run.started_at || !!run.completed_at;
+                        return (
+                            <tr key={run.id} style={lvSubRow(ri)}>
+                                <td style={{ ...subTd, fontWeight: 'bold' }}>
+                                    #{run.run_number}
+                                    {run.bath_group_id && (bathSizes[String(run.bath_group_id)] || 0) > 1 && (
+                                        <span
+                                            title={`One bath shared with ${(bathSizes[String(run.bath_group_id)] || 1) - 1} other work order(s) — the volume and every dose below are the whole vessel's, counted once per order`}
+                                            style={{ marginLeft: 3, borderRadius: CHIP_RADIUS, fontSize: 8, fontWeight: 'bold', color: '#1d4f7c', background: '#dbeafe', border: '1px solid #8fb6d9', padding: '0 3px', whiteSpace: 'nowrap' }}
+                                        >x{bathSizes[String(run.bath_group_id)]}</span>
+                                    )}
+                                </td>
+                                <td style={{ ...subTd, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={recipeName || undefined}>
+                                    {recipeName ?? <Dash />}
+                                </td>
+                                <td style={{ ...subTd, textAlign: 'right' }}>{fmtDose(run.substrate_qty, 2)}</td>
+                                <td style={{ ...subTd, textAlign: 'right', color: '#666' }}>{fmtDose(run.planned_volume_air_liters, 1)}</td>
+                                <td style={{ ...subTd, textAlign: 'right', fontWeight: 'bold' }}>{fmtDose(run.volume_air_liters, 1)}</td>
+                                <td style={{ ...subTd, textAlign: 'right', color: '#666' }}>
+                                    {run.liquor_ratio != null ? `1:${fmtDose(run.liquor_ratio, 2)}` : '—'}
+                                </td>
+                                <td style={subTd}><StatusChip status={run.status || 'PENDING'} tint /></td>
+                                <td style={subTd}>
+                                    {run.shade_result
+                                        ? <ShadeChip shade={run.shade_result} />
+                                        : <Dash />}
+                                </td>
+                                <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(run.color_matching_at)}</td>
+                                <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(run.started_at)}</td>
+                                <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(run.completed_at)}</td>
+                                <td style={{ ...subTd, textAlign: 'right' }}>
+                                    {/* Two actions. Setup: the bath, the ropes, the speed and the
+                                        chemicals actually weighed — this is where a run is
+                                        configured, since the WO form carries no dyeing fields and
+                                        the WO log records only kg out. Shade: QC, a different
+                                        person at a later moment, which is why it stays its own
+                                        panel. */}
+                                    {canManage && !run.completed_at && (
                                         <XPActionButton
-                                            tone="success"
-                                            icon="bi-plus-lg"
-                                            label="Create Run"
-                                            title="Cut an extra bath. Run #1 is created with the work order — configure it from its own row instead"
-                                            onClick={() => handleOpenCreateRun(wo)}
+                                            tone={bathFilled ? 'neutral' : 'primary'}
+                                            icon="bi-sliders"
+                                            title={bathFilled
+                                                ? 'Correct the bath, or record the chemicals actually used'
+                                                : 'Configure this bath — volume, ropes, speed and load'}
+                                            onClick={() => handleOpenCreateRun(wo, run)}
                                         />
                                     )}
-                                </div>
-                                {runsLoading && !sum.runs.length ? (
-                                    <div style={{ color: '#aaa', fontStyle: 'italic', fontSize: 9 }}>Loading...</div>
-                                ) : sum.runs.length === 0 ? (
-                                    <div style={{ color: '#aaa', fontStyle: 'italic', fontSize: 9 }}>No baths on this work order.</div>
-                                ) : (
-                                    <div style={{ maxHeight: 240, overflowY: 'auto' }}>
-                                        <table style={{ ...lvSubTable(), border: 'none' }}>
-                                            <thead>
-                                                <tr>
-                                                    <th style={{ ...subTh, width: 34 }}>Run</th>
-                                                    <th style={subTh}>Recipe</th>
-                                                    <th style={{ ...subTh, textAlign: 'right', width: 62 }}>Substrate</th>
-                                                    <th style={{ ...subTh, textAlign: 'right', width: 62 }} title="Bath planned at WO creation. Only on runs cut before the bath moved onto the run itself.">Plan L</th>
-                                                    <th style={{ ...subTh, textAlign: 'right', width: 62 }} title="Water the floor actually filled">Actual L</th>
-                                                    <th style={{ ...subTh, textAlign: 'right', width: 52 }}>L:R</th>
-                                                    <th style={{ ...subTh, width: 78 }}>Status</th>
-                                                    <th style={{ ...subTh, width: 62 }}>Shade</th>
-                                                    <th style={{ ...subTh, width: 96 }} title="When the shade started being matched at the vessel">Matching</th>
-                                                    <th style={{ ...subTh, width: 96 }}>Started</th>
-                                                    <th style={{ ...subTh, width: 96 }}>Completed</th>
-                                                    <th style={{ ...subTh, width: 30 }} />
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {sum.runs.map((run: any, ri: number) => {
-                                                    const recipeName = run.recipe_name ?? null;
-                                                    // Gate the action on the SHADE, not on `status` and not on
-                                                    // the close: status is derived from the WO too (backend
-                                                    // services/dyeing_run_service), and closing the bath is now
-                                                    // its own floor act on the vessel card. The shade is QC at a
-                                                    // later moment and must stay recordable after both.
-                                                    const bathClosed = !!run.shade_result;
-                                                    const bathFilled = !!run.started_at || run.volume_air_liters != null;
-                                                    // Setting a bath up is not running it: the shade button lights up after the start.
-                                                    const bathRan = !!run.started_at || !!run.completed_at;
-                                                    return (
-                                                        <tr key={run.id} style={lvSubRow(ri)}>
-                                                            <td style={{ ...subTd, fontWeight: 'bold' }}>
-                                                                #{run.run_number}
-                                                                {run.bath_group_id && (bathSizes[String(run.bath_group_id)] || 0) > 1 && (
-                                                                    <span
-                                                                        title={`One bath shared with ${(bathSizes[String(run.bath_group_id)] || 1) - 1} other work order(s) — the volume and every dose below are the whole vessel's, counted once per order`}
-                                                                        style={{ marginLeft: 3, borderRadius: CHIP_RADIUS, fontSize: 8, fontWeight: 'bold', color: '#1d4f7c', background: '#dbeafe', border: '1px solid #8fb6d9', padding: '0 3px', whiteSpace: 'nowrap' }}
-                                                                    >x{bathSizes[String(run.bath_group_id)]}</span>
-                                                                )}
-                                                            </td>
-                                                            <td style={{ ...subTd, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={recipeName || undefined}>
-                                                                {recipeName ?? <Dash />}
-                                                            </td>
-                                                            <td style={{ ...subTd, textAlign: 'right' }}>{fmtDose(run.substrate_qty, 2)}</td>
-                                                            <td style={{ ...subTd, textAlign: 'right', color: '#666' }}>{fmtDose(run.planned_volume_air_liters, 1)}</td>
-                                                            <td style={{ ...subTd, textAlign: 'right', fontWeight: 'bold' }}>{fmtDose(run.volume_air_liters, 1)}</td>
-                                                            <td style={{ ...subTd, textAlign: 'right', color: '#666' }}>
-                                                                {run.liquor_ratio != null ? `1:${fmtDose(run.liquor_ratio, 2)}` : '—'}
-                                                            </td>
-                                                            <td style={subTd}><StatusChip status={run.status || 'PENDING'} tint /></td>
-                                                            <td style={subTd}>
-                                                                {run.shade_result
-                                                                    ? <ShadeChip shade={run.shade_result} />
-                                                                    : <Dash />}
-                                                            </td>
-                                                            <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(run.color_matching_at)}</td>
-                                                            <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(run.started_at)}</td>
-                                                            <td style={{ ...subTd, color: '#666', whiteSpace: 'nowrap' }}>{fmtDateTime(run.completed_at)}</td>
-                                                            <td style={{ ...subTd, textAlign: 'right' }}>
-                                                                {/* Two actions. Setup: the bath, the ropes, the speed and the
-                                                                    chemicals actually weighed — this is where a run is
-                                                                    configured, since the WO form carries no dyeing fields and
-                                                                    the WO log records only kg out. Shade: QC, a different
-                                                                    person at a later moment, which is why it stays its own
-                                                                    panel. */}
-                                                                {canManage && !run.completed_at && (
-                                                                    <XPActionButton
-                                                                        tone={bathFilled ? 'neutral' : 'primary'}
-                                                                        icon="bi-sliders"
-                                                                        title={bathFilled
-                                                                            ? 'Correct the bath, or record the chemicals actually used'
-                                                                            : 'Configure this bath — volume, ropes, speed and load'}
-                                                                        onClick={() => handleOpenCreateRun(wo, run)}
-                                                                    />
-                                                                )}
-                                                                <XPActionButton
-                                                                    tone={!bathClosed && bathRan && canShade ? 'primary' : 'neutral'}
-                                                                    icon={bathClosed || !canShade ? 'bi-eye' : 'bi-eyedropper'}
-                                                                    title={bathClosed || !canShade
-                                                                        ? 'View the bath, its dose sheet and the chemicals used'
-                                                                        : 'Record the shade result'}
-                                                                    onClick={() => handleOpenShade(run)}
-                                                                />
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </ExpandedRowPanel>
-                </td>
-            </tr>
-        );
-    };
+                                    <XPActionButton
+                                        tone={!bathClosed && bathRan && canShade ? 'primary' : 'neutral'}
+                                        icon={bathClosed || !canShade ? 'bi-eye' : 'bi-eyedropper'}
+                                        title={bathClosed || !canShade
+                                            ? 'View the bath, its dose sheet and the chemicals used'
+                                            : 'Record the shade result'}
+                                        onClick={() => handleOpenShade(run)}
+                                    />
+                                </td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </div>
+    );
 
     // Read-only once the SHADE is recorded, not once the bath is closed: a batch
     // completed at the vessel is still waiting for QC to look at it.
@@ -933,322 +673,129 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, fontFamily: xpFont}}>
-            {/* Filter bar */}
-            <div style={filterBarStyle}>
-                <label style={{ fontSize: 10, color: '#000', whiteSpace: 'nowrap' }}>Filter:</label>
-                <SearchField value={searchInput} onChange={setSearch} placeholder="Search WO / MO..." width={160} />
-                <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-                    style={{ ...formInput, width: 110 }}>
-                    <option value="">All Statuses</option>
-                    {STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
-                </select>
-                <select value={filterWC} onChange={e => setFilterWC(e.target.value)}
-                    style={{ ...formInput, width: 150 }}>
-                    <option value="">All Vessels</option>
-                    {dyeVessels.map((wc: any) => <option key={wc.id} value={wc.id}>{wc.name}</option>)}
-                </select>
-                {(filterStatus || filterWC || searchInput) && (
-                    <button onClick={() => { setFilterStatus(''); setFilterWC(''); setSearch(''); }}
-                        style={{ ...formInput, width: 'auto', cursor: 'pointer', height: 20 }}>
-                        Clear
-                    </button>
+            <RunOrdersList
+                list={list}
+                tableId="dyeing-orders"
+                noun="dyeing"
+                icon="bi-droplet-half"
+                minWidth={1596}
+                machineLabel="Vessel"
+                detailMachineLabel="Vessel"
+                allMachines="All Vessels"
+                sharedAs="bath"
+                productWidth="14%"
+                machineWidth="10%"
+                columns={[
+                    { label: 'Recipe', sort: 'recipe', width: '12%' },
+                    { label: 'Substrate', width: 74, align: 'right' },
+                    { label: 'Bath (L)', width: 74, align: 'right' },
+                ]}
+                cells={({ current: cur }) => (
+                    <>
+                        {/* Recipe / substrate / bath come from the WO's current bath — the
+                            first one nobody closed, else the last one cut. */}
+                        <td style={{ ...runTd, fontSize: 10, overflow: 'hidden' }}
+                            title={cur?.recipe_name || undefined}>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
+                                {cur?.recipe_name
+                                    ?? <span style={{ color: '#bbb' }}>—</span>}
+                            </span>
+                        </td>
+                        <td style={{ ...runTd, fontSize: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            {cur ? fmtDose(cur.substrate_qty, 2) : <span style={{ color: '#bbb' }}>—</span>}
+                        </td>
+                        {/* The bath every dose is weighed from: the actual once the floor
+                            filled it, the plan until then (backend effective_bath_liters).
+                            A plan is greyed so a supervisor can tell a proposal from a fact. */}
+                        <td style={{ ...runTd, fontSize: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            {cur ? (
+                                <span
+                                    style={{ color: cur.volume_air_liters != null ? undefined : '#888', fontStyle: cur.volume_air_liters != null ? undefined : 'italic' }}
+                                    title={cur.volume_air_liters != null ? 'Bath the floor filled' : 'Planned bath — the floor has not recorded one yet'}
+                                >
+                                    {fmtDose(cur.effective_bath_liters ?? cur.volume_air_liters ?? cur.planned_volume_air_liters, 1)}
+                                </span>
+                            ) : <span style={{ color: '#bbb' }}>—</span>}
+                        </td>
+                    </>
                 )}
-                <ToolbarCount right>
-                    {woLoading ? 'Loading...' : `${woTotal} dyeing work order${woTotal === 1 ? '' : 's'}`}
-                </ToolbarCount>
-                <ColumnsButton table="dyeing-orders" />
-            </div>
-
-            {/* Table */}
-            <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, background: '#fff' }}>
-                <ResizableTable data-cols="dyeing-orders" defaults={DY_COL_W}
-                    style={{ width: '100%', minWidth: 1596, borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: 11, fontFamily: xpFont, background: '#fff' }}
-                >
-                    <thead>
-                        <tr>
-                            <th style={{ ...thStyle, width: 22, padding: '3px 4px' }} />
-                            <th style={{ ...thStyle, width: 26, padding: '3px 4px' }} />
-                            {([
-                                ['WO', 'code'], ['MO', 'mo'], ['Product', 'product'], ['Variant', ''],
-                                ['Vessel', 'wc'], ['Recipe', 'recipe'], ['Substrate', ''], ['Bath (L)', ''],
-                                ['Target / Done', 'done'], ['Baths', ''], ['Shade', 'shade'],
-                                ['Status', 'status'], ['', ''],
-                            ] as [string, string][]).map(([h, key], i) => (
-                                <SortableTh key={`${h}-${i}`}
-                                    sort={sort} colKey={key || null} onSort={toggleSort}
-                                    style={{ ...thStyle, textAlign: ['Substrate', 'Bath (L)'].includes(h) ? 'right' : h === '' ? 'right' : 'left' }}>
-                                    {h}
-                                </SortableTh>
-                            ))}
-                        </tr>
-                    </thead>
-                    <tbody ref={listBodyRef}>
-                        {workOrders.length === 0 && (woLoading ? (
-                            <TableSkeleton rows={SKEL_PAGE_ROWS} cols={skel.cols ?? COLS} tdStyle={tdBase} rowHeight={skel.rowHeight} fillHeight={skel.fillHeight} />
-                        ) : (
-                            <tr>
-                                <td colSpan={COLS} style={{ padding: 0 }}>
-                                    <XPEmptyState message="No dyeing work orders found." icon="bi-droplet-half" />
-                                </td>
-                            </tr>
-                        ))}
-                        {sortedWOs.map((wo: any, idx: number) => {
-                            const id = String(wo.id);
-                            const isExpanded = expandedId === id;
-                            const sum = summarize(runsByWo[id] || []);
-                            const cur = sum.current;
-                            const toggleRow = () => setExpandedId(prev => prev === id ? null : id);
-                            // The first row of a shade-on-a-vessel carries the group header:
-                            // the server orders by exactly this pair, so equal keys are
-                            // adjacent and one comparison with the row above is enough.
-                            const gKey = groupKeyOf(wo);
-                            const isGroupHead = grouped && (idx === 0 || groupKeyOf(sortedWOs[idx - 1]) !== gKey);
-                            const rowsInGroup = isGroupHead ? groupRows(gKey) : [];
-                            const pickedInGroup = rowsInGroup.filter((w: any) => selected.has(String(w.id)));
-                            // The group IS the bath, so ticking nothing means "all of it".
-                            // Ticking is for leaving an order OUT — which is the rarer act,
-                            // and making it the precondition left the button dead on arrival.
-                            const bathWos = pickedInGroup.length ? pickedInGroup : rowsInGroup;
+                runsLabel="Baths"
+                runNoun={['bath', 'baths']}
+                closedWord="closed"
+                lastColumn={{ label: 'Shade', sort: 'shade', width: 74 }}
+                lastCell={sum => (
+                    <td style={{ ...runTd, whiteSpace: 'nowrap' }}>
+                        {sum.shade
+                            ? <ShadeChip shade={sum.shade} />
+                            : <span style={{ color: '#bbb' }}>—</span>}
+                    </td>
+                )}
+                groupNote={rows => ` · ${fmtDose(rows.reduce((t: number, w: any) => t + (Number(w.qty) || 0), 0), 2)} total`}
+                groupActions={(wos, ticked) => (
+                    <>
+                        {(() => {
+                            const printable = !!bathRecipeIdOf(wos);
                             return (
-                                <React.Fragment key={id}>
-                                    {isGroupHead && (
-                                        <tr style={{ background: '#ece9d8' }}>
-                                            <td style={{ ...tdBase, padding: '2px 4px', textAlign: 'center' }}>
-                                                <input
-                                                    type="checkbox"
-                                                    title="Select every order in this group that is on this page"
-                                                    checked={rowsInGroup.length > 0 && pickedInGroup.length === rowsInGroup.length}
-                                                    onChange={() => setSelected(prev => {
-                                                        const next = new Set(prev);
-                                                        const all = pickedInGroup.length === rowsInGroup.length;
-                                                        rowsInGroup.forEach((w: any) => all ? next.delete(String(w.id)) : next.add(String(w.id)));
-                                                        return next;
-                                                    })}
-                                                />
-                                            </td>
-                                            <td colSpan={COLS - 1} style={{ ...tdBase, padding: '2px 6px' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                                    <VariantChips
-                                                        colorVariant={wo.color_label}
-                                                        colorCode={wo.color_code}
-                                                        colorName={wo.color_name}
-                                                        colorHex={wo.color_hex}
-                                                        labdipCode={wo.labdip_variant_code}
-                                                    />
-                                                    <span style={{ fontWeight: 'bold', color: '#333' }}>
-                                                        {wo.work_center_name || 'No vessel'}
-                                                    </span>
-                                                    <span style={{ color: '#666' }}>
-                                                        {rowsInGroup.length} order{rowsInGroup.length === 1 ? '' : 's'} on this page
-                                                        {' · '}
-                                                        {fmtDose(rowsInGroup.reduce((t: number, w: any) => t + (Number(w.qty) || 0), 0), 2)} total
-                                                    </span>
-                                                    <span style={{ marginLeft: 'auto' }} />
-                                                    {(() => {
-                                                        const printable = !!bathRecipeIdOf(bathWos);
-                                                        return (
-                                                            <XPActionButton
-                                                                icon="bi-printer"
-                                                                label={`Print Kartu Celup (${bathWos.length})`}
-                                                                disabled={!printable}
-                                                                title={!printable
-                                                                    ? 'No recipe on these orders yet — set up the bath first'
-                                                                    : pickedInGroup.length
-                                                                        ? 'One card for the ticked orders in this bath'
-                                                                        : 'One card for every order in this bath. Tick rows to leave some out.'}
-                                                                onClick={() => handlePrintBath(bathWos)}
-                                                            />
-                                                        );
-                                                    })()}
-                                                    {canManage && (
-                                                        <XPActionButton
-                                                            tone="primary"
-                                                            icon="bi-droplet-half"
-                                                            label={`Set Up Bath (${bathWos.length})`}
-                                                            title={pickedInGroup.length
-                                                                ? 'One vessel, one setup — every ticked order takes this bath'
-                                                                : 'One vessel, one setup — every order in this group takes this bath. Tick rows to leave some out.'}
-                                                            onClick={() => {
-                                                                // A group of one has no bath to share: hand it to the
-                                                                // single-run panel rather than refusing (the bulk route
-                                                                // wants two, and one order in a vessel is just a run).
-                                                                if (bathWos.length < 2) {
-                                                                    const only = bathWos[0];
-                                                                    handleOpenCreateRun(only, summarize(runsByWo[String(only.id)] || []).open ?? undefined);
-                                                                    return;
-                                                                }
-                                                                handleOpenBulk(bathWos);
-                                                            }}
-                                                        />
-                                                    )}
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    )}
-                                    <tr
-                                        style={{
-                                            background: isExpanded ? rowStateBg('expanded') : (lvZebra(idx)),
-                                            cursor: 'pointer',
-                                        }}
-                                        onClick={toggleRow}
-                                    >
-                                        <ExpanderCell expanded={isExpanded} onToggle={toggleRow} tdStyle={tdBase} tdClassName={''} label="dyeing order detail" />
-                                        <td style={{ ...tdBase, padding: '2px 4px', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
-                                            <input
-                                                type="checkbox"
-                                                aria-label={`Select ${wo.code || wo.name} for a shared bath`}
-                                                checked={selected.has(id)}
-                                                onChange={() => toggleSelected(id)}
-                                            />
-                                        </td>
-                                        <td style={{ ...tdBase, overflow: 'hidden' }} title={wo.code || wo.name}>
-                                            <CodeChip
-                                                code={wo.code || wo.name}
-                                                tone="accent"
-                                                style={{ fontWeight: 'bold', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}
-                                            />
-                                        </td>
-                                        {/* Root MO — top of the pegging chain, not this WO's own MO. A
-                                            shared component MO feeds several roots; the first is shown
-                                            and the rest sit behind a +N marker. */}
-                                        <td style={{ ...tdBase, overflow: 'hidden' }}>
-                                            {wo.root_mo_code ? (
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: 3, overflow: 'hidden' }}>
-                                                    <CodeChip code={wo.root_mo_code} tier={2} style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis' }} />
-                                                    {(wo.root_mo_count ?? 0) > 1 && (
-                                                        <span
-                                                            title={`Shared component — feeds ${wo.root_mo_count} root MOs: ${(wo.root_mo_codes || []).join(', ')}`}
-                                                            style={{ borderRadius: CHIP_RADIUS, fontSize: 9, fontWeight: 'bold', color: '#7a5000', background: '#fff3cd', border: '1px solid #b8860b', padding: '0 3px', flexShrink: 0 }}
-                                                        >+{(wo.root_mo_count ?? 1) - 1}</span>
-                                                    )}
-                                                </div>
-                                            ) : <span style={{ color: '#bbb' }}>—</span>}
-                                        </td>
-                                        <td style={{ ...tdBase, fontSize: 10, color: '#444', overflow: 'hidden' }} title={wo.item_name || ''}>
-                                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>{wo.item_name || '—'}</span>
-                                        </td>
-                                        {/* Colour is the point of a dyeing order, so the variant chips get
-                                            their own column rather than the right edge of Product. */}
-                                        <td style={{ ...tdBase, fontSize: 10, overflow: 'hidden', whiteSpace: 'normal' }}>
-                                            <VariantChips
-                                                combo={wo.combo_label}
-                                                size={wo.size_label}
-                                                colorVariant={wo.color_label}
-                                                colorCode={wo.color_code}
-                                                colorName={wo.color_name}
-                                                colorHex={wo.color_hex}
-                                                labdipCode={wo.labdip_variant_code}
-                                                style={{ flexWrap: 'wrap', rowGap: 2 }}
-                                            />
-                                        </td>
-                                        <td style={{ ...tdBase, fontSize: 10, overflow: 'hidden' }}>
-                                            {wo.work_center_name ? (() => {
-                                                const cs = getChipStyle(wo.work_center_type);
-                                                return (
-                                                    <span style={{
-                                                        padding: '1px 5px',
-                                                        borderRadius: CHIP_RADIUS,
-                                                        border: `1px solid ${cs.borderColor as string}`,
-                                                        background: cs.background as string,
-                                                        color: cs.color as string,
-                                                        whiteSpace: 'nowrap',
-                                                        fontSize: 'inherit',
-                                                    }}>{wo.work_center_name}</span>
-                                                );
-                                            })() : <span style={{ color: '#bbb' }}>—</span>}
-                                        </td>
-                                        {/* Recipe / substrate / bath come from the WO's current bath — the
-                                            first one nobody closed, else the last one cut. */}
-                                        <td style={{ ...tdBase, fontSize: 10, overflow: 'hidden' }}
-                                            title={cur?.recipe_name || undefined}>
-                                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
-                                                {cur?.recipe_name
-                                                    ?? <span style={{ color: '#bbb' }}>—</span>}
-                                            </span>
-                                        </td>
-                                        <td style={{ ...tdBase, fontSize: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                            {cur ? fmtDose(cur.substrate_qty, 2) : <span style={{ color: '#bbb' }}>—</span>}
-                                        </td>
-                                        {/* The bath every dose is weighed from: the actual once the floor
-                                            filled it, the plan until then (backend effective_bath_liters).
-                                            A plan is greyed so a supervisor can tell a proposal from a fact. */}
-                                        <td style={{ ...tdBase, fontSize: 10, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                                            {cur ? (
-                                                <span
-                                                    style={{ color: cur.volume_air_liters != null ? undefined : '#888', fontStyle: cur.volume_air_liters != null ? undefined : 'italic' }}
-                                                    title={cur.volume_air_liters != null ? 'Bath the floor filled' : 'Planned bath — the floor has not recorded one yet'}
-                                                >
-                                                    {fmtDose(cur.effective_bath_liters ?? cur.volume_air_liters ?? cur.planned_volume_air_liters, 1)}
-                                                </span>
-                                            ) : <span style={{ color: '#bbb' }}>—</span>}
-                                        </td>
-                                        <td style={{ ...tdBase, fontSize: 10}}>
-                                            {wo.qty != null ? (() => {
-                                                const done = (wo.qty_completed_total ?? 0) >= wo.qty;
-                                                const pct = Math.min(100, ((wo.qty_completed_total ?? 0) / wo.qty) * 100);
-                                                return (
-                                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 1, alignItems: 'flex-end' }}>
-                                                        <ProgressBar pct={pct} tone={done ? 'green' : 'blue'} hatched width={72} height={8} />
-                                                        <span style={{ fontSize: 9, color: done ? '#007000' : '#555', whiteSpace: 'nowrap' }}>
-                                                            {(wo.qty_completed_total ?? 0).toFixed(1)}/{wo.qty}
-                                                        </span>
-                                                    </div>
-                                                );
-                                            })() : <span style={{ color: '#bbb' }}>—</span>}
-                                        </td>
-                                        <td style={{ ...tdBase, fontSize: 10, textAlign: 'center', whiteSpace: 'nowrap' }}>
-                                            {sum.runs.length === 0
-                                                ? <span style={{ color: '#bbb' }}>—</span>
-                                                : (
-                                                    <span
-                                                        title={`${sum.runs.length} bath${sum.runs.length === 1 ? '' : 'es'}, ${sum.closed} closed`}
-                                                        style={{ fontFamily: CODE_FONT, fontSize: 10, color: sum.open ? '#0058e6' : '#555' }}
-                                                    >
-                                                        {sum.closed}/{sum.runs.length}
-                                                    </span>
-                                                )}
-                                        </td>
-                                        <td style={{ ...tdBase, whiteSpace: 'nowrap' }}>
-                                            {sum.shade
-                                                ? <ShadeChip shade={sum.shade} />
-                                                : <span style={{ color: '#bbb' }}>—</span>}
-                                        </td>
-                                        <td style={tdBase}>
-                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5 }}>
-                                                <StatusChip status={wo.status || 'PENDING'} />
-                                                <StagingIcon status={wo.staging_status} />
-                                            </div>
-                                        </td>
-                                        <td style={{ ...tdBase, textAlign: 'right', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                                            {/* The shade is the only thing this tab writes. It acts on the
-                                                WO's first bath with no shade; every bath is reachable in the expanded row. */}
-                                            {sum.toShade ? (
-                                                <XPActionButton
-                                                    tone={canShade && (sum.toShade.started_at || sum.toShade.completed_at) ? 'primary' : 'neutral'}
-                                                    icon={canShade ? 'bi-eyedropper' : 'bi-eye'}
-                                                    title={canShade
-                                                        ? `Record the shade result for bath #${sum.toShade.run_number}`
-                                                        : 'View the bath and the chemicals used'}
-                                                    onClick={() => handleOpenShade(sum.toShade)}
-                                                />
-                                            ) : sum.current ? (
-                                                <XPActionButton
-                                                    icon="bi-eye"
-                                                    title={`View bath #${sum.current.run_number}`}
-                                                    onClick={() => handleOpenShade(sum.current)}
-                                                />
-                                            ) : null}
-                                        </td>
-                                    </tr>
-                                    {isExpanded && renderDetailPanel(wo, sum)}
-                                </React.Fragment>
+                                <XPActionButton
+                                    icon="bi-printer"
+                                    label={`Print Kartu Celup (${wos.length})`}
+                                    disabled={!printable}
+                                    title={!printable
+                                        ? 'No recipe on these orders yet — set up the bath first'
+                                        : ticked
+                                            ? 'One card for the ticked orders in this bath'
+                                            : 'One card for every order in this bath. Tick rows to leave some out.'}
+                                    onClick={() => handlePrintBath(wos)}
+                                />
                             );
-                        })}
-                    </tbody>
-                </ResizableTable>
-            </div>
-
-            <Pager page={page} total={woTotal} pageSize={WO_PAGE_SIZE} onPageChange={setPage} hideWhenEmpty />
+                        })()}
+                        {canManage && (
+                            <XPActionButton
+                                tone="primary"
+                                icon="bi-droplet-half"
+                                label={`Set Up Bath (${wos.length})`}
+                                title={ticked
+                                    ? 'One vessel, one setup — every ticked order takes this bath'
+                                    : 'One vessel, one setup — every order in this group takes this bath. Tick rows to leave some out.'}
+                                onClick={() => {
+                                    // A group of one has no bath to share: hand it to the
+                                    // single-run panel rather than refusing (the bulk route
+                                    // wants two, and one order in a vessel is just a run).
+                                    if (wos.length < 2) {
+                                        const only = wos[0];
+                                        handleOpenCreateRun(only, list.summaryOf(only).open ?? undefined);
+                                        return;
+                                    }
+                                    handleOpenBulk(wos);
+                                }}
+                            />
+                        )}
+                    </>
+                )}
+                rowActions={sum => (
+                    // The shade is the only thing this tab writes. It acts on the WO's first
+                    // bath with no shade; every bath is reachable in the expanded row.
+                    sum.toShade ? (
+                        <XPActionButton
+                            tone={canShade && (sum.toShade.started_at || sum.toShade.completed_at) ? 'primary' : 'neutral'}
+                            icon={canShade ? 'bi-eyedropper' : 'bi-eye'}
+                            title={canShade
+                                ? `Record the shade result for bath #${sum.toShade.run_number}`
+                                : 'View the bath and the chemicals used'}
+                            onClick={() => handleOpenShade(sum.toShade)}
+                        />
+                    ) : sum.current ? (
+                        <XPActionButton
+                            icon="bi-eye"
+                            title={`View bath #${sum.current.run_number}`}
+                            onClick={() => handleOpenShade(sum.current)}
+                        />
+                    ) : null
+                )}
+                onCreateRun={canManage ? wo => handleOpenCreateRun(wo) : undefined}
+                createTitle="Cut an extra bath. Run #1 is created with the work order — configure it from its own row instead"
+                runsTable={renderRuns}
+            />
 
             {/* The run panel — where a bath is configured, and the only place it is.
                 WO creation cuts run #1 carrying just the recipe its gate matched; the

@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import QRCode from 'qrcode';
 import { useData } from '../../context/DataContext';
 import { useTimezone } from '../../context/TimezoneContext';
@@ -46,8 +46,6 @@ export default function LotLabelPrintModal({
                 }).then((r: Response) => { if (r.ok) onPrinted?.(); }).catch(() => {});
             } catch { /* noop */ }
         }
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
     };
 
     const [qrUrls, setQrUrls] = useState<Record<string, string>>({});

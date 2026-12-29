@@ -7,7 +7,6 @@ import {
     Chip,
     ToggleChip,
     XP_BTN,
-    modernFont,
     xpBtn,
     xpFont,
 } from './xpTheme';

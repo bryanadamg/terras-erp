@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useData } from '../../context/DataContext';
 import { useRememberedTab } from '../../hooks/useRememberedTab';
@@ -7,23 +7,11 @@ import { Tabs, TabDef } from '../shared/Tabs';
 import DyeRecipeTab from './DyeRecipeTab';
 import DyeingOrdersTab from './DyeingOrdersTab';
 import SettingOrdersTab from './SettingOrdersTab';
-import { xpFont, FORM_SECTION_BLUE, xpBtn as xpBtnBase } from '../shared/xpTheme';
-import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
+import { xpFont } from '../shared/xpTheme';
 import { viewShellStyle } from '../shared/shellTheme';
 import { useUser } from '../../context/UserContext';
 
 // ── XP Style Constants ─────────────────────────────────────────────────────────
-const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-const xpInput: React.CSSProperties = xpInputBase({ padding: '1px 4px' });
-const xpBtn: React.CSSProperties = xpBtnBase({ fontSize: 10, padding: '2px 8px' });
-const xpSectionHeader: React.CSSProperties = {
-    background: FORM_SECTION_BLUE,
-    color: 'white', padding: '3px 8px',
-    fontFamily: xpFont, fontSize: 11, fontWeight: 'bold',
-};
-const xpPanel: React.CSSProperties = {
-    border: '1px solid #7f9db9', background: 'white',
-};
 
 // ── Tab definitions ───────────────────────────────────────────────────────────
 type TabKey = 'recipes' | 'dyeing' | 'setting';

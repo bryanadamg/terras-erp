@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import UIColumnsButton from '@bryanadamg/terras-ui/components/ColumnsButton';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';

@@ -5,7 +5,7 @@ import { useUser } from '../../context/UserContext';
 import { ShellWindow, RefreshButton } from '../shared/shellTheme';
 import ExportExcelButton, { fetchAllRows, xlsDateTime } from '../shared/ExportExcelButton';
 import { toolbar as sharedXpToolbar } from '@bryanadamg/terras-ui/styles';
-import { lvTh, lvRow, LV_XP_FONT, LV_MODERN_FONT, lvThead, ResizableTable } from '../shared/listViewTheme';
+import { lvTh, lvRow, LV_XP_FONT, lvThead, ResizableTable } from '../shared/listViewTheme';
 import { StatusChip, xpFont, TableSkeleton, useTableSkeletonMetrics, CHIP_RADIUS } from '../shared/xpTheme';
 import { SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { useData } from '../../context/DataContext';

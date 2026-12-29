@@ -30,10 +30,11 @@ from app.schemas import (
 from app.core.pagination import PageParams, PageWindow
 from app.core.uploads import upload_ext, IMAGE_EXTS
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission
+from app.api.auth import require_permission, require_any_permission
 from app.services import audit_service
+from app.core.plant_day import plant_day_filter, plant_time, plant_today
 from app.core.ws_manager import manager
-from datetime import datetime, date, time, timedelta
+from datetime import datetime, date
 
 router = APIRouter()
 
@@ -143,7 +144,7 @@ async def _next_code(db: AsyncSession, kind: str = "FG") -> str:
     prefix = "LDY" if kind == "YARN" else "LD"
     result = await db.execute(text(f"SELECT nextval('{seq}')"))
     n = result.scalar_one()
-    return f"{prefix}-{datetime.now().year}-{str(n).zfill(5)}"
+    return f"{prefix}-{plant_today().year}-{str(n).zfill(5)}"
 
 
 @router.post("/lab-dips", response_model=LabDipRequestResponse)
@@ -163,7 +164,7 @@ async def create_lab_dip_request(
         base_item_id=payload.base_item_id,
         approved_recipe_id=payload.approved_recipe_id,
         color_id=payload.color_id,
-        request_date=_parse_date(payload.request_date, date.today()),
+        request_date=_parse_date(payload.request_date, plant_today()),
         season=payload.season,
         customer_article_code=payload.customer_article_code,
         internal_article_code=payload.internal_article_code,
@@ -278,12 +279,7 @@ def _labdip_conditions(
         conds.append(or_(*matches))
     if status and status != "ALL":
         conds.append(LabDipRequest.status == status)
-    # The date inputs emit yyyy-mm-dd against a timestamp column, so the upper
-    # bound is exclusive-next-midnight to keep the range inclusive at both ends.
-    if created_from:
-        conds.append(LabDipRequest.created_at >= datetime.combine(date.fromisoformat(created_from), time.min))
-    if created_to:
-        conds.append(LabDipRequest.created_at < datetime.combine(date.fromisoformat(created_to) + timedelta(days=1), time.min))
+    conds.extend(plant_day_filter(LabDipRequest.created_at, created_from, created_to))
     return conds
 
 
@@ -491,12 +487,7 @@ async def get_lab_dip_report(
     if group_by not in ("customer", "kind", "month"):
         raise HTTPException(status_code=400, detail="group_by must be customer, kind or month")
 
-    conds = []
-    if date_from:
-        conds.append(LabDipItemEvent.created_at >= datetime.combine(date.fromisoformat(date_from), time.min))
-    if date_to:
-        # Inclusive upper bound: date inputs are yyyy-mm-dd against a timestamp column.
-        conds.append(LabDipItemEvent.created_at < datetime.combine(date.fromisoformat(date_to) + timedelta(days=1), time.min))
+    conds = plant_day_filter(LabDipItemEvent.created_at, date_from, date_to)
     if customer_id:
         conds.append(LabDipRequest.customer_id == customer_id)
     if kind and kind != "ALL":
@@ -590,7 +581,7 @@ async def get_lab_dip_report(
     elif group_by == "kind":
         label_col = func.coalesce(LabDipRequest.kind, "FG")
     else:
-        label_col = func.to_char(LabDipItemEvent.created_at, "YYYY-MM")
+        label_col = func.to_char(plant_time(LabDipItemEvent.created_at), "YYYY-MM")
 
     group_result = await db.execute(
         select(
@@ -652,7 +643,7 @@ async def update_lab_dip_request(
     req.base_item_id = payload.base_item_id
     req.approved_recipe_id = payload.approved_recipe_id
     req.color_id = payload.color_id
-    req.request_date = _parse_date(payload.request_date, date.today())
+    req.request_date = _parse_date(payload.request_date, plant_today())
     req.season = payload.season
     req.customer_article_code = payload.customer_article_code
     req.internal_article_code = payload.internal_article_code

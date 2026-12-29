@@ -30,7 +30,7 @@ import { newestLiveLogId, VOID_TITLE } from './VoidLogDialog';
 import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import VariantChips from '../shared/VariantChips';
 import { Tabs } from '../shared/Tabs';
-import { SearchField, ToolbarButton, pageFillStyle, viewShellStyle } from '../shared/shellTheme';
+import { SearchField, ToolbarButton, viewShellStyle } from '../shared/shellTheme';
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';

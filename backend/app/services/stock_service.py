@@ -6,6 +6,7 @@ from app.models.stock_ledger import StockLedger
 from app.models.stock_balance import StockBalance
 from app.models.attribute import AttributeValue
 from app.models.item import Item
+from app.models.location import Location
 from app.models.settings import CompanyProfile
 from fastapi import HTTPException
 
@@ -263,6 +264,31 @@ async def batch_variant(db: AsyncSession, batch_id, location_id=None) -> tuple[l
     return _parse_variant_key(key or "")
 
 
+async def held_elsewhere(db: AsyncSession, item_id, location_id, batch_key: str = "") -> str:
+    """Where else this item (or this one lot of it) is on hand, e.g.
+    "GD PROD COVERING (50)" — empty when it is nowhere else. For error messages:
+    stock put one level up from the bin a machine draws from reads as "0.0" there."""
+    total = func.sum(StockBalance.qty)
+    q = (
+        select(Location.name, total)
+        .join(Location, Location.id == StockBalance.location_id)
+        .where(StockBalance.item_id == item_id, StockBalance.location_id != location_id, StockBalance.qty > 0)
+        .group_by(Location.id, Location.name).order_by(total.desc()).limit(3)
+    )
+    if batch_key:
+        q = q.where(StockBalance.batch_key == batch_key)
+    return ", ".join(f"{name} ({float(qty):g})" for name, qty in (await db.execute(q)).all())
+
+
+async def _insufficient(db: AsyncSession, item_id, location_id, batch_key, current, required) -> str:
+    """The negative-stock refusal, naming the material and the place that is short."""
+    code = (await db.execute(select(Item.code).where(Item.id == item_id))).scalar()
+    loc = (await db.execute(select(Location.name).where(Location.id == location_id))).scalar()
+    msg = f"Insufficient stock. Current: {current}, Required: {required} — {code} at {loc}"
+    elsewhere = await held_elsewhere(db, item_id, location_id, batch_key)
+    return f"{msg}. In stock at: {elsewhere} — transfer it to {loc} first" if elsewhere else msg
+
+
 async def get_stock_balance(db: AsyncSession, item_id, location_id, attribute_value_ids: list[str] = [], batch_key: str = "", color_id=None):
     """
     PRE-CALCULATED O(1) LOOKUP:
@@ -350,7 +376,7 @@ async def add_stock_entry(
         if current_balance + qty_change < 0:
             raise HTTPException(
                 status_code=400,
-                detail=f"Insufficient stock. Current: {current_balance}, Required: {abs(qty_change)}"
+                detail=await _insufficient(db, item_id, location_id, "", current_balance, abs(qty_change)),
             )
         balance = next((r for r in locked_rows if r.batch_key == ""), None)
         # The guard passed on the total, but only the unlotted row is decremented
@@ -405,7 +431,7 @@ async def add_stock_entry(
             if current_balance + qty_change < 0:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Insufficient stock. Current: {current_balance}, Required: {abs(qty_change)}"
+                    detail=await _insufficient(db, item_id, location_id, batch_key, current_balance, abs(qty_change)),
                 )
 
     # 2. Create the Ledger Entry

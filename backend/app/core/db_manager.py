@@ -4,19 +4,18 @@ import threading
 import logging
 import os
 import re
-import subprocess
 import shutil
 import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Generator, AsyncGenerator, Optional, List
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.engine import make_url
 from fastapi.concurrency import run_in_threadpool
-from app.schemas import DatabaseResponse, ConnectionProfile
+from app.schemas import DatabaseResponse
 
 logger = logging.getLogger(__name__)
 

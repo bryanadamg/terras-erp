@@ -11,13 +11,14 @@ from app.models.bom import BOM, BOMLine, BOMOperation, BOMSize, bom_values, bom_
 from app.models.size import Size
 from app.models.item import Item
 from app.models.location import Location
-from app.models.routing import WorkCenter, Operation
+from app.models.routing import WorkCenter
 from app.models.manufacturing import ManufacturingOrder
 from app.models.production_run import PRBomEntry, PRBomEntrySize, ProductionRun
-from app.schemas import BOMCreate, BOMUpdate, BOMResponse, BOMLookupResponse, BOMSummaryResponse, BOMSummaryPageResponse, BOMTreeResponse, SizeResponse, BOMAutomatorProfileCreate, BOMAutomatorProfileResponse, BOMCodeResolveRequest, BOMCodeResolveResponse, BOMItemLookupRequest, BOMItemLookupResponse, BOMItemLookupEntry, BOMUsageResponse
+from app.schemas import BOMCreate, BOMUpdate, BOMResponse, BOMLookupResponse, BOMSummaryPageResponse, BOMTreeResponse, SizeResponse, BOMAutomatorProfileCreate, BOMAutomatorProfileResponse, BOMCodeResolveRequest, BOMCodeResolveResponse, BOMItemLookupRequest, BOMItemLookupResponse, BOMItemLookupEntry, BOMUsageResponse
 from app.models.auth import User, BOMAutomatorProfile
 from app.api.auth import get_current_user, require_permission, require_any_permission
 from app.services import audit_service, stock_service, work_center_service
+from app.services.mrp_service import _bom_combo_value_ids, _combo_attr_id, _line_combo_value_ids, active_boms_by_item, boms_with_lines, pick_sub_bom
 from app.models.attribute import AttributeValue
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
@@ -56,6 +57,13 @@ async def _sync_beam_ends(db: AsyncSession, bom: BOM) -> None:
     if not is_beam and item.category and item.category.name.lower() == 'beam':
         is_beam = True
     if is_beam:
+        # Only the recipe other parents get speaks for the item: a copy saved for one
+        # parent would otherwise change the warp ends of every beam of this item.
+        combo_attr = await _combo_attr_id(db)
+        boms = (await active_boms_by_item(db, [bom.item_id])).get(bom.item_id)
+        standard = pick_sub_bom(boms, _bom_combo_value_ids(bom, combo_attr), combo_attr)
+        if not standard or standard.id != bom.id:
+            return
         item.ends = int(bom.qty)
         await db.commit()
 
@@ -77,13 +85,65 @@ async def _resolve_line_refs(db: AsyncSession, lines: list) -> tuple[dict, dict]
     return material_map, location_map
 
 
+async def _check_pinned_boms(db: AsyncSession, lines: list, material_map: dict) -> None:
+    """A line may only pin a BOM that makes the line's own item."""
+    ids = {l.sub_bom_id for l in lines if l.sub_bom_id}
+    if not ids:
+        return
+    made = dict((await db.execute(select(BOM.id, BOM.item_id).where(BOM.id.in_(ids)))).tuples().all())
+    for l in lines:
+        material = material_map.get(l.item_code)
+        if l.sub_bom_id and material and made.get(l.sub_bom_id) != material.id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"The BOM chosen for '{l.item_code}' no longer exists or makes a different item. Reopen this BOM and try again.",
+            )
+
+
+def _size_key(sz) -> str:
+    """A size's identity within its BOM: the master size, else the typed label."""
+    return str(sz.size_id) if sz.size_id else (sz.label or "")
+
+
+def _has_measurement(sz) -> bool:
+    return any(v is not None for v in (sz.target_measurement, sz.measurement_min, sz.measurement_max))
+
+
+async def _check_sizes_removable(db: AsyncSession, sizes: list) -> None:
+    """A production run keeps its qty per size on the BOM's own size row, so that row can't go."""
+    used = (await db.execute(
+        select(PRBomEntrySize.bom_size_id, ProductionRun.code)
+        .join(PRBomEntry, PRBomEntry.id == PRBomEntrySize.pr_bom_entry_id)
+        .join(ProductionRun, ProductionRun.id == PRBomEntry.pr_id)
+        .where(PRBomEntrySize.bom_size_id.in_([sz.id for sz in sizes]))
+        .order_by(ProductionRun.code)
+    )).all() if sizes else []
+    if used:
+        size_id, run = used[0]
+        sz = next(s for s in sizes if s.id == size_id)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Size {sz.size_name or sz.label} can't be removed: production run {run} was planned with it. Put its measurements back to save the other changes.",
+        )
+
+
+def _uploaded_file(url: str | None) -> str | None:
+    """A BOM saved as a copy keeps the original's photo and design file; anything that
+    isn't one of our own uploads is dropped.
+    ponytail: shares the file, so re-uploading on the original shows on the copy until the
+    copy gets its own. Copy the file if that ever confuses anyone."""
+    return url if url and url.startswith("/static/boms/") else None
+
+
 def _validate_line_percentages(lines: list) -> None:
     if not lines:
         return
     if any((l.percentage or 0) == 0 for l in lines):
         raise HTTPException(status_code=422, detail="All BOM lines must have a non-zero percentage.")
     total = sum(float(l.percentage or 0) for l in lines)
-    if abs(total - 100.0) > 0.01:
+    # Percentages are kept to two decimals, so each may be off by 0.005: three equal
+    # parts are 33.33 each. Mirrored by `sumsTo100` in the designer.
+    if abs(total - 100.0) > max(0.01, 0.005 * len(lines)) + 1e-6:
         raise HTTPException(status_code=422, detail=f"BOM line percentages must sum to 100% (got {total:.2f}%).")
 
 
@@ -124,31 +184,42 @@ async def lookup_boms_by_items(
     BOMs, so it can't see the BOM of an item that is a component elsewhere — exactly
     the shared sub-assemblies (beams, greige) whose recipe is reused across variants.
 
-    ALL active BOMs are returned for each item, oldest first — an item legitimately owns
+    ALL active BOMs are returned for each item, the one orders use first — an item legitimately owns
     several (one per combo, plus possibly a combo-less one shared across every
     variant). The caller picks by variant; collapsing to one here would make a
     RED greige recipe get silently reused for BLUE.
+
+    `used_by` names the active BOMs that get each recipe, resolved line by line with
+    the explosion's own rule, so the designer can ask before changing a shared one.
     """
     codes = [c for c in payload.item_codes if c]
     if not codes:
         return BOMItemLookupResponse(matches=[])
 
-    result = await db.execute(
-        select(BOM)
-        .join(Item, BOM.item_id == Item.id)
-        .options(joinedload(BOM.item), selectinload(BOM.attribute_values))
-        .where(Item.code.in_(codes), BOM.active.is_(True))
-        .order_by(BOM.created_at.asc())
-    )
+    item_ids = list((await db.execute(select(Item.id).where(Item.code.in_(codes)))).scalars())
+    by_item = await active_boms_by_item(db, item_ids, with_item=True)
+    combo_attr = await _combo_attr_id(db)
+    used_by: dict = {}
+    for line in (await db.execute(
+        select(BOMLine)
+        .join(BOM, BOM.id == BOMLine.bom_id)
+        .options(selectinload(BOMLine.attribute_values), joinedload(BOMLine.bom))
+        .where(BOMLine.item_id.in_(item_ids), BOM.active.is_(True))
+        .order_by(BOM.code)
+    )).scalars():
+        used = pick_sub_bom(by_item.get(line.item_id), _line_combo_value_ids(line, combo_attr), combo_attr, line.sub_bom_id)
+        if used and used.id != line.bom_id:
+            used_by.setdefault(used.id, {})[line.bom_id] = line.bom.code
+
     return BOMItemLookupResponse(matches=[
         BOMItemLookupEntry(
             item_code=bom.item.code,
             bom_id=bom.id,
             bom_code=bom.code,
             attribute_value_ids=[v.id for v in bom.attribute_values],
+            used_by=[{"id": pid, "code": code} for pid, code in used_by.get(bom.id, {}).items()],
         )
-        for bom in result.unique().scalars().all()
-        if bom.item and bom.item.code
+        for boms in by_item.values() for bom in boms
     ])
 
 
@@ -233,6 +304,8 @@ async def create_bom(payload: BOMCreate, db: AsyncSession = Depends(get_async_db
         sisir_no=payload.sisir_no,
         pemakaian_obat=payload.pemakaian_obat,
         pembuatan_sample_oleh=payload.pembuatan_sample_oleh,
+        sample_photo_url=_uploaded_file(payload.sample_photo_url),
+        design_file_url=_uploaded_file(payload.design_file_url),
         customer_id=payload.customer_id,
         work_center_id=payload.work_center_id,
         size_mode=payload.size_mode,
@@ -293,6 +366,7 @@ async def create_bom(payload: BOMCreate, db: AsyncSession = Depends(get_async_db
     # Bulk-resolve all material items + source locations up front (one query each)
     # instead of a SELECT per line — a 50-line BOM was 50+ sequential round-trips.
     material_map, location_map = await _resolve_line_refs(db, payload.lines)
+    await _check_pinned_boms(db, payload.lines, material_map)
     for line in payload.lines:
         material = material_map.get(line.item_code)
         if not material:
@@ -306,6 +380,7 @@ async def create_bom(payload: BOMCreate, db: AsyncSession = Depends(get_async_db
             percentage=line.percentage,
             bom_operation_id=resolved_op.id if resolved_op else None,
             is_decoupling_point=line.is_decoupling_point,
+            sub_bom_id=line.sub_bom_id,
         )
 
         if line.source_location_code:
@@ -561,7 +636,19 @@ async def get_boms_summary(
     )
     component_item_ids = {r[0] for r in component_rows.all()}
 
+    # Default / alternate, for components only: a finished good's recipe is picked on the run.
+    combo_attr = await _combo_attr_id(db)
+    roles: dict = {}
+    for item_boms in (await active_boms_by_item(db, component_item_ids)).values():
+        by_combo: dict = {}
+        for b in item_boms:
+            by_combo.setdefault(tuple(_bom_combo_value_ids(b, combo_attr)), []).append(b.id)
+        for ids in by_combo.values():
+            if len(ids) > 1:
+                roles.update({bid: "default" if bid == ids[0] else "alternate" for bid in ids})
+
     for b in boms:
+        b.recipe_role = roles.get(b.id)
         b.attribute_value_ids = bom_attr_map.get(b.id, [])
         b.operation_count = op_counts.get(b.id, 0)
         b.is_root = b.item_id not in component_item_ids
@@ -570,7 +657,7 @@ async def get_boms_summary(
 
     return window.envelope(boms, total)
 
-async def _load_bom_subtree(bom_id: str, db: AsyncSession, visited: set) -> any:
+async def _load_bom_subtree(bom_id: str, db: AsyncSession, visited: set, combo_attr) -> any:
     if bom_id in visited:
         return None
     visited.add(bom_id)
@@ -591,42 +678,19 @@ async def _load_bom_subtree(bom_id: str, db: AsyncSession, visited: set) -> any:
         return None
     bom.attribute_value_ids = [v.id for v in bom.attribute_values]
 
-    # Bulk-load ALL sub-BOM candidates for this node's lines in ONE query (grouped
-    # by produced item_id), instead of a candidate SELECT per line. Was O(lines)
-    # round-trips per node, recursively down the whole tree.
-    line_item_ids = {bl.item_id for bl in bom.lines}
-    candidates_by_item: dict = {}
-    if line_item_ids:
-        cand_result = await db.execute(
-            select(BOM)
-            .options(selectinload(BOM.attribute_values))
-            # Active only, like the explosion (mrp_service): an archived recipe is not
-            # what an order would build this line from.
-            .filter(BOM.item_id.in_(line_item_ids), BOM.active.is_(True))
-            .order_by(BOM.created_at.desc())
-        )
-        for cand in cand_result.scalars().all():
-            candidates_by_item.setdefault(cand.item_id, []).append(cand)
-
+    # Each line's child is the BOM an order would build it from: same candidates and
+    # same rule as the explosion, or the designer edits a recipe MRP never uses.
+    candidates = await active_boms_by_item(db, {bl.item_id for bl in bom.lines})
     for bl in bom.lines:
         bl.attribute_value_ids = [v.id for v in bl.attribute_values]
-        sub_boms = candidates_by_item.get(bl.item_id, [])  # already newest-first
-        matched = None
-        if sub_boms:
-            line_av_ids = set(str(v) for v in bl.attribute_value_ids)
-            for candidate in sub_boms:
-                cand_av_ids = set(str(v.id) for v in (candidate.attribute_values or []))
-                if cand_av_ids == line_av_ids:
-                    matched = candidate
-                    break
-            if not matched:
-                matched = sub_boms[0]
-        bl.sub_bom = await _load_bom_subtree(str(matched.id), db, visited) if matched else None
+        matched = pick_sub_bom(
+            candidates.get(bl.item_id), _line_combo_value_ids(bl, combo_attr), combo_attr, bl.sub_bom_id)
+        bl.sub_bom = await _load_bom_subtree(str(matched.id), db, visited, combo_attr) if matched else None
     return bom
 
 @router.get("/boms/{bom_id}/tree", response_model=BOMTreeResponse)
 async def get_bom_tree(bom_id: str, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(require_any_permission("bom.view", "manufacturing_order.view", "production_run.view", "work_order.view"))):
-    bom = await _load_bom_subtree(bom_id, db, set())
+    bom = await _load_bom_subtree(bom_id, db, set(), await _combo_attr_id(db))
     if not bom:
         raise HTTPException(status_code=404, detail="BOM not found")
     return bom
@@ -679,6 +743,16 @@ async def upload_bom_design_file(
     await audit_service.log_activity(db, current_user.id, "UPDATE", "BOM", bom_id, details=f"Uploaded design file for BOM {bom.code}")
     return {"design_file_url": bom.design_file_url}
 
+def _audit_lines(bom: BOM) -> list[dict]:
+    """A BOM's recipe as the audit log shows it. Sorted, because every save replaces the
+    line rows and their order isn't part of the recipe."""
+    return sorted((
+        {"item_code": bl.item_code, "item_id": str(bl.item_id), "qty": float(bl.qty), "percentage": float(bl.percentage)}
+        | ({"sub_bom_id": str(bl.sub_bom_id)} if bl.sub_bom_id else {})
+        for bl in bom.lines
+    ), key=lambda l: (l["item_code"] or "", l["percentage"], l["qty"]))
+
+
 def _bom_eager_options():
     return [
         joinedload(BOM.item),
@@ -706,11 +780,17 @@ async def update_bom(
     if not bom:
         raise HTTPException(status_code=404, detail="BOM not found")
 
-    # Capture before state for audit diff
-    before_lines = [
-        {"item_id": str(bl.item_id), "qty": float(bl.qty), "percentage": float(bl.percentage)}
-        for bl in bom.lines
-    ]
+    # Checked before anything is changed.
+    code = bom.code if payload.code is None else payload.code.strip()
+    if not code:
+        raise HTTPException(status_code=400, detail="BOM Code can't be blank")
+    if code != bom.code and (await db.execute(select(BOM.id).where(BOM.code == code))).first():
+        raise HTTPException(status_code=400, detail=f"BOM Code '{code}' already exists")
+    removed_sizes: list = []
+    if payload.sizes is not None:
+        kept = {_size_key(s) for s in payload.sizes if _has_measurement(s)}
+        removed_sizes = [sz for sz in bom.sizes if _size_key(sz) not in kept]
+        await _check_sizes_removable(db, removed_sizes)
 
     # Update header fields
     scalar_fields = [
@@ -725,6 +805,9 @@ async def update_bom(
         "celup_panjang_tarikan_bandul_9kg",
     ]
     was_active = bom.active
+    audited = ["code", *scalar_fields]
+    before = {**audit_service.fields_of(bom, audited), "lines": _audit_lines(bom)}
+    bom.code = code
     # An explicit null clears a nullable column (unset Machine/Customer, a blank
     # spec) — skipping it kept the old value, as item edit did before 006dc310.
     # Fields the client didn't send, and NOT NULL columns, are left alone.
@@ -772,17 +855,18 @@ async def update_bom(
         _validate_line_percentages(payload.lines)
         if payload.operations is not None:
             _validate_steps_assigned(payload.operations, payload.lines)
+        # Bulk-resolve materials + source locations (avoid per-line N+1)
+        material_map, location_map = await _resolve_line_refs(db, payload.lines)
+        await _check_pinned_boms(db, payload.lines, material_map)
         for bl in list(bom.lines):
             await db.delete(bl)
         await db.flush()
-        # Bulk-resolve materials + source locations (avoid per-line N+1)
-        material_map, location_map = await _resolve_line_refs(db, payload.lines)
         for lc in payload.lines:
             material = material_map.get(lc.item_code)
             if not material:
                 raise HTTPException(status_code=404, detail=f"Material item '{lc.item_code}' not found")
             resolved_op = seq_to_op_id.get(lc.bom_operation_sequence) if lc.bom_operation_sequence is not None else None
-            bom_line = BOMLine(bom_id=bom.id, item_id=material.id, qty=lc.qty, percentage=lc.percentage, bom_operation_id=resolved_op.id if resolved_op else None, is_decoupling_point=lc.is_decoupling_point)
+            bom_line = BOMLine(bom_id=bom.id, item_id=material.id, qty=lc.qty, percentage=lc.percentage, bom_operation_id=resolved_op.id if resolved_op else None, is_decoupling_point=lc.is_decoupling_point, sub_bom_id=lc.sub_bom_id)
             if lc.source_location_code:
                 loc = location_map.get(lc.source_location_code)
                 if not loc:
@@ -797,17 +881,11 @@ async def update_bom(
 
     # Upsert sizes: update in-place to preserve IDs referenced by MOs/PRs/SOs
     if payload.sizes is not None:
-        existing_by_key: dict = {}
-        for sz in bom.sizes:
-            key = str(sz.size_id) if sz.size_id else (sz.label or "")
-            existing_by_key[key] = sz
-
-        payload_keys: set = set()
+        existing_by_key = {_size_key(sz): sz for sz in bom.sizes}
         for sc in payload.sizes:
-            if sc.target_measurement is None and sc.measurement_min is None and sc.measurement_max is None:
+            if not _has_measurement(sc):
                 continue
-            key = str(sc.size_id) if sc.size_id else (sc.label or "")
-            payload_keys.add(key)
+            key = _size_key(sc)
             if key in existing_by_key:
                 sz = existing_by_key[key]
                 sz.target_measurement = sc.target_measurement
@@ -824,13 +902,7 @@ async def update_bom(
                     measurement_max=sc.measurement_max,
                 ))
 
-        for key, sz in existing_by_key.items():
-            if key in payload_keys:
-                continue
-            # PRBomEntrySize has no cascade/SET NULL — skip delete if referenced
-            ref_pr = await db.execute(select(PRBomEntrySize.id).filter(PRBomEntrySize.bom_size_id == sz.id).limit(1))
-            if ref_pr.first():
-                continue
+        for sz in removed_sizes:
             await db.delete(sz)
 
         await db.flush()
@@ -838,14 +910,16 @@ async def update_bom(
 
     await db.commit()
 
-    # Re-fetch with full eager loading
-    result = await db.execute(select(BOM).options(*_bom_eager_options()).filter(BOM.id == bom.id))
+    # Re-fetch with full eager loading. populate_existing: the session keeps its objects
+    # after a commit (expire_on_commit=False), so without it `lines` is still the old
+    # collection — in the response and in the audit row's "after".
+    result = await db.execute(
+        select(BOM).options(*_bom_eager_options()).filter(BOM.id == bom.id)
+        .execution_options(populate_existing=True)
+    )
     updated_bom = result.unique().scalars().first()
 
-    after_lines = [
-        {"item_id": str(bl.item_id), "qty": float(bl.qty), "percentage": float(bl.percentage)}
-        for bl in updated_bom.lines
-    ]
+    after = {**audit_service.fields_of(updated_bom, audited), "lines": _audit_lines(updated_bom)}
 
     verb = "Updated" if was_active == updated_bom.active else "Restored" if updated_bom.active else "Archived"
     await audit_service.log_activity(
@@ -855,7 +929,7 @@ async def update_bom(
         entity_type="BOM",
         entity_id=str(updated_bom.id),
         details=f"{verb} BOM {updated_bom.code}",
-        changes={"lines": [before_lines, after_lines], "active": [was_active, updated_bom.active]},
+        changes=audit_service.diff(before, after),
     )
 
     await _sync_beam_ends(db, updated_bom)
@@ -867,6 +941,70 @@ async def update_bom(
         bl.attribute_value_ids = [v.id for v in bl.attribute_values]
 
     return updated_bom
+
+
+async def _contains_itself(db: AsyncSession, bom_id: _uuid.UUID, combo_attr) -> bool:
+    """Whether exploding this BOM reaches it again — an endless order."""
+    seen: set = set()
+    level = {bom_id}
+    while level:
+        seen |= level
+        lines = [l for b in (await boms_with_lines(db, level)).values() for l in b.lines]
+        candidates = await active_boms_by_item(db, {l.item_id for l in lines})
+        picked = {
+            sub.id for l in lines
+            if (sub := pick_sub_bom(candidates.get(l.item_id), _line_combo_value_ids(l, combo_attr), combo_attr, l.sub_bom_id))
+        }
+        if bom_id in picked:
+            return True
+        level = picked - seen
+    return False
+
+
+@router.post("/boms/{bom_id}/set-default")
+async def set_default_bom(
+    bom_id: _uuid.UUID,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission('bom.edit')),
+):
+    """Make this the recipe orders use for its item (and combo) wherever a parent BOM
+    doesn't name its own. Orders already made keep theirs."""
+    bom = (await db.execute(
+        select(BOM).options(joinedload(BOM.item), selectinload(BOM.attribute_values)).where(BOM.id == bom_id)
+    )).scalars().first()
+    if not bom:
+        raise HTTPException(status_code=404, detail="BOM not found")
+    code, item_code = bom.code, bom.item_code
+    if not bom.active:
+        raise HTTPException(status_code=400, detail=f"BOM {code} is archived. Restore it before making it the default.")
+
+    combo_attr = await _combo_attr_id(db)
+    combo = _bom_combo_value_ids(bom, combo_attr)
+    before = next(b.code for b in (await active_boms_by_item(db, [bom.item_id]))[bom.item_id]
+                  if _bom_combo_value_ids(b, combo_attr) == combo)
+    # Archived ones too, or a restored BOM would come back as a second default.
+    for b in (await db.execute(
+        select(BOM).options(selectinload(BOM.attribute_values)).where(BOM.item_id == bom.item_id)
+    )).scalars():
+        if _bom_combo_value_ids(b, combo_attr) == combo:
+            b.is_default = b.id == bom.id
+    await db.flush()
+    if await _contains_itself(db, bom_id, combo_attr):
+        await db.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail=f"BOM {code} can't be the default: it uses {item_code} itself, directly or through a component, so orders would never end.",
+        )
+    await db.commit()
+
+    await audit_service.log_activity(
+        db, user_id=current_user.id, action="UPDATE", entity_type="BOM", entity_id=str(bom_id),
+        details=f"Made BOM {code} the default for {item_code}",
+        changes=audit_service.diff({"default_bom": before}, {"default_bom": code}),
+    )
+    await _sync_beam_ends(db, bom)
+    await manager.broadcast({"type": "BOM_UPDATE", "action": "UPDATE", "bom_id": str(bom_id), "code": code})
+    return {"status": "success", "code": code, "previous": before}
 
 
 async def _collect_bom_tree(db: AsyncSession, root_id: _uuid.UUID):
@@ -985,11 +1123,15 @@ async def get_bom_usage(
         "orders": orders,
         "deleted_sub_boms": await codes(BOM.id.in_(to_delete[:-1])),
         "kept_sub_boms": await codes(BOM.id.in_(preserved)),
-        # Recipes that would lose this level: a BOM line names an item, not a BOM, so
+        # Recipes that would lose this level: a BOM line names an item (a pinned BOM
+        # that goes away falls back to the item's others), so
         # nothing blocks the delete and new orders would just stop making the component.
         "parent_boms": await codes(
             BOM.active.is_(True), BOM.id != bom.id,
-            BOM.id.in_(select(BOMLine.bom_id).where(BOMLine.item_id == bom.item_id)),
+            BOM.id.in_(select(BOMLine.bom_id).where(
+                BOMLine.item_id == bom.item_id,
+                or_(BOMLine.sub_bom_id.is_(None), BOMLine.sub_bom_id == bom.id),
+            )),
         ) if bom.active else [],
         "other_active_boms": await codes(
             BOM.active.is_(True), BOM.id != bom.id, BOM.item_id == bom.item_id,

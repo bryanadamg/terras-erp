@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { useData } from '../../context/DataContext';
@@ -49,8 +49,6 @@ export default function WOBulkPrintModal({
                 }).catch(() => {});
             } catch { /* noop */ }
         }
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
     };
 
     const [qrUrls, setQrUrls] = useState<Record<string, string>>({});

@@ -15,6 +15,29 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-29
+
+### Added
+- Saving a changed component BOM that other products use names those products and asks whether to save it as new for this product only or change it for all of them
+- An item with more than one BOM shows which one orders use (Default) and which they do not (Alternate), and another can be set as the default
+
+### Changed
+- Saving a BOM writes only the levels that changed, and the confirmation marks the others as No change
+- The finished item of an existing BOM can no longer be changed, and its code changes only when it is typed
+- The packing scanner keeps the camera on after a wrong code
+
+### Fixed
+- The BOM designer shows the component recipe that orders really use, marks a saved recipe as a recipe instead of a draft, and lets it be edited there
+- A new BOM code and removing every component are saved instead of being dropped without a message
+- Removing a size that a production run was planned with is refused, naming the size and the run, instead of reading as saved
+- Three equal components at 33.33% can be saved, and a component's routing step no longer offers "Any step", which was never saved
+- A BOM that cannot be opened shows an error instead of an empty new BOM
+- The audit log shows the old and new recipe of a BOM edit instead of the old one on both sides
+- Logging a work order without a location offers only the lots the picked machine can use, and none before a machine is picked
+- A log refused for missing stock names the material, the location that is short and where the stock is
+- Dates before 07:00 no longer fall on the day before on new sales orders, purchase orders, receipts, lab dips and samples, their filters and reports, the dashboard, and weaving days and output
+- A list no longer gets stuck reloading itself while the page is opening
+
 ## [1.33.0] - 2026-12-28
 
 ### Added

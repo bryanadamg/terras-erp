@@ -2,8 +2,8 @@
 import React from 'react';
 
 import type {
-    PrintLayout, Band, GridBand, GridItem, FieldSpec, KeyValueBand, KeyValueRow,
-    TableBand, TableColumn, TallyBand, SignatureBand, SpacerBand, Align, CellStyle,
+    PrintLayout, Band, GridBand, FieldSpec, KeyValueBand, KeyValueRow,
+    TableBand, TableColumn, TallyBand, SignatureBand, SpacerBand, CellStyle,
 } from './types';
 import { EM_DASH, type PrintContext } from './renderContext';
 import { resolveField, fieldDef } from './fieldRegistry';

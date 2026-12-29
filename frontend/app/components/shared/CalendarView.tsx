@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
-import { statusColor, statusTint, xpFont, CHIP_RADIUS } from './xpTheme';
+import { statusColor, statusTint, xpFont } from './xpTheme';
 import { SearchField } from './shellTheme';
 import { bevel as sharedXpBevel } from '@bryanadamg/terras-ui/styles';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';

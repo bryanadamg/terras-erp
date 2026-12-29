@@ -3,8 +3,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import joinedload, selectinload
 from app.models.item import Item
-from app.models.variant import Variant
-from app.schemas import VariantCreate
 from app.models.attribute import Attribute
 from app.models.category import Category
 from app.models.uom import UOMFactor

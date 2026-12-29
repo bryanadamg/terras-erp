@@ -7,6 +7,7 @@ pinned down directly.
 from datetime import date
 from types import SimpleNamespace
 
+from app.core.plant_day import plant_today
 from app.services import weaving_service
 
 
@@ -235,7 +236,7 @@ def test_stop_run_closes_the_open_pause_interval():
         weaving_service.open_pause = real
 
     assert run.status == "DONE"
-    assert run.end_date == date.today()
+    assert run.end_date == plant_today()
     assert pause.resumed_on == run.end_date
     assert pause.resumed_by == "tester"
 
@@ -246,7 +247,7 @@ def test_stop_run_leaves_an_unpaused_run_alone_apart_from_closing_it():
 
     run = NS(status="RUNNING", end_date=None, id="r2")
     asyncio.run(weaving_service.stop_run(None, run, username="tester"))
-    assert run.status == "DONE" and run.end_date == date.today()
+    assert run.status == "DONE" and run.end_date == plant_today()
 
 
 def test_stop_run_keeps_an_existing_end_date():
@@ -389,3 +390,43 @@ def test_monitor_lists_knitting_machines(client, auth_headers, async_db_session)
     res = client.get("/api/weaving/monitor", headers=auth_headers)
     assert res.status_code == 200, res.text
     assert f"KN-M-{tag}" in [m["code"] for m in res.json()["machines"]]
+
+
+def test_actual_kg_counts_whole_jakarta_days(client, auth_headers, async_db_session):
+    """Run 2-3 March: output from 00:00 on the 2nd to 24:00 on the 3rd, Jakarta time.
+    Compared as UTC days it lost everything logged before 07:00 on the first day."""
+    import uuid as _uuid
+    from datetime import datetime
+    from app.models.manufacturing import MOCompletion
+    from app.models.routing import WorkCenter
+    from app.models.weaving import WeavingRun
+    from tests.test_dyeing_output_lot import _setup_dyeing_wo
+
+    mo_id, _wo_id, _runs = _setup_dyeing_wo(client, auth_headers, async_db_session, runs=0)
+
+    async def _total():
+        wc = WorkCenter(code=f"WVD-{_uuid.uuid4().hex[:6]}", name="Loom", center_type="WEAVING", node_type="MACHINE")
+        async_db_session.add(wc); await async_db_session.flush()
+        for kg, utc in (
+            (1, datetime(2026, 3, 1, 16, 59)),   # 1 Mar 23:59 WIB, before the run
+            (2, datetime(2026, 3, 1, 17, 0)),    # 2 Mar 00:00, first minute
+            (4, datetime(2026, 3, 3, 16, 59)),   # 3 Mar 23:59, last minute
+            (8, datetime(2026, 3, 3, 17, 0)),    # 4 Mar 00:00, after the run
+        ):
+            async_db_session.add(MOCompletion(mo_id=_uuid.UUID(mo_id), work_center_id=wc.id,
+                                              qty_completed=kg, created_at=utc))
+        await async_db_session.flush()
+        runs = [WeavingRun(work_center_id=wc.id, mo_id=_uuid.UUID(mo_id), lines=2, rate_per_line_g_min=5,
+                           target_efficiency_pct=50, start_date=date(2026, 3, 2), **kw) for kw in (
+            {"end_date": date(2026, 3, 3)},
+            {},                                                          # still running
+            {"end_date": date(2026, 3, 3), "actual_qty_override": 99},
+        )]
+        nothing_logged = WeavingRun(work_center_id=wc.id, mo_id=_uuid.UUID(mo_id), lines=2, rate_per_line_g_min=5,
+                                    target_efficiency_pct=50, start_date=date(2026, 4, 1))
+        runs.append(nothing_logged)
+        async_db_session.add_all(runs); await async_db_session.flush()
+        kg = await weaving_service.sum_actual_kg(async_db_session, runs)
+        return [kg[r.id] for r in runs]
+
+    assert client.portal.call(_total) == [6, 14, 99, 0]

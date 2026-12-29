@@ -62,7 +62,6 @@ ran, so a stale row can never permanently strand stock.
 """
 from __future__ import annotations
 from collections import defaultdict
-from typing import Optional
 
 from sqlalchemy import select, func, cast, String
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -85,6 +84,7 @@ from app.services.stock_service import _generate_variant_key, join_size, size_me
 from app.services.mrp_service import (
     NO_SHADE, color_attr_id, dyed_recipes, inherited_shade, shade_of,
     _line_decoupled, _combo_attr_id, _line_combo_value_ids, _effective_combo, active_sub_bom,
+    active_boms_by_item, boms_with_lines, item_mrp_defaults, pick_sub_bom,
 )
 
 
@@ -899,12 +899,12 @@ async def _apply_chips(db: AsyncSession, nodes: list[dict]) -> None:
         n["chips"] = chips
 
 
-async def _active_sub_bom(db: AsyncSession, item_id, combo_value_ids=(), combo_attr_id=None):
+async def _active_sub_bom(db: AsyncSession, item_id, combo_value_ids=(), combo_attr_id=None, pinned_id=None):
     """Combo-aware component recipe pick — must be the SAME rule as MO creation
     (`mrp_service.active_sub_bom`) or the preview explodes a different tree than
     the run it is previewing."""
     return await active_sub_bom(db, item_id, combo_value_ids, combo_attr_id,
-                                with_item=True, with_sizes=True)
+                                with_item=True, with_sizes=True, pinned_id=pinned_id)
 
 
 def _resolve_sub_size(sub_bom, parent_bs):
@@ -1028,17 +1028,18 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
                     select(BOMSize).filter(BOMSize.id.in_(bs_ids))
                 )).scalars().all()
             }
+        # Recipes, items and candidate sub-recipes: loaded once per level, not per line.
+        boms_by_id = await boms_with_lines(db, [bom.id for bom, *_ in current_gen])
+        line_item_ids = {line.item_id for b in boms_by_id.values() for line in b.lines}
+        items = await item_mrp_defaults(db, line_item_ids)
+        candidates = await active_boms_by_item(db, line_item_ids, with_sizes=True, with_item=True)
+        dyed = await dyed_recipes(db, boms_by_id, line_item_ids) if any(
+            shade != NO_SHADE for *_, shade in current_gen) else (set(), set())
         demand: dict[tuple, dict] = {}
         for bom, qty, parent_size_id, parent_shade in current_gen:
-            bom_lines = (await db.execute(
-                select(BOM).options(
-                    selectinload(BOM.lines).selectinload(BOMLine.attribute_values)
-                ).filter(BOM.id == bom.id)
-            )).scalars().first()
+            bom_lines = boms_by_id.get(bom.id)
             if not bom_lines:
                 continue
-            dyed = await dyed_recipes(
-                db, {bom.id}, {line.item_id for line in bom_lines.lines}) if parent_shade != NO_SHADE else (set(), set())
             for line in bom_lines.lines:
                 if not line.percentage:
                     continue
@@ -1047,17 +1048,14 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
                 # per-combo recipe. Plant-level netting otherwise consolidates by
                 # (item, sub_bom) — location not part of the key.
                 line_combo = _line_combo_value_ids(line, combo_attr_id)
-                sub_bom = await _active_sub_bom(db, line.item_id, line_combo, combo_attr_id)
+                sub_bom = pick_sub_bom(candidates.get(line.item_id), line_combo, combo_attr_id, line.sub_bom_id)
                 if not sub_bom:
                     continue
                 # Combo-less resolved recipe = combo-agnostic shared component: drop
                 # the inherited line tag so the preview keys the same way the create
                 # path does (mrp_service._effective_combo) and pools across branches.
                 line_combo = _effective_combo(line_combo, sub_bom, combo_attr_id)
-                item_row = (await db.execute(
-                    select(Item.default_source_location_id, Item.is_decoupling_point)
-                    .filter(Item.id == line.item_id)
-                )).first()
+                item_row = items.get(line.item_id)
                 # Same source chain as the create path: BOM-line override -> item-master
                 # default -> PR source. Display only (netting is plant-level).
                 src = (
@@ -1131,7 +1129,7 @@ async def _preview_children(db, avail, bom_id, parent_net, source_location_id, l
         # Combo on the line folds into the produced variant and picks the
         # component's per-combo recipe (mirrors create path).
         line_combo = _line_combo_value_ids(line, combo_attr_id)
-        sub_bom = await _active_sub_bom(db, line.item_id, line_combo, combo_attr_id)
+        sub_bom = await _active_sub_bom(db, line.item_id, line_combo, combo_attr_id, line.sub_bom_id)
         if not sub_bom:
             continue
         line_combo = _effective_combo(line_combo, sub_bom, combo_attr_id)

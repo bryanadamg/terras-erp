@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import ModalWrapper from '../shared/ModalWrapper';
 import { ToggleChip, ModalFooterActions } from '../shared/xpTheme';
 import { field as xpInput } from '@bryanadamg/terras-ui/styles';
