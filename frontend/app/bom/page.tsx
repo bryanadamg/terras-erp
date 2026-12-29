@@ -11,6 +11,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 const BOM_PAGE_SIZE = 50;
 
@@ -98,12 +99,15 @@ export default function BOMPage() {
     const handleCreateItem = async (p: any) => {
         const res = await authFetch(`${API_BASE}/items`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
         if (res.ok) fetchData();
+        // 400 = it exists after all, which the designer handles itself.
+        else if (res.status !== 400) showToast(`Item ${p.code}: ${await errorDetail(res, 'could not be created')}`, 'danger');
         return res;
     };
 
     const handleUpdateItem = async (id: string, p: any) => {
         const res = await authFetch(`${API_BASE}/items/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
         if (res.ok) fetchData();
+        else showToast(`The item's attributes were not updated: ${await errorDetail(res, 'refused')}`, 'danger');
         return res;
     };
 
@@ -160,6 +164,7 @@ export default function BOMPage() {
         formData.append('file', file);
         const res = await authFetch(`${API_BASE}/boms/${bomId}/sample-photo`, { method: 'POST', body: formData });
         if (res.ok) afterMutation();
+        else showToast(`BOM saved, but not its photo: ${await errorDetail(res, 'upload failed')}`, 'danger');
     };
 
     const handleUploadBOMDesign = async (bomId: string, file: File) => {
@@ -167,6 +172,7 @@ export default function BOMPage() {
         formData.append('file', file);
         const res = await authFetch(`${API_BASE}/boms/${bomId}/design-file`, { method: 'POST', body: formData });
         if (res.ok) afterMutation();
+        else showToast(`BOM saved, but not its design file: ${await errorDetail(res, 'upload failed')}`, 'danger');
     };
 
     const handleFetchBOMTree = async (id: string) => {
