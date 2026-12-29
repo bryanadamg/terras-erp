@@ -195,17 +195,25 @@ export function useWOLogForm(mo: any, workOrder?: any) {
     };
 
     // Lot input: each material line with batch stock at the input location gets a lot picker
+    // Where the backend will draw from. A WO without locations takes the picked
+    // machine's on save (both of them), so its lots are the ones to offer; before a
+    // pick there is no answer. Otherwise the WO's own input location, else its work
+    // center's — never the whole plant, whose lots it can't draw.
+    const pickedWc = needsMachine ? (workCenters || []).find((wc: any) => wc.id === workCenterId) : null;
+    const lotLocId = pickedWc
+        ? (pickedWc.effective_input_location_id || pickedWc.input_location_id)
+        : (woInputLocId || woWc?.effective_input_location_id || woWc?.input_location_id);
     const materialItemIds = workOrder ? Array.from(new Set(materialRows.map(r => r.item_id))) : [];
     useEffect(() => {
-        if (!materialItemIds.length) { setBatchesByItem({}); setReservedByItem({}); setConsumedBatches({}); return; }
-        // The WO's own input location, else its work center's (the backend backfills
-        // and deducts there) — never the whole plant, whose lots it can't draw.
-        const loc = woInputLocId || woWc?.effective_input_location_id || woWc?.input_location_id;
+        if (!materialItemIds.length || !lotLocId) {
+            setBatchesByItem({}); setReservedByItem({}); setConsumedBatches({}); setSelectedLots({});
+            return;
+        }
         // Adding a substitute re-runs this; an older response landing last would
         // drop the newer item's picker and its pick.
         let cancelled = false;
         Promise.all(materialItemIds.map(id =>
-            authFetch(`${API_BASE}/batches?item_id=${id}${loc ? `&location_id=${loc}` : '&in_stock=true'}&limit=200`)
+            authFetch(`${API_BASE}/batches?item_id=${id}&location_id=${lotLocId}&limit=200`)
                 .then((r: Response) => (r.ok ? r.json() : []))
                 .catch(() => [])
                 .then((data: any[]) => [id, (data || []).filter((b: any) => (b.remaining ?? 0) > 0 && b.quality_status !== 'REJECTED')] as const)
@@ -237,7 +245,8 @@ export function useWOLogForm(mo: any, workOrder?: any) {
             setConsumedBatches(prev => {
                 const next: Record<string, string> = {};
                 for (const id of Object.keys(map)) {
-                    if (prev[id]) next[id] = prev[id];
+                    // Another machine means another bin: a pick no longer offered is dropped.
+                    if (map[id].some((b: any) => b.id === prev[id])) next[id] = prev[id];
                     else if (map[id].length === 1 && stagedHere(id).length) next[id] = map[id][0].id;
                 }
                 return next;
@@ -245,7 +254,7 @@ export function useWOLogForm(mo: any, workOrder?: any) {
             setSelectedLots(prev => {
                 const next: Record<string, string[]> = {};
                 for (const id of Object.keys(map)) {
-                    if (map[id].length >= 2) next[id] = prev[id] || stagedHere(id);
+                    if (map[id].length >= 2) next[id] = prev[id]?.filter(bid => map[id].some((b: any) => b.id === bid)) || stagedHere(id);
                 }
                 return next;
             });
@@ -253,7 +262,7 @@ export function useWOLogForm(mo: any, workOrder?: any) {
         return () => { cancelled = true; };
         // A log re-reads the lots (bumped by resetAfterLog): what it drew is gone.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [JSON.stringify(materialItemIds), workOrder?.id, isWeavingWO, lotsTick]);
+    }, [JSON.stringify(materialItemIds), workOrder?.id, isWeavingWO, lotsTick, lotLocId]);
 
     // Putaway destination is a planning decision carried by the MO — operator
     // only sees where the output goes; the backend books stock there.

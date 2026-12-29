@@ -431,7 +431,7 @@ export default function WOCompletionModal({ mo, onClose, onSaved, workOrder }: W
                                 />
                                 {needsMachine && (
                                     <div style={{ fontSize: 9, color: '#900', marginTop: 2 }}>
-                                        This work order has no input/output location yet. Pick a machine to assign one.
+                                        This work order has no input/output location yet. Pick a machine to assign one and see the lots it can use.
                                     </div>
                                 )}
                             </div>

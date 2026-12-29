@@ -317,7 +317,7 @@ export default function MobileWOLogForm({ mo, wo, onRefresh }: {
                     </select>
                     {f.needsMachine && (
                         <div style={{ fontSize: 10, color: '#900', marginTop: 2 }}>
-                            WO ini belum punya lokasi input/output. Pilih mesin untuk menentukannya.
+                            WO ini belum punya lokasi input/output. Pilih mesin untuk menentukannya dan melihat lot yang bisa dipakai.
                         </div>
                     )}
                 </div>
