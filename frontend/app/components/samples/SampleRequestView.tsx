@@ -65,7 +65,7 @@ const categoryLabel = (v?: string) =>
 export default function SampleRequestView({ samples, customers, onCreateSample, onEditSample, onUpdateStatus, onUpdateColorStatus, onDeleteSample, onMarkRead, onMarkUnread, onMarkAllRead }: any) {
   const { showToast } = useToast();
   const { t } = useLanguage();
-  const { formatDate: tzDate } = useTimezone();
+  const { formatDate: tzDate, todayInput } = useTimezone();
   const { hasPermission } = useUser();
   const canCreate = hasPermission('sample_request.create');
   const canEdit = hasPermission('sample_request.edit');
@@ -252,7 +252,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
       const revNum = revCode.match(/-R(\d+)$/)?.[1] ?? '1';
       setNewSample({
           code: revCode,
-          request_date: today,
+          request_date: todayInput(),
           customer_id: sample.customer_id || '',
           project: sample.project || '',
           customer_article_code: sample.customer_article_code || '',
@@ -333,10 +333,9 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
 
   const tdBase: React.CSSProperties = lvTdRuled();
 
-  const today = new Date().toISOString().split('T')[0];
   const emptyForm = () => ({
       code: '',
-      request_date: today,
+      request_date: todayInput(),
       customer_id: '',
       project: '',
       customer_article_code: '',
@@ -470,6 +469,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
       setEditingSample(null);
       setIsCreateOpen(true);
       if (!newSample.code) {
+          setNewSample(prev => ({ ...prev, request_date: todayInput() }));
           const code = await suggestSampleCode();
           setNewSample(prev => (prev.code ? prev : { ...prev, code }));
       }
@@ -479,7 +479,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
       setEditingSample(sample);
       setNewSample({
           code: sample.code,
-          request_date: sample.request_date || today,
+          request_date: sample.request_date || todayInput(),
           customer_id: sample.customer_id || '',
           project: sample.project || '',
           customer_article_code: sample.customer_article_code || '',

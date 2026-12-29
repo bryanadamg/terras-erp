@@ -53,7 +53,6 @@ const REJECT_REASONS = [
     'Other',
 ];
 
-const today = () => new Date().toISOString().split('T')[0];
 const LABDIP_PAGE_SIZE = 20;
 
 type DipDraft = { id?: string; color_name: string; color_id?: string | null; submission_round: number; recipe_ref?: string };
@@ -98,8 +97,8 @@ const variantBadge = (): React.CSSProperties => ({
     background: '#3a6fc4', border: '1px solid #1a4a8a', borderRadius: CHIP_RADIUS, padding: '1px 7px', whiteSpace: 'nowrap' as const,
 });
 
-const emptyForm = () => ({
-    request_date: today(),
+const emptyForm = (request_date: string) => ({
+    request_date,
     customer_id: '',
     approved_recipe_id: '',
     season: '',
@@ -131,7 +130,7 @@ export default function LabDipRequestView({
 }: any) {
     useToast();
     const router = useRouter();
-    const { formatDate: tzDate, formatDateTime: tzDateTime } = useTimezone();
+    const { formatDate: tzDate, formatDateTime: tzDateTime, todayInput } = useTimezone();
     const { hasPermission } = useUser();
     const canCreate = hasPermission('lab_dip_request.create');
     const canEdit = hasPermission('lab_dip_request.edit');
@@ -146,7 +145,7 @@ export default function LabDipRequestView({
     const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editing, setEditing] = useState<any>(null);
-    const [form, setForm] = useState(emptyForm());
+    const [form, setForm] = useState(emptyForm(todayInput()));
     const [pendingItem, setPendingItem] = useState('');
     const [pendingColor, setPendingColor] = useState('');
 
@@ -349,13 +348,13 @@ export default function LabDipRequestView({
     const toggleExpand = (id: string) =>
         setExpandedIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
-    const openCreate = () => { setEditing(null); setForm(emptyForm()); setPendingItem(''); setIsModalOpen(true); };
+    const openCreate = () => { setEditing(null); setForm(emptyForm(todayInput())); setPendingItem(''); setIsModalOpen(true); };
 
     const openEdit = (r: any) => {
         setEditing(r);
         const mapDip = (d: any): DipDraft => ({ id: d.id, color_name: d.color_name, color_id: d.color_id || null, submission_round: d.submission_round, recipe_ref: d.recipe_ref || '' });
         setForm({
-            request_date: r.request_date || today(),
+            request_date: r.request_date || todayInput(),
             customer_id: r.customer_id || '',
             approved_recipe_id: r.approved_recipe_id || '',
             season: r.season || '',
@@ -411,7 +410,7 @@ export default function LabDipRequestView({
         if (editing) doEdit(editing.id, payload); else doCreate(payload);
         setIsModalOpen(false);
         setEditing(null);
-        setForm(emptyForm());
+        setForm(emptyForm(todayInput()));
     };
 
     // No client-side filtering: search / status / created-date range are all applied by

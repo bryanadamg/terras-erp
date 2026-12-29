@@ -44,7 +44,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       pagination: { poPage, setPoPage, poTotal: poRowTotal, pageSize: poPageSize },
       filters: { poSearch: searchTerm, setPoSearch: setSearchTerm, poStatusFilter: statusFilter, setPoStatusFilter: setStatusFilter },
   } = useData();
-  const { formatDate: tzDate, timezone } = useTimezone();
+  const { formatDate: tzDate, timezone, todayInput } = useTimezone();
   const { hasPermission } = useUser();
   const canCreate = hasPermission('purchase_order.create');
   const canEdit = hasPermission('purchase_order.edit');
@@ -114,7 +114,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
     setReceiptLineDrums({});
     setReceiptLineLots({});
     setReceiptLineLocs({});
-    setReceiptDate(new Date().toISOString().split('T')[0]);
+    setReceiptDate(todayInput());
     setReceiptNotes('');
     setReceiptLocationId(po.target_location_id || '');
     setReceiptDnNumber('');
@@ -190,7 +190,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       po_number: '',
       supplier_id: '',
       target_location_id: '',
-      order_date: new Date().toISOString().split('T')[0],
+      order_date: todayInput(),
       ssn: '',
       rate_mode: 'kurs_pajak',
       kurs_pajak: '',
@@ -307,7 +307,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
           po_number: po.po_number,
           supplier_id: po.supplier_id || '',
           target_location_id: po.target_location_id || '',
-          order_date: po.order_date ? po.order_date.split('T')[0] : new Date().toISOString().split('T')[0],
+          order_date: po.order_date ? po.order_date.split('T')[0] : todayInput(),
           ssn: po.ssn || '',
           rate_mode: po.rate_mode || 'kurs_pajak',
           kurs_pajak: po.kurs_pajak || '',
@@ -914,7 +914,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                    </button>
                )}
                {canCreate && (
-                   <ToolbarButton tone="create" icon="bi-plus-lg" onClick={() => setIsCreateOpen(true)}>
+                   <ToolbarButton tone="create" icon="bi-plus-lg" onClick={() => { setNewPO(prev => ({ ...prev, order_date: todayInput() })); setIsCreateOpen(true); }}>
                        {t('new_purchase_order')}
                    </ToolbarButton>
                )}
