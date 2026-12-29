@@ -140,31 +140,49 @@ def _effective_combo(line_combo, sub_bom, combo_attr_id) -> list[str]:
     return list(line_combo) if _bom_combo_value_ids(sub_bom, combo_attr_id) == list(line_combo) else []
 
 
-async def active_sub_bom(
-    db: AsyncSession, item_id, combo_value_ids=(), combo_attr_id=None,
-    with_sizes: bool = False, with_item: bool = False,
-):
+async def boms_with_lines(db: AsyncSession, bom_ids) -> dict:
+    """{bom id: BOM with its lines and their attribute values}, one level of an explosion."""
+    return {b.id: b for b in (await db.execute(
+        select(BOM).options(selectinload(BOM.lines).selectinload(BOMLine.attribute_values))
+        .filter(BOM.id.in_(set(bom_ids)))
+    )).scalars().all()}
+
+
+async def item_mrp_defaults(db: AsyncSession, item_ids) -> dict:
+    """{item id: row(default_source_location_id, is_decoupling_point)}."""
+    return {r.id: r for r in (await db.execute(
+        select(Item.id, Item.default_source_location_id, Item.is_decoupling_point)
+        .filter(Item.id.in_(set(item_ids)))
+    )).all()}
+
+
+async def active_boms_by_item(db: AsyncSession, item_ids, with_sizes: bool = False, with_item: bool = False) -> dict:
+    """{item id: its active BOMs, oldest first} — the candidates `pick_sub_bom` chooses from."""
+    opts = [selectinload(BOM.attribute_values)]
+    if with_sizes:
+        opts.append(selectinload(BOM.sizes))
+    if with_item:
+        opts.append(joinedload(BOM.item))
+    out: dict = {}
+    for bom in (await db.execute(
+        select(BOM).options(*opts)
+        .filter(BOM.item_id.in_(set(item_ids)), BOM.active == True)  # noqa: E712
+        .order_by(BOM.created_at.asc())
+    )).unique().scalars().all():
+        out.setdefault(bom.item_id, []).append(bom)
+    return out
+
+
+def pick_sub_bom(candidates, combo_value_ids, combo_attr_id):
     """The active BOM to explode for a component, picked by combo.
 
     An item may own several active BOMs — one per combo (greige woven in RED vs
     BLUE) plus, possibly, a combo-less one shared across every variant. Match the
     line's combo first; fall back to the combo-less recipe; last resort, any.
     Selecting on item_id alone would pick an arbitrary combo's recipe."""
-    opts = [selectinload(BOM.attribute_values)]
-    if with_sizes:
-        opts.append(selectinload(BOM.sizes))
-    if with_item:
-        opts.append(joinedload(BOM.item))
-    candidates = (await db.execute(
-        select(BOM).options(*opts)
-        .filter(BOM.item_id == item_id, BOM.active == True)  # noqa: E712
-        .order_by(BOM.created_at.asc())
-    )).unique().scalars().all()
     if not candidates:
         return None
     want = {str(x) for x in (combo_value_ids or [])}
-    if combo_attr_id is None:
-        combo_attr_id = await _combo_attr_id(db)
 
     def combo_of(bom) -> set:
         if not combo_attr_id:
@@ -179,6 +197,17 @@ async def active_sub_bom(
         if not combo_of(bom):
             return bom
     return candidates[0]
+
+
+async def active_sub_bom(
+    db: AsyncSession, item_id, combo_value_ids=(), combo_attr_id=None,
+    with_sizes: bool = False, with_item: bool = False,
+):
+    """`pick_sub_bom` for one component."""
+    candidates = (await active_boms_by_item(db, [item_id], with_sizes, with_item)).get(item_id)
+    if combo_attr_id is None:
+        combo_attr_id = await _combo_attr_id(db)
+    return pick_sub_bom(candidates, combo_value_ids, combo_attr_id)
 
 
 async def snapshot_bom_lines(db: AsyncSession, mo: ManufacturingOrder, bom: BOM):
@@ -428,20 +457,14 @@ async def create_consolidated_component_mos(
             bs_by_id = {bs.id: bs for bs in rows.scalars().all()}
 
         # Cache each distinct BOM used by this generation (mo.bom_id), with lines.
-        bom_ids = {mo.bom_id for mo in current_gen}
-        boms_by_id: dict = {}
-        for bom_id in bom_ids:
-            bom_result = await db.execute(
-                select(BOM).options(
-                    selectinload(BOM.lines).selectinload(BOMLine.attribute_values)
-                ).filter(BOM.id == bom_id)
-            )
-            b = bom_result.scalars().first()
-            if b:
-                boms_by_id[bom_id] = b
+        # The items and candidate recipes on those lines too: loaded once per level.
+        boms_by_id = await boms_with_lines(db, [mo.bom_id for mo in current_gen])
+        line_item_ids = {line.item_id for b in boms_by_id.values() for line in b.lines}
+        items = await item_mrp_defaults(db, line_item_ids)
+        candidates = await active_boms_by_item(db, line_item_ids, with_sizes=True)
 
         dyed = await dyed_recipes(
-            db, boms_by_id, {line.item_id for b in boms_by_id.values() for line in b.lines},
+            db, boms_by_id, line_item_ids,
         ) if any(mo.color_id or mo.labdip_variant_code for mo in current_gen) else (set(), set())
 
         # Aggregate demand keyed on (item_id, sub_bom_id, size_key).
@@ -469,7 +492,7 @@ async def create_consolidated_component_mos(
                 # component's per-combo recipe. Empty for color/plain lines → the
                 # combo-less shared recipe, one pooled MO across every parent.
                 line_combo = _line_combo_value_ids(line, combo_attr_id)
-                sub_bom = await active_sub_bom(db, line.item_id, line_combo, combo_attr_id, with_sizes=True)
+                sub_bom = pick_sub_bom(candidates.get(line.item_id), line_combo, combo_attr_id)
                 if not sub_bom:
                     continue
                 # A combo-less resolved recipe = combo-agnostic shared component:
@@ -481,10 +504,7 @@ async def create_consolidated_component_mos(
                 # cascade). Industry chain: BOM-line override -> item-master default ->
                 # PR source (legacy). Plant-level netting consolidates by (item, sub_bom)
                 # alone — location is not part of the key.
-                item_row = (await db.execute(
-                    select(Item.default_source_location_id, Item.is_decoupling_point)
-                    .filter(Item.id == line.item_id)
-                )).first()
+                item_row = items.get(line.item_id)
                 item_default_src = item_row.default_source_location_id if item_row else None
 
                 # Decoupling point (make-to-stock component): skip consolidation +
