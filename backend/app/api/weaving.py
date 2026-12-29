@@ -27,6 +27,7 @@ from app.services import (
     audit_service, weaving_service, id_holidays, work_center_service, stock_service,
     beam_service, mo_variant_service,
 )
+from app.core.plant_day import plant_today
 from app.core.ws_manager import manager
 from app.services.xlsx_service import xlsx_response
 
@@ -386,7 +387,7 @@ async def pause_weaving_run(
     run.status = "PAUSED"
     db.add(WeavingRunPause(
         run_id=run.id,
-        paused_on=date.today(),
+        paused_on=plant_today(),
         reason=reason,
         paused_by=current_user.username,
     ))
@@ -424,7 +425,7 @@ async def resume_weaving_run(
     if pause:
         # Resuming today means today is worked again, so the interval closes on today
         # and paused_working_days excludes up to yesterday.
-        pause.resumed_on = date.today()
+        pause.resumed_on = plant_today()
         pause.resumed_by = current_user.username
     await db.commit()
     await db.refresh(run)
@@ -620,7 +621,7 @@ async def weaving_monitor(
     db: AsyncSession = Depends(get_async_db),
     current_user: User = Depends(require_any_permission("weaving_monitor.view", "work_order.view")),
 ):
-    today = date.today()
+    today = plant_today()
     # Leaves only. `parent_id IS NOT NULL` used to identify a machine, but with the
     # optional GROUP tier a group also has a parent — node_type is the only reliable
     # discriminator.
@@ -831,7 +832,7 @@ async def export_weaving_monitor(
             "kg/day", "Working Days", "WO Due", "Projected Completion", "Days Late",
         ],
         _rows(),
-        f"weaving-monitor_{date.today()}",
+        f"weaving-monitor_{plant_today()}",
     )
 
 
@@ -947,7 +948,7 @@ async def work_center_performance(
 ):
     wc = await _get_wc(db, wc_id)
     weekdays, holidays = await _load_calendar(db, wc)
-    today = date.today()
+    today = plant_today()
 
     res = await db.execute(
         select(WeavingRun)

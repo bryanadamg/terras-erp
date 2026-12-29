@@ -3,8 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, cast, String, or_
 from sqlalchemy.orm import selectinload
 from typing import Optional
-from datetime import date, datetime, timezone
-from zoneinfo import ZoneInfo
+from datetime import date, datetime
 import uuid
 
 from app.db.session import get_async_db
@@ -25,6 +24,7 @@ from app.services import (
     numbering_service,
 )
 from app.core.ws_manager import manager
+from app.core.plant_day import plant_today
 from app.core.pagination import PageParams, PageWindow
 
 router = APIRouter(prefix="/pick-lists", tags=["pick-lists"])
@@ -605,12 +605,6 @@ def _so_due_date(so: SalesOrder):
     return min(dues) if dues else None
 
 
-def _plant_today(now: datetime | None = None) -> date:
-    """The mill's calendar day. The UTC day is still yesterday until 07:00 in Jakarta,
-    which counted every order as due a day later than it was."""
-    return (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("Asia/Jakarta")).date()
-
-
 async def _unit_location(db: AsyncSession, pu: Batch):
     """Where a carton physically is — the location of its (single) balance row."""
     from app.models.stock_balance import StockBalance
@@ -755,7 +749,7 @@ async def list_pickable_orders(
     # one they were allocated to reads 0 ready (same claim `_suggest_cartons` makes).
     pinned = await packing_service.pinned_carton_ids(db)
     line_sizes = await packing_service.line_size_names(db, [l.id for so in so_rows for l in so.lines])
-    today = _plant_today()
+    today = plant_today()
 
     # Whole-order fulfilment for the page in one batched pass — four grouped
     # aggregates for the entire board, not one query per order.

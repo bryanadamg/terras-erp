@@ -18,6 +18,9 @@ loom on its first day read at half its true efficiency. Counting whole elapsed d
 is the only honest scale the stored data supports. A run that starts and ends the
 same date therefore reports no efficiency rather than a fabricated one; weaving
 never does that in practice.
+
+Days are Jakarta calendar days, midnight to midnight: the client counts one working day
+per change of date, whatever the hour. Not UTC days, and not 07:00 shift days.
 """
 from datetime import date, timedelta
 from typing import Optional
@@ -25,8 +28,10 @@ from typing import Optional
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.plant_day import PLANT_ZONE, plant_today
 from app.models.manufacturing import MOCompletion
 from app.models.weaving import WeavingRun, WeavingRunPause
+from app.services.xlsx_service import utc_day_filter
 
 MINUTES_PER_DAY = 24 * 60
 _MAX_PROJECT_DAYS = 3650  # 10y guard against runaway walks
@@ -222,7 +227,7 @@ async def stop_run(db: AsyncSession, run, username: Optional[str] = None) -> Non
     was_paused = run.status == "PAUSED"
     run.status = "DONE"
     if not run.end_date:
-        run.end_date = date.today()
+        run.end_date = plant_today()
     if was_paused:
         pause = await open_pause(db, run.id)
         if pause:
@@ -280,16 +285,16 @@ async def audit_and_broadcast_stops(db: AsyncSession, user_id, runs: list, reaso
 # ── Actual output ────────────────────────────────────────────────────────────
 
 async def sum_actual_kg(db: AsyncSession, work_center_id, mo_id, start_date: date, end_date: Optional[date]) -> float:
-    """Sum logged MOCompletion qty on this machine, for this MO, within the run window."""
+    """Sum logged MOCompletion qty on this machine, for this MO, within the run window.
+
+    The window is whole days at the mill; `created_at` is naive UTC."""
     q = (
         select(func.coalesce(func.sum(MOCompletion.qty_completed), 0))
         .where(MOCompletion.work_center_id == work_center_id)
         .where(MOCompletion.mo_id == mo_id)
         .where(MOCompletion.rejected == False)  # noqa: E712
-        .where(MOCompletion.created_at >= start_date)
+        .where(*utc_day_filter(MOCompletion.created_at, start_date, end_date, PLANT_ZONE))
     )
-    if end_date:
-        q = q.where(MOCompletion.created_at < end_date + timedelta(days=1))
     result = await db.execute(q)
     return float(result.scalar() or 0)
 
