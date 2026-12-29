@@ -8,6 +8,7 @@ from app.models.audit import AuditLog
 from app.schemas import LocationCreate, LocationResponse, LocationUpdate
 from app.core.ws_manager import broadcast_sync
 from app.api.auth import get_current_user, require_permission
+from app.services.usage_service import as_usage, refuse_if_used, usage_counts
 
 router = APIRouter()
 
@@ -179,6 +180,8 @@ def delete_location(location_id: str, db: Session = Depends(get_db), current_use
         raise HTTPException(status_code=400, detail="System stores cannot be deleted")
     if db.query(Location).filter(Location.parent_id == loc.id).first():
         raise HTTPException(status_code=400, detail="Remove sub-locations first")
+    refuse_if_used(as_usage(usage_counts(db, "locations.id", [loc.id])),
+                   f"Location '{loc.name}'", "Those records would lose their location.")
     db.add(AuditLog(user_id=current_user.id, action="DELETE", entity_type="Location", entity_id=str(loc.id), details=f"Deleted location {loc.code}"))
     db.delete(loc)
     db.commit()

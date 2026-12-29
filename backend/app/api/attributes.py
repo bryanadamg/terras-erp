@@ -4,7 +4,6 @@ from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from app.db.base import Base
 from app.models.attribute import Attribute, AttributeValue
 from app.models.item import item_attributes
 from app.models.manufacturing import MOPlannedComponent
@@ -14,50 +13,16 @@ from app.models.auth import User
 from app.models.audit import AuditLog
 from app.schemas import AttributeCreate, AttributeResponse, AttributeValueCreate, AttributeUpdate, AttributeValueUpdate, AttributeValueResponse, AttributeUsageResponse
 from app.core.ws_manager import broadcast_sync
+from app.services.usage_service import as_usage, refuse_if_used, usage_counts
 from app.api.auth import get_current_user, require_any_permission, require_permission
 
 router = APIRouter()
 
-# What a user calls the records that carry an attribute value. A table missing here
-# still counts, under its own name.
-_USAGE_LABELS = {
-    "bom_values": "BOMs",
-    "bom_line_values": "BOM materials",
-    "manufacturing_order_values": "manufacturing orders",
-    "mo_planned_components": "planned materials of manufacturing orders",
-    "pr_bom_entries": "production run lines",
-    "sales_order_line_values": "sales order lines",
-    "purchase_order_line_values": "purchase order lines",
-    "packing_order_values": "packing orders",
-    "sample_attribute_values": "samples",
-    "sample_requests": "sample requests",
-    "stock_balance_values": "stock balances",
-    "stock_ledger_values": "stock movements",
-    "stock_reservations": "stock reservations",
-    "batches": "lots",
-    "dye_recipe_attribute_values": "dye recipes",
-    "dye_recipe_wash_baths": "dye recipe wash baths",
-    "dye_recipe_finishing": "dye recipe finishing steps",
-}
-
-
 def _value_usage(db: Session, value_ids: list) -> list[dict]:
-    """Records carrying any of these values, by kind, most first.
-
-    Asked of every foreign key to attribute_values rather than left to the database:
-    several of them (BOMs, stock movements, dye recipes) cascade or go null, so a delete
-    would go through and quietly strip the value off that history."""
+    """Records carrying any of these values, by kind, most first."""
     if not value_ids:
         return []
-    counts: dict[str, int] = {}
-    for table in Base.metadata.tables.values():
-        cols = [c for c in table.columns for fk in c.foreign_keys if fk.target_fullname == "attribute_values.id"]
-        if not cols:
-            continue
-        owner = table.c.id if "id" in table.c else next(c for c in table.primary_key if c not in cols)
-        n = db.execute(select(func.count(func.distinct(owner))).where(or_(*[c.in_(value_ids) for c in cols]))).scalar()
-        if n:
-            counts[table.name] = n
+    counts = usage_counts(db, "attribute_values.id", value_ids)
     # The same ids kept as JSON snapshots, which no foreign key guards.
     pattern = "|".join(str(v) for v in value_ids)
     for model in (MOPlannedComponent, PRBomEntry, StockReservation):
@@ -65,17 +30,7 @@ def _value_usage(db: Session, value_ids: list) -> list[dict]:
             cast(model.attribute_value_ids, Text).op("~")(pattern))).scalar()
         if n:
             counts[model.__tablename__] = n
-    return [
-        {"label": _USAGE_LABELS.get(name, name.replace("_", " ")), "count": n}
-        for name, n in sorted(counts.items(), key=lambda kv: -kv[1])
-    ]
-
-
-def _refuse_if_used(used: list[dict], what: str, instead: str) -> None:
-    if used:
-        listed = ", ".join(f"{u['count']} {u['label']}" for u in used[:4])
-        more = " and more" if len(used) > 4 else ""
-        raise HTTPException(status_code=400, detail=f"{what} can't be deleted because it is used by {listed}{more}. {instead}")
+    return as_usage(counts)
 
 @router.post("/attributes", response_model=AttributeResponse)
 def create_attribute(payload: AttributeCreate, db: Session = Depends(get_db), current_user: User = Depends(require_permission('attribute.create'))):
@@ -143,7 +98,7 @@ def delete_attribute(attribute_id: str, db: Session = Depends(get_db), current_u
         raise HTTPException(status_code=404, detail="Attribute not found")
     if attribute.is_system:
         raise HTTPException(status_code=400, detail=f"'{attribute.name}' is a system attribute and cannot be deleted.")
-    _refuse_if_used(_value_usage(db, [v.id for v in attribute.values]), f"'{attribute.name}'",
+    refuse_if_used(_value_usage(db, [v.id for v in attribute.values]), f"'{attribute.name}'",
                     "Archive it instead: it is no longer offered, and those records keep it.")
 
     try:
@@ -194,7 +149,7 @@ def delete_attribute_value(value_id: str, db: Session = Depends(get_db), current
     val = db.query(AttributeValue).filter(AttributeValue.id == value_id).first()
     if not val:
         raise HTTPException(status_code=404, detail="Attribute Value not found")
-    _refuse_if_used(_value_usage(db, [val.id]), f"Value '{val.value}'", "Those records would lose it.")
+    refuse_if_used(_value_usage(db, [val.id]), f"Value '{val.value}'", "Those records would lose it.")
 
     try:
         db.add(AuditLog(user_id=current_user.id, action="DELETE", entity_type="AttributeValue", entity_id=str(val.id), details=f"Deleted value '{val.value}'"))

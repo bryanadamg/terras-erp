@@ -25,6 +25,7 @@ from app.api.auth import require_permission, require_any_permission, permission_
 from app.services import audit_service, dye_recipe_service, dyeing_dose_service, dyeing_run_service, work_center_service
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
+from app.services.usage_service import as_usage, refuse_if_used, usage_counts
 from app.schemas import (
     DyeRecipeCreate, DyeRecipeUpdate, DyeRecipeResponse, PaginatedDyeRecipeResponse,
     DyeingRunCreate, DyeingRunBulkCreate, DyeingRunUpdate, DyeingRunCompletePayload,
@@ -448,6 +449,9 @@ async def delete_dye_recipe(
     if not r:
         raise HTTPException(status_code=404, detail="Recipe not found")
     r_code = r.code
+    used = await db.run_sync(lambda s: usage_counts(s, "dye_recipes.id", [r.id], own=(
+        "dye_recipe_lines", "dye_recipe_wash_baths", "dye_recipe_finishing", "dye_recipe_attribute_values")))
+    refuse_if_used(as_usage(used), f"Recipe {r_code}", "Those records would lose their recipe.")
     await db.delete(r)
     await db.commit()
     await audit_service.log_activity(

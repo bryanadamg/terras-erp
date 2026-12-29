@@ -9,6 +9,7 @@ from app.schemas import WorkCenterCreate, WorkCenterResponse, OperationCreate, O
 from app.core.ws_manager import broadcast_sync
 from app.api.auth import get_current_user, require_permission
 from app.services import work_center_service
+from app.services.usage_service import as_usage, refuse_if_used, usage_counts
 
 router = APIRouter()
 
@@ -143,6 +144,9 @@ def delete_work_center(wc_id: str, db: Session = Depends(get_db), current_user: 
         raise HTTPException(status_code=404, detail="Work Center not found")
     if db.query(WorkCenter).filter(WorkCenter.parent_id == wc.id).first():
         raise HTTPException(status_code=400, detail="Move or delete the work centers inside this one first")
+    # Its calendar goes with it; work orders would lose their machine and runs their history.
+    refuse_if_used(as_usage(usage_counts(db, "work_centers.id", [wc.id], own=("work_center_holidays",))),
+                   f"Work center '{wc.name}'", "Those records would lose their work center.")
     db.add(AuditLog(user_id=current_user.id, action="DELETE", entity_type="WorkCenter", entity_id=str(wc.id), details=f"Deleted work center {wc.code}"))
     db.delete(wc)
     db.commit()
