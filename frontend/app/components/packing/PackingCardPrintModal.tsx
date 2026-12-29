@@ -54,8 +54,6 @@ export default function PackingCardPrintModal({ po, attributes, companyProfile, 
         // Stamp card_printed_at so the list can flag orders whose card was never
         // issued to the floor. Fire-and-forget: a failed stamp must not block print.
         try { authFetch?.(`${API_BASE}/packing/${po.id}/card-printed`, { method: 'POST' }).catch(() => {}); } catch { /* noop */ }
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
     };
 
     return (

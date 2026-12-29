@@ -39,11 +39,6 @@ export default function PickListPrintModal({ pl, companyProfile, onClose }: any)
         companyLogoUrl: companyProfile?.logo_url ? `${STATIC_BASE}${companyProfile.logo_url}` : undefined,
     }), [pl, qrUrl, tzFmt, companyProfile]);
 
-    const doPrint = () => {
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
-    };
-
     return (
         <>
             <PrintModalShell
@@ -66,7 +61,7 @@ export default function PickListPrintModal({ pl, companyProfile, onClose }: any)
                         <TemplateRenderer layout={layout} ctx={ctx} docType={PICK_LIST_DOC} />
                     </div>
                 </div>
-                <PrintModalFooter onClose={onClose} onPrint={doPrint} />
+                <PrintModalFooter onClose={onClose} />
             </PrintModalShell>
 
             <TemplatePrintPortal layout={layout} ctx={ctx} docType={PICK_LIST_DOC} />

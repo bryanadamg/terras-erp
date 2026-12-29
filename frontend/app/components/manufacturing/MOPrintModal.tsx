@@ -216,7 +216,7 @@ export default function MOPrintModal({
                         printDisabled={loadingMO}
                         printLabel={loadingMO ? 'Loading...' : undefined}
                         onClose={onClose}
-                        onPrint={() => { onPrint?.(); window.addEventListener('afterprint', onClose, { once: true }); window.print(); }}
+                        onPrint={onPrint}
                     />
 
             </PrintModalShell>

@@ -165,12 +165,19 @@ export function PrintModalFooter({ note, onClose, onPrint, printDisabled = false
     /** Left-aligned hint ("Settings saved automatically"). Omitted → buttons sit right. */
     note?: React.ReactNode;
     onClose: () => void;
-    onPrint: () => void;
+    /** Runs before the print dialog opens (stamp as printed, save a pending edit). */
+    onPrint?: () => void | Promise<void>;
     /** Nothing to print yet (no bags/lots/cartons) — greys the Print button. */
     printDisabled?: boolean;
     printLabel?: string;
     closeLabel?: string;
 }) {
+    // Printing closes the dialog, whether the user printed or cancelled.
+    const print = async () => {
+        await onPrint?.();
+        window.addEventListener('afterprint', onClose, { once: true });
+        window.print();
+    };
     const grey = xpBtn({ padding: '3px 12px' });
     const green = xpBtn({ ...BTN_TONES.success, padding: '3px 14px', opacity: printDisabled ? 0.5 : 1 });
     return (
@@ -182,7 +189,7 @@ export function PrintModalFooter({ note, onClose, onPrint, printDisabled = false
             <div style={{ display: 'flex', gap: 6 }}>
                 {<>
                         <button type="button" className={XP_BTN} style={grey} onClick={onClose}>{closeLabel}</button>
-                        <button type="button" className={XP_BTN} style={green} disabled={printDisabled} onClick={onPrint}>
+                        <button type="button" className={XP_BTN} style={green} disabled={printDisabled} onClick={print}>
                             <i className="bi bi-printer" style={{ marginRight: 4 }} />{printLabel}
                         </button>
                     </>}

@@ -149,7 +149,7 @@ export default function DyeRecipePrintView({ recipe, bath, doses, onClose }: Pro
                     </div>
 
                     {/* Footer */}
-                    <PrintModalFooter onClose={onClose} onPrint={() => { window.addEventListener('afterprint', onClose, { once: true }); window.print(); }} />
+                    <PrintModalFooter onClose={onClose} />
             </PrintModalShell>
 
             <TemplatePrintPortal layout={layout} ctx={ctx} docType={DYE_RECIPE_DOC} bandOverrides={bandOverrides} />

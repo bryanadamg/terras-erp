@@ -46,8 +46,6 @@ export default function LotLabelPrintModal({
                 }).then((r: Response) => { if (r.ok) onPrinted?.(); }).catch(() => {});
             } catch { /* noop */ }
         }
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
     };
 
     const [qrUrls, setQrUrls] = useState<Record<string, string>>({});

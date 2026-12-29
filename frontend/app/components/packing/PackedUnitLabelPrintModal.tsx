@@ -76,8 +76,6 @@ export default function PackedUnitLabelPrintModal({
                 body: JSON.stringify(units.map(u => u.id)),
             }).then(r => { if (r.ok) onPrinted?.(); }).catch(() => {});
         } catch { /* noop */ }
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
     };
 
     return (

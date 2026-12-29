@@ -32,11 +32,6 @@ export default function SOTablePrintModal({
     }), [salesOrders, items, itemIndex, attributes, tzFmt, companyProfile]);
     const { widthMm: paperW, heightMm: paperH } = paperDimsMm(layout.paper);
 
-    const handlePrint = () => {
-        window.addEventListener('afterprint', () => onClose(), { once: true });
-        window.print();
-    };
-
     return (
         <>
             <PrintModalShell
@@ -60,7 +55,7 @@ export default function SOTablePrintModal({
                         </div>
                     </div>
 
-                    <PrintModalFooter note="Paper size, orientation and margins come from Print Layouts — no need to change the browser print dialog." onClose={onClose} onPrint={handlePrint} />
+                    <PrintModalFooter note="Paper size, orientation and margins come from Print Layouts — no need to change the browser print dialog." onClose={onClose} />
             </PrintModalShell>
 
             <TemplatePrintPortal layout={layout} ctx={ctx} docType={SO_TABLE_DOC} />

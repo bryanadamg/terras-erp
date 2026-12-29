@@ -85,9 +85,6 @@ export default function SuratJalanPrintModal({ shipment, attributes, companyProf
         // first so the refresh persistDetails triggers already carries it.
         await authFetch(`${API_BASE}/shipments/${shipment.id}/mark-printed`, { method: 'POST' }).catch(() => {});
         await persistDetails();
-        const h = () => onClose();
-        window.addEventListener('afterprint', h, { once: true });
-        window.print();
     };
 
     const xpInput: React.CSSProperties = xpInputBase({ fontFamily: font, boxShadow: 'inset 1px 1px 0 rgba(0,0,0,0.1)', width: '100%', boxSizing: 'border-box' });

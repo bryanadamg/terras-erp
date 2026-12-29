@@ -53,8 +53,6 @@ export default function BagLabelPrintModal({
         if (workOrder?.id) {
             try { authFetch(`${API_BASE}/work-orders/${workOrder.id}/mark-printed?kind=labels`, { method: 'POST' }).catch(() => {}); } catch { /* noop */ }
         }
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
     };
 
     const [qrUrls, setQrUrls] = useState<Record<string, string>>({});

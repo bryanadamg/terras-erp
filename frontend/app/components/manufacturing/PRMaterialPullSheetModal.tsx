@@ -52,11 +52,6 @@ export default function PRMaterialPullSheetModal({
     // the width of an already-tight table for the material name.
     const bandOverrides = { pr_materials: !ctx.doc.showEnds, pr_materials_ends: ctx.doc.showEnds };
 
-    const doPrint = () => {
-        window.addEventListener('afterprint', onClose, { once: true });
-        window.print();
-    };
-
     return (
         <>
             <PrintModalShell
@@ -80,7 +75,7 @@ export default function PRMaterialPullSheetModal({
                     </div>
                 </div>
 
-                <PrintModalFooter onClose={onClose} onPrint={doPrint} />
+                <PrintModalFooter onClose={onClose} />
             </PrintModalShell>
 
             <TemplatePrintPortal layout={layout} ctx={ctx} docType={PR_PULL_SHEET_DOC} bandOverrides={bandOverrides} />
