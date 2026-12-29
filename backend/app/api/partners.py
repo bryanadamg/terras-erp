@@ -11,6 +11,7 @@ from app.core.ws_manager import broadcast_sync
 from app.api.auth import get_current_user, permission_error, user_has_permission
 from app.core.pagination import PageParams, PageWindow
 from app.models.auth import User
+from app.services.usage_service import as_usage, usage_counts
 from typing import Optional
 import uuid
 
@@ -160,5 +161,6 @@ def delete_partner(partner_id: uuid.UUID, db: Session = Depends(get_db), current
         broadcast_sync({"type": "MASTER_DATA_UPDATE", "domain": "partners"})
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail=f"Cannot delete '{partner.name}': they are referenced by existing records")
+        listed = ", ".join(f"{u['count']} {u['label']}" for u in as_usage(usage_counts(db, "partners.id", [partner_id])))
+        raise HTTPException(status_code=409, detail=f"Cannot delete '{partner.name}': still used by {listed or 'existing records'}")
     return {"status": "success"}

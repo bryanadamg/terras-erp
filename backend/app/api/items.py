@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.core.pagination import PageParams, PageWindow
 from app.core.ws_manager import manager
 from app.services import kpi_service
+from app.services.usage_service import as_usage, refuse_if_used, usage_counts
 
 router = APIRouter()
 
@@ -320,10 +321,9 @@ async def delete_item(item_id: str, db: AsyncSession = Depends(get_async_db), cu
         await db.commit()
     except (IntegrityError, ForeignKeyViolationError):
         await db.rollback()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Cannot delete item {item_code} because it is still referenced by a BOM or other record."
-        )
+        used = await db.run_sync(lambda s: usage_counts(s, "items.id", [uuid.UUID(item_id)], own=("item_attributes",)))
+        refuse_if_used(as_usage(used), f"Item {item_code}", "Remove it from those first.")
+        raise HTTPException(status_code=400, detail=f"Item {item_code} can't be deleted because another record still uses it.")
     
     await audit_service.log_activity(
         db,

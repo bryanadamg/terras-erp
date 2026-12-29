@@ -34,7 +34,7 @@ def test_create_bom_and_integrity(client, auth_headers):
     # 3. Try to Delete Component (Should Fail)
     del_res = client.delete(f"/api/items/{comp['id']}", headers=auth_headers)
     assert del_res.status_code == 400
-    assert "still referenced" in del_res.json()["detail"]
+    assert "used by 1 BOM materials" in del_res.json()["detail"]
 
     # 4. Delete BOM
     del_bom_res = client.delete(f"/api/boms/{bom_id}", headers=auth_headers)
