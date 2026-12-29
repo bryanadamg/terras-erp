@@ -131,15 +131,16 @@ const xpBadge = (color = '#316ac5'): React.CSSProperties => {
 interface SharedBomInfo { id: string; code: string; attrIds: string[]; usedBy: BomRef[] }
 
 const TreeView = memo(({
-    node, level = 0, selectedNodeId, items, onSelect, hasExistingBOM, sharedBomFor, ownRecipe
+    node, level = 0, selectedNodeId, getItemByCode, onSelect, hasExistingBOM, sharedBomFor, ownRecipe
 }: {
     node: BOMNodeData, level: number, selectedNodeId: string, ownRecipe?: boolean,
-    items: any[], onSelect: (id: string) => void,
+    getItemByCode: (code: string) => any, onSelect: (id: string) => void,
     hasExistingBOM: (code: string, attributeValueIds: string[]) => boolean,
     sharedBomFor: (node: BOMNodeData) => SharedBomInfo | null
 }) => {
     const { t } = useLanguage();
-    const itemExists = items.some((i: any) => (i.code || '').trim().toLowerCase() === (node.item_code || '').trim().toLowerCase());
+    // Not the paged items list — an existing item off the current page is not NEW.
+    const itemExists = !!getItemByCode(node.item_code);
     const shared = sharedBomFor(node);
     const recipeExists = !!node.bomId || hasExistingBOM(node.item_code, node.attribute_value_ids);
     const hasLocalDef = node.lines.length > 0 || node.operations.length > 0;
@@ -181,7 +182,7 @@ const TreeView = memo(({
                     level={level + 1}
                     ownRecipe={!!line.sub_bom_id}
                     selectedNodeId={selectedNodeId}
-                    items={items}
+                    getItemByCode={getItemByCode}
                     onSelect={onSelect}
                     hasExistingBOM={hasExistingBOM}
                     sharedBomFor={sharedBomFor}
@@ -1446,7 +1447,7 @@ export default function BOMDesigner({
                             node={rootBOM}
                             level={0}
                             selectedNodeId={selectedNodeId}
-                            items={items}
+                            getItemByCode={getItemByCode}
                             onSelect={setSelectedNodeId}
                             hasExistingBOM={hasExistingBOM}
                             sharedBomFor={sharedBomFor}
@@ -1971,7 +1972,9 @@ export default function BOMDesigner({
                                                     const picked = pendingPhotos[selectedNodeId];
                                                     const saved = selectedNode?.sample_photo_url ? `${STATIC_BASE}${selectedNode.sample_photo_url}` : null;
                                                     const src = picked ? URL.createObjectURL(picked) : saved;
-                                                    return <div>
+                                                    // inline-size containment: a wide photo fits the panel instead of
+                                                    // stretching it over the two panels beside it.
+                                                    return <div style={{ contain: 'inline-size' }}>
                                                     <label style={xpLabel}>Product Sample Photo</label>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                                         <input type="file" accept="image/*" id="bom-sample-photo" key={selectedNodeId}
@@ -2004,7 +2007,7 @@ export default function BOMDesigner({
                                                 </div>; })()}
 
                                                 {/* Design / Formula File — root only */}
-                                                {selectedNodeId === 'root' && <div>
+                                                {selectedNodeId === 'root' && <div style={{ contain: 'inline-size' }}>
                                                     <label style={xpLabel}>Design / Susunan Rumusan</label>
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                                                         <input type="file" accept="image/*,.pdf" id="bom-design-file"
