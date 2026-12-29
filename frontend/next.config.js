@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // Inlined at build time; the release bumps package.json.
+  env: { NEXT_PUBLIC_APP_VERSION: require('./package.json').version },
   // The browser reaches the API through the /api rewrite below; keep its trailing
   // slashes intact (FastAPI would bounce the stripped path straight back) and give
   // slow endpoints (imports, backups, reports) more than the 30s proxy default.
