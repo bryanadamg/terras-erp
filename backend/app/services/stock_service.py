@@ -388,8 +388,8 @@ async def add_stock_entry(
         if spill > 1e-9 and no_spill:
             raise HTTPException(
                 status_code=400,
-                detail=f"Insufficient stock. Current: {plain_qty}, Required: {abs(qty_change)} "
-                       f"— part of it has already been used or moved",
+                detail=await _insufficient(db, item_id, location_id, "", plain_qty, abs(qty_change))
+                       + " (part of it has already been used or moved)",
             )
         if spill > 1e-9:
             import uuid as _uuid
