@@ -141,7 +141,7 @@ const TreeView = memo(({
     const { t } = useLanguage();
     const itemExists = items.some((i: any) => (i.code || '').trim().toLowerCase() === (node.item_code || '').trim().toLowerCase());
     const shared = sharedBomFor(node);
-    const recipeExists = hasExistingBOM(node.item_code, node.attribute_value_ids);
+    const recipeExists = !!node.bomId || hasExistingBOM(node.item_code, node.attribute_value_ids);
     const hasLocalDef = node.lines.length > 0 || node.operations.length > 0;
     const isSelected = selectedNodeId === node.id;
 
@@ -169,7 +169,7 @@ const TreeView = memo(({
                 <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
                     {shared && <span style={xpBadge('#6a4b9a')} title={`Reuses existing BOM ${shared.code} — shared across combos`}>SHARED</span>}
                     {!shared && ownRecipe && <span style={xpBadge('#b46a00')} title={t('bom_own_recipe_hint')}>{t('bom_own_recipe')}</span>}
-                    {!shared && recipeExists && <span style={xpBadge('#2a7a2a')}>RECIPE✓</span>}
+                    {!shared && !ownRecipe && recipeExists && <span style={xpBadge('#2a7a2a')}>RECIPE✓</span>}
                     {!shared && !recipeExists && hasLocalDef && <span style={xpBadge('#316ac5')}>DRAFT</span>}
                     {!shared && !itemExists && <span style={xpBadge('#a02020')}>NEW</span>}
                 </div>
@@ -1495,7 +1495,7 @@ export default function BOMDesigner({
                                     {!selectedShared && selectedNode.isNewItem && (
                                         <span style={xpBadge('#a02020')}>New Inventory Record</span>
                                     )}
-                                    {!selectedShared && hasExistingBOM(selectedNode.item_code, selectedNode.attribute_value_ids) && (
+                                    {!selectedShared && (selectedNode.bomId || hasExistingBOM(selectedNode.item_code, selectedNode.attribute_value_ids)) && (
                                         <span style={xpBadge('#2a7a2a')}>Existing Recipe</span>
                                     )}
                                 </div>
@@ -2380,7 +2380,7 @@ export default function BOMDesigner({
                                                             )}
                                                             {line.subBOM && (
                                                                 <button className={XP_BTN} style={xpBtnInfo} onClick={() => setSelectedNodeId(line.subBOM!.id)}>
-                                                                    Draft ▶
+                                                                    {line.subBOM.bomId ? 'Recipe' : 'Draft'} ▶
                                                                 </button>
                                                             )}
                                                             <button
