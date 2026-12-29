@@ -157,7 +157,8 @@ async def item_mrp_defaults(db: AsyncSession, item_ids) -> dict:
 
 
 async def active_boms_by_item(db: AsyncSession, item_ids, with_sizes: bool = False, with_item: bool = False) -> dict:
-    """{item id: its active BOMs, oldest first} — the candidates `pick_sub_bom` chooses from."""
+    """{item id: its active BOMs, the chosen default first, then oldest} — the candidates
+    `pick_sub_bom` takes the first match from."""
     opts = [selectinload(BOM.attribute_values)]
     if with_sizes:
         opts.append(selectinload(BOM.sizes))
@@ -167,7 +168,7 @@ async def active_boms_by_item(db: AsyncSession, item_ids, with_sizes: bool = Fal
     for bom in (await db.execute(
         select(BOM).options(*opts)
         .filter(BOM.item_id.in_(set(item_ids)), BOM.active == True)  # noqa: E712
-        .order_by(BOM.created_at.asc())
+        .order_by(BOM.is_default.desc(), BOM.created_at.asc())
     )).unique().scalars().all():
         out.setdefault(bom.item_id, []).append(bom)
     return out

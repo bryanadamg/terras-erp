@@ -264,6 +264,28 @@ def test_child_bom_saved_for_one_parent_only(client, auth_headers):
     assert r.status_code == 200, r.text
     assert [c["bom_id"] for c in r.json()["child_mos"]] == [copy]
 
+    # The list says which recipe a parent without its own gets, and that can be moved.
+    def roles():
+        rows = client.get("/api/boms/summary", params={"search": tag, "root_only": False}, headers=auth_headers).json()["items"]
+        return {b["id"]: b["recipe_role"] for b in rows if b["recipe_role"]}
+
+    def set_default(bom_id):
+        return client.post(f"/api/boms/{bom_id}/set-default", headers=auth_headers)
+
+    assert roles() == {standard: "default", copy: "alternate"}
+    assert set_default(copy).json()["previous"] == f"B-YARN1-{tag}"
+    assert roles() == {standard: "alternate", copy: "default"}
+    assert child_in_tree(top_b) == copy
+    assert children_ordered("PRC", top_b) == {copy}
+    assert set_default(standard).status_code == 200
+    assert roles() == {standard: "default", copy: "alternate"} and child_in_tree(top_b) == standard
+
+    # A recipe that uses its own item (a second process on the same yarn) can't be it.
+    rework = bom("B-YARN3", "YARN", line("YARN"))
+    refused = set_default(rework)
+    assert refused.status_code == 400 and "never end" in refused.json()["detail"]
+    assert child_in_tree(top_b) == standard
+
     # An archived copy leaves new orders: the parent goes back to the standard recipe.
     assert client.put(f"/api/boms/{copy}", json={"active": False}, headers=auth_headers).status_code == 200
     assert child_in_tree(top_a) == standard

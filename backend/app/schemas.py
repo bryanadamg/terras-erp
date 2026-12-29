@@ -238,6 +238,7 @@ class BOMResponse(BaseModel):
     size_mode: str = 'sized'
     active: bool
     created_at: datetime | None = None
+    is_default: bool = False
     lines: list[BOMLineResponse]
     operations: list[BOMOperationResponse] = []
     sizes: list[BOMSizeResponse] = []
@@ -304,8 +305,12 @@ class BOMSummaryResponse(BaseModel):
     size_mode: str = 'sized'
     active: bool
     created_at: datetime | None = None
+    is_default: bool = False
     lines: list[BOMLineResponse]
     operation_count: int = 0
+    # Set when the item is a component and has several active recipes for this combo:
+    # which one orders use for a parent that doesn't name its own.
+    recipe_role: Literal['default', 'alternate'] | None = None
     sizes: list[BOMSizeResponse] = []
     kerapatan_picks: float | None = None
     kerapatan_unit: str | None = None

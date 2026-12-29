@@ -7,6 +7,7 @@ import { usePaginatedFetch } from '../context/usePaginatedList';
 import { useConfirm } from '../context/ConfirmContext';
 import { useUser } from '../context/UserContext';
 import { useToast } from '../components/shared/Toast';
+import { useLanguage } from '../context/LanguageContext';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { API_BASE } from '../components/shared/apiBase';
@@ -17,6 +18,7 @@ export default function BOMPage() {
     const { items, attributes, sizes, locations, operations, workCenters, partners, companyProfile, fetchData, authFetch, filters, subscribeLiveEvents } = useData();
     const { confirm } = useConfirm();
     const { showToast } = useToast();
+    const { t } = useLanguage();
     const { hasPermission } = useUser();
     const searchParams = useSearchParams();
     const [initialCreateState, setInitialCreateState] = useState<any>(null);
@@ -138,6 +140,21 @@ export default function BOMPage() {
         showToast(`${bom.code} ${active ? 'restored' : 'archived'}`, 'success');
     };
 
+    /** Resolves to whether the default moved. */
+    const handleSetDefaultBOM = async (bom: any): Promise<boolean> => {
+        const fill = (key: string) => t(key).replaceAll('{code}', bom.code).replaceAll('{item}', bom.item_name || bom.item_code);
+        if (!await confirm({ title: t('bom_set_default'), message: fill('bom_set_default_confirm'), confirmText: t('bom_set_default'), variant: 'primary' })) return false;
+        const res = await authFetch(`${API_BASE}/boms/${bom.id}/set-default`, { method: 'POST' });
+        if (!res.ok) {
+            const d = await res.json().catch(() => null);
+            showToast(typeof d?.detail === 'string' ? d.detail : `Could not update the BOM (HTTP ${res.status})`, 'danger');
+            return false;
+        }
+        showToast(fill('bom_set_default_done'), 'success');
+        afterMutation();
+        return true;
+    };
+
     const handleUploadBOMPhoto = async (bomId: string, file: File) => {
         const formData = new FormData();
         formData.append('file', file);
@@ -202,6 +219,7 @@ export default function BOMPage() {
             onUploadBOMDesign={handleUploadBOMDesign}
             onDeleteBOM={setDeleteTarget}
             onRestoreBOM={(bom: any) => handleSetBOMActive(bom, true)}
+            onSetDefaultBOM={handleSetDefaultBOM}
             onDeleteMultipleBOMs={handleDeleteMultipleBOMs}
             onSearchItem={handleItemSearch}
             onCreateItem={handleCreateItem}

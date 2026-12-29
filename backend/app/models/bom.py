@@ -70,6 +70,9 @@ class BOM(Base):
     celup_panjang_tarikan_bandul_9kg: Mapped[Optional[float]] = mapped_column(Numeric(8, 2), nullable=True)
 
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Someone chose this recipe over the item's others for the same combo. None chosen →
+    # the oldest is used (mrp_service.active_boms_by_item), so read that order, not this.
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default='false', nullable=False)
     size_mode: Mapped[str] = mapped_column(String(8), default='sized')  # 'sized' | 'free'
 
     customer_id: Mapped[Optional[uuid.UUID]] = mapped_column(

@@ -18,7 +18,7 @@ from app.schemas import BOMCreate, BOMUpdate, BOMResponse, BOMLookupResponse, BO
 from app.models.auth import User, BOMAutomatorProfile
 from app.api.auth import get_current_user, require_permission, require_any_permission
 from app.services import audit_service, stock_service, work_center_service
-from app.services.mrp_service import _bom_combo_value_ids, _combo_attr_id, _line_combo_value_ids, active_boms_by_item, pick_sub_bom
+from app.services.mrp_service import _bom_combo_value_ids, _combo_attr_id, _line_combo_value_ids, active_boms_by_item, boms_with_lines, pick_sub_bom
 from app.models.attribute import AttributeValue
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
@@ -155,7 +155,7 @@ async def lookup_boms_by_items(
     BOMs, so it can't see the BOM of an item that is a component elsewhere — exactly
     the shared sub-assemblies (beams, greige) whose recipe is reused across variants.
 
-    ALL active BOMs are returned for each item, oldest first — an item legitimately owns
+    ALL active BOMs are returned for each item, the one orders use first — an item legitimately owns
     several (one per combo, plus possibly a combo-less one shared across every
     variant). The caller picks by variant; collapsing to one here would make a
     RED greige recipe get silently reused for BLUE.
@@ -607,7 +607,19 @@ async def get_boms_summary(
     )
     component_item_ids = {r[0] for r in component_rows.all()}
 
+    # Default / alternate, for components only: a finished good's recipe is picked on the run.
+    combo_attr = await _combo_attr_id(db)
+    roles: dict = {}
+    for item_boms in (await active_boms_by_item(db, component_item_ids)).values():
+        by_combo: dict = {}
+        for b in item_boms:
+            by_combo.setdefault(tuple(_bom_combo_value_ids(b, combo_attr)), []).append(b.id)
+        for ids in by_combo.values():
+            if len(ids) > 1:
+                roles.update({bid: "default" if bid == ids[0] else "alternate" for bid in ids})
+
     for b in boms:
+        b.recipe_role = roles.get(b.id)
         b.attribute_value_ids = bom_attr_map.get(b.id, [])
         b.operation_count = op_counts.get(b.id, 0)
         b.is_root = b.item_id not in component_item_ids
@@ -898,6 +910,70 @@ async def update_bom(
         bl.attribute_value_ids = [v.id for v in bl.attribute_values]
 
     return updated_bom
+
+
+async def _contains_itself(db: AsyncSession, bom_id: _uuid.UUID, combo_attr) -> bool:
+    """Whether exploding this BOM reaches it again — an endless order."""
+    seen: set = set()
+    level = {bom_id}
+    while level:
+        seen |= level
+        lines = [l for b in (await boms_with_lines(db, level)).values() for l in b.lines]
+        candidates = await active_boms_by_item(db, {l.item_id for l in lines})
+        picked = {
+            sub.id for l in lines
+            if (sub := pick_sub_bom(candidates.get(l.item_id), _line_combo_value_ids(l, combo_attr), combo_attr, l.sub_bom_id))
+        }
+        if bom_id in picked:
+            return True
+        level = picked - seen
+    return False
+
+
+@router.post("/boms/{bom_id}/set-default")
+async def set_default_bom(
+    bom_id: _uuid.UUID,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_permission('bom.edit')),
+):
+    """Make this the recipe orders use for its item (and combo) wherever a parent BOM
+    doesn't name its own. Orders already made keep theirs."""
+    bom = (await db.execute(
+        select(BOM).options(joinedload(BOM.item), selectinload(BOM.attribute_values)).where(BOM.id == bom_id)
+    )).scalars().first()
+    if not bom:
+        raise HTTPException(status_code=404, detail="BOM not found")
+    code, item_code = bom.code, bom.item_code
+    if not bom.active:
+        raise HTTPException(status_code=400, detail=f"BOM {code} is archived. Restore it before making it the default.")
+
+    combo_attr = await _combo_attr_id(db)
+    combo = _bom_combo_value_ids(bom, combo_attr)
+    before = next(b.code for b in (await active_boms_by_item(db, [bom.item_id]))[bom.item_id]
+                  if _bom_combo_value_ids(b, combo_attr) == combo)
+    # Archived ones too, or a restored BOM would come back as a second default.
+    for b in (await db.execute(
+        select(BOM).options(selectinload(BOM.attribute_values)).where(BOM.item_id == bom.item_id)
+    )).scalars():
+        if _bom_combo_value_ids(b, combo_attr) == combo:
+            b.is_default = b.id == bom.id
+    await db.flush()
+    if await _contains_itself(db, bom_id, combo_attr):
+        await db.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail=f"BOM {code} can't be the default: it uses {item_code} itself, directly or through a component, so orders would never end.",
+        )
+    await db.commit()
+
+    await audit_service.log_activity(
+        db, user_id=current_user.id, action="UPDATE", entity_type="BOM", entity_id=str(bom_id),
+        details=f"Made BOM {code} the default for {item_code}",
+        changes=audit_service.diff({"default_bom": before}, {"default_bom": code}),
+    )
+    await _sync_beam_ends(db, bom)
+    await manager.broadcast({"type": "BOM_UPDATE", "action": "UPDATE", "bom_id": str(bom_id), "code": code})
+    return {"status": "success", "code": code, "previous": before}
 
 
 async def _collect_bom_tree(db: AsyncSession, root_id: _uuid.UUID):

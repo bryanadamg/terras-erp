@@ -78,7 +78,7 @@ const subCaption: React.CSSProperties = {
 
 export default function BOMView({
     items, boms, locations, attributes, sizes, workCenters, operations, partners,
-    onCreateBOM, onUpdateBOM, onDeleteBOM, onRestoreBOM, onDeleteMultipleBOMs, onCreateItem, onUpdateItem, onSearchItem,
+    onCreateBOM, onUpdateBOM, onDeleteBOM, onRestoreBOM, onSetDefaultBOM, onDeleteMultipleBOMs, onCreateItem, onUpdateItem, onSearchItem,
     onUploadBOMPhoto, onUploadBOMDesign, onFetchBOMTree,
     companyProfile,
     initialCreateState, onClearInitialState,
@@ -793,6 +793,12 @@ export default function BOMView({
                                                     >
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                                                             <CodeChip code={bom.code} />
+                                                            {bom.recipe_role && (
+                                                                <span
+                                                                    style={toneChip(bom.recipe_role === 'default' ? 'green' : 'gray')}
+                                                                    title={t(`bom_role_${bom.recipe_role}_hint`)}
+                                                                >{t(`bom_role_${bom.recipe_role}`)}</span>
+                                                            )}
                                                         </div>
                                                     </td>
                                                     {/* Finished Good — item name */}
@@ -877,7 +883,7 @@ export default function BOMView({
             </div>
         </div>
 
-        {/* Row ⋯ menu: Edit / Restore / Delete or archive */}
+        {/* Row ⋯ menu: Edit / Restore / Set as default / Delete or archive */}
         {menuOpenId && (() => {
             const bom = boms.find((b: any) => String(b.id) === menuOpenId);
             if (!bom || !canManage) return null;
@@ -887,6 +893,17 @@ export default function BOMView({
                     items={[
                         { key: 'edit', label: 'Edit', icon: 'bi-pencil-square', hidden: !canEdit, onClick: () => { menuClose(); handleEditBOM(bom); } },
                         { key: 'restore', label: t('restore'), icon: 'bi-arrow-counterclockwise', hidden: !canEdit || bom.active, onClick: () => { menuClose(); onRestoreBOM(bom); } },
+                        {
+                            key: 'set-default', label: t('bom_set_default'), icon: 'bi-check2-circle',
+                            hidden: !canEdit || bom.recipe_role !== 'alternate',
+                            onClick: async () => {
+                                menuClose();
+                                if (!await onSetDefaultBOM(bom)) return;
+                                // Open rows show trees resolved with the old default: reopening refetches.
+                                setBomTreeCache({});
+                                setExpandedBOMRows({});
+                            },
+                        },
                         {
                             key: 'delete', icon: 'bi-trash', danger: true,
                             label: !bom.active || !canEdit ? t('delete') : canDelete ? t('delete_or_archive') : t('archive'),
