@@ -3,10 +3,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { Html5QrcodeScanner } from 'html5-qrcode';
 import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useIsMobile } from '@bryanadamg/terras-ui/components/MobileShell';
+import CameraScanner from './CameraScanner';
 import { XPLoading } from './xpTheme';
 import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
 import { ScreenHeader } from '../mobile/MobileShell';
@@ -113,7 +113,6 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
     // PC log target: the scanned WO (flat-list shape the log form reads) + its MO.
     const [logTarget, setLogTarget] = useState<{ mo: any; wo: any } | null>(null);
 
-    const scannerRef = useRef<Html5QrcodeScanner | null>(null);
     const scanLockRef = useRef(false);
     const inputRef = useRef<HTMLInputElement | null>(null);
     // A scanned Kartu Kerja used to go nowhere: nothing on this page had focus.
@@ -159,11 +158,9 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
         setError(null);
         setSeedCode(hit.code);
         if (hit.mode === 'wo') {
-            // Tear the camera down first: the WO screen opens its own once the
+            // Unmounts the camera first: the WO screen opens its own once the
             // data lands, and two live streams on one page fight for the device.
             setWoLoading(true);
-            await scannerRef.current?.clear().catch(() => {});
-            scannerRef.current = null;
             try {
                 if (isMobile) {
                     await loadWOData(hit.code);
@@ -184,49 +181,13 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
         setMode(hit.mode);
     }, [hasAnyPermission, loadWOData, isMobile, authFetch, router, onClose]);
 
-    // Camera runs only while no branch has taken over.
-    useEffect(() => {
-        if (mode || woLoading) return;
-        const timer = setTimeout(() => {
-            if (!document.getElementById('scan-dispatch-reader')) return;
-            const qrbox = (vw: number, vh: number) => {
-                const size = Math.max(180, Math.floor(Math.min(vw, vh) * 0.7));
-                return { width: size, height: size };
-            };
-            const scanner = new Html5QrcodeScanner('scan-dispatch-reader', {
-                fps: 10,
-                qrbox,
-                // Native BarcodeDetector (Android Chrome) beats the JS decoder;
-                // torch matters in a dark dye-house; continuous focus at 720p
-                // stops the library opening a blurry fixed-focus stream.
-                useBarCodeDetectorIfSupported: true,
-                showTorchButtonIfSupported: true,
-                videoConstraints: {
-                    facingMode: { ideal: 'environment' },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 },
-                    focusMode: 'continuous',
-                    advanced: [{ focusMode: 'continuous' } as any],
-                } as MediaTrackConstraints,
-            }, false);
-            scannerRef.current = scanner;
-            scanLockRef.current = false;
-            scanner.render(
-                (decodedText: string) => {
-                    if (scanLockRef.current) return;   // decoder repeats the same frame
-                    scanLockRef.current = true;
-                    route(decodedText).finally(() => {
-                        setTimeout(() => { scanLockRef.current = false; }, 900);
-                    });
-                },
-                () => {}
-            );
-        }, 100);
-        return () => {
-            clearTimeout(timer);
-            scannerRef.current?.clear().catch(() => {});
-        };
-    }, [mode, woLoading, route]);
+    const onDecode = (decoded: string) => {
+        if (scanLockRef.current) return;   // decoder repeats the same frame
+        scanLockRef.current = true;
+        route(decoded).finally(() => {
+            setTimeout(() => { scanLockRef.current = false; }, 900);
+        });
+    };
 
     const back = useCallback(() => {
         setMode(null);
@@ -273,7 +234,7 @@ export default function ScanDispatcher({ onClose }: { onClose: () => void }) {
 
                 <MobileCaption><i className="bi bi-camera-fill" aria-hidden="true" /> Scan</MobileCaption>
                 <MobileList style={{ padding: 12, marginBottom: 10 }}>
-                    <div id="scan-dispatch-reader" style={{ width: '100%' }} />
+                    <CameraScanner id="scan-dispatch-reader" onDecode={onDecode} />
                 </MobileList>
 
                 <MobileCaption><i className="bi bi-keyboard-fill" aria-hidden="true" /> Or type a code</MobileCaption>

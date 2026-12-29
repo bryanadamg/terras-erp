@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
+import CameraScanner from '../shared/CameraScanner';
 import { StatusChip } from '../shared/xpTheme';
 import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
 import { ScreenHeader } from './MobileShell';
@@ -64,7 +64,6 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
     const codeRef = useRef<HTMLInputElement | null>(null);
     useScannerFocus(codeRef);
     const [busy, setBusy] = useState(false);
-    const scannerRef = useRef<Html5QrcodeScanner | null>(null);
     const scanLockRef = useRef(false);
     // Latest pick list, readable from the scan callback without re-registering
     // the camera on every state change (which would tear the stream down between
@@ -167,51 +166,20 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
         resolveCode(initialCode);
     }, [initialCode, resolveCode]);
 
-    // Camera runs whenever a carton report is not on screen. Unlike the packing
+    // The camera is up whenever a carton report is not on screen. Unlike the packing
     // scanner it stays up while a pick list is open — that is the scan loop.
-    useEffect(() => {
-        if (unit) return;
-        const timer = setTimeout(() => {
-            const qrbox = (vw: number, vh: number) => {
-                const size = Math.floor(Math.min(vw, vh) * 0.7);
-                return { width: size, height: size };
-            };
-            const scanner = new Html5QrcodeScanner('pick-reader', {
-                fps: 10,
-                qrbox,
-                useBarCodeDetectorIfSupported: true,
-                showTorchButtonIfSupported: true,
-                videoConstraints: {
-                    facingMode: { ideal: 'environment' },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 },
-                    focusMode: 'continuous',
-                    advanced: [{ focusMode: 'continuous' } as any],
-                } as MediaTrackConstraints,
-            }, false);
-            scannerRef.current = scanner;
-            scanLockRef.current = false;
-            scanner.render(
-                (decodedText: string) => {
-                    // Without the lock the decoder fires the same frame several
-                    // times and the same carton posts two or three scans.
-                    if (scanLockRef.current) return;
-                    scanLockRef.current = true;
-                    resolveCode(decodedText).finally(() => {
-                        // 900ms is roughly how long it takes to move the phone off
-                        // one label and onto the next — short enough not to be felt,
-                        // long enough that the old label cannot re-trigger.
-                        setTimeout(() => { scanLockRef.current = false; }, 900);
-                    });
-                },
-                () => {}
-            );
-        }, 100);
-        return () => {
-            clearTimeout(timer);
-            scannerRef.current?.clear().catch(() => {});
-        };
-    }, [unit, resolveCode]);
+    const onDecode = (decodedText: string) => {
+        // Without the lock the decoder fires the same frame several
+        // times and the same carton posts two or three scans.
+        if (scanLockRef.current) return;
+        scanLockRef.current = true;
+        resolveCode(decodedText).finally(() => {
+            // 900ms is roughly how long it takes to move the phone off
+            // one label and onto the next — short enough not to be felt,
+            // long enough that the old label cannot re-trigger.
+            setTimeout(() => { scanLockRef.current = false; }, 900);
+        });
+    };
 
     const lines: any[] = pl?.lines || [];
     const cartons = useMemo(() => lines.filter((l: any) => l.batch_id), [lines]);
@@ -298,7 +266,7 @@ export default function PickScanView({ authFetch, initialCode, onClose }: { auth
                 <>
                     <MobileCaption><i className="bi bi-camera-fill" aria-hidden="true" /> {pl ? 'Scan cartons' : 'Scan'}</MobileCaption>
                     <MobileList style={{ padding: 12, opacity: busy ? 0.6 : 1 }}>
-                        <div id="pick-reader" style={{ width: '100%' }} />
+                        <CameraScanner id="pick-reader" onDecode={onDecode} />
                     </MobileList>
                     <MobileCaption><i className="bi bi-keyboard-fill" aria-hidden="true" /> Or type a code</MobileCaption>
                     <MobileList style={{ padding: 12 }}>

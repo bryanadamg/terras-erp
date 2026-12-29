@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
+import CameraScanner from '../shared/CameraScanner';
 import { StatusChip } from '../shared/xpTheme';
 import { field as xpInputBase } from '@bryanadamg/terras-ui/styles';
 import { toNum } from '../shared/format';
@@ -56,7 +56,6 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
     // USB scanner path: keep the code box focused whenever it is on screen.
     const codeRef = useRef<HTMLInputElement | null>(null);
     useScannerFocus(codeRef);
-    const scannerRef = useRef<Html5QrcodeScanner | null>(null);
     const scanLockRef = useRef(false);
 
     const [qty, setQty] = useState('');
@@ -140,47 +139,15 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
         resolveCode(initialCode);
     }, [initialCode, resolveCode]);
 
-    // Camera stays mounted only while nothing is resolved — same lifecycle as the
-    // WO scanner, so the stream is released as soon as a form takes over.
-    useEffect(() => {
-        if (po || unit) return;
-        const timer = setTimeout(() => {
-            const qrbox = (vw: number, vh: number) => {
-                const size = Math.floor(Math.min(vw, vh) * 0.7);
-                return { width: size, height: size };
-            };
-            const scanner = new Html5QrcodeScanner('packing-reader', {
-                fps: 10,
-                qrbox,
-                useBarCodeDetectorIfSupported: true,
-                showTorchButtonIfSupported: true,
-                videoConstraints: {
-                    facingMode: { ideal: 'environment' },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 },
-                    focusMode: 'continuous',
-                    advanced: [{ focusMode: 'continuous' } as any],
-                } as MediaTrackConstraints,
-            }, false);
-            scannerRef.current = scanner;
-            scanLockRef.current = false;
-            scanner.render(
-                (decodedText: string) => {
-                    if (scanLockRef.current) return;
-                    scanLockRef.current = true;
-                    resolveCode(decodedText).finally(() => {
-                        scanner.clear().catch(() => {});
-                        scanLockRef.current = false;
-                    });
-                },
-                () => {}
-            );
-        }, 100);
-        return () => {
-            clearTimeout(timer);
-            scannerRef.current?.clear().catch(() => {});
-        };
-    }, [po, unit, resolveCode]);
+    // The camera is up only while nothing is resolved, so the stream is released as
+    // soon as a form takes over. A code that resolves to nothing leaves it running.
+    const onDecode = (decodedText: string) => {
+        if (scanLockRef.current) return;
+        scanLockRef.current = true;
+        resolveCode(decodedText).finally(() => {
+            setTimeout(() => { scanLockRef.current = false; }, 900);
+        });
+    };
 
     useEffect(() => {
         (async () => {
@@ -377,7 +344,7 @@ export default function PackingScanView({ authFetch, initialCode, onClose }: { a
                 <>
                     <MobileCaption>Scan</MobileCaption>
                     <MobileList style={{ padding: 12, marginBottom: 10 }}>
-                        <div id="packing-reader" style={{ width: '100%' }} />
+                        <CameraScanner id="packing-reader" onDecode={onDecode} />
                     </MobileList>
                     <MobileCaption>Or type a code</MobileCaption>
                     <MobileList style={{ padding: 12 }}>
