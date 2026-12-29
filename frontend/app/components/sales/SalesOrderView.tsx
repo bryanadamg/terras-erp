@@ -1399,7 +1399,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
       setExporting(true);
       try {
           const res = await authFetch(`${API_BASE}/sales-orders/export?${soQuery(1, { uncapped: true })}&tz=${encodeURIComponent(timezone)}`);
-          if (!res.ok) { showToast('Export failed', 'danger'); return; }
+          if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
           await saveResponse(res, 'sales-orders.xlsx');
       } finally { setExporting(false); }
   };

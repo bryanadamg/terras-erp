@@ -46,6 +46,7 @@ import { SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import { qtyFmt } from '../shared/format';
 import { STATIC_BASE } from '../shared/apiBase';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import { errorDetail } from '../shared/apiError';
 
 // Machine output is weighed to the gram, so this report alone runs at 3dp.
 const fmtQty = qtyFmt(3);
@@ -595,7 +596,7 @@ export default function MachineOutputReportView() {
                     }),
                 }),
             });
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, `${name}-output.xlsx`);
         } finally {
             setExporting(false);

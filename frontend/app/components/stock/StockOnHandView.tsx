@@ -24,6 +24,7 @@ import { formatAlt, altPerUnit } from '../shared/altUnit';
 import { lvThSticky, lvZebra, Dash, ResizableTable } from '../shared/listViewTheme';
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail } from '../shared/apiError';
 
 const STOCK_PAGE_SIZE = 50;
 
@@ -137,7 +138,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
         try {
             const res = await authFetch(`${apiBase}/stock/balances/rebuild`, { method: 'POST' });
             if (res.ok) { showToast('Stock balances rebuilt from ledger', 'success'); reload(); }
-            else { showToast(`Rebuild failed (HTTP ${res.status})`, 'danger'); }
+            else { showToast(await errorDetail(res, 'Rebuild failed'), 'danger'); }
         } catch { showToast('Rebuild failed — network error', 'danger'); }
         finally { setRebuilding(false); }
     };
@@ -583,7 +584,7 @@ export default function StockOnHandView({ locations, attributes, categories, ite
         setExporting(true);
         try {
             const res = await authFetch(`${apiBase}/stock/balance/export?${sp}`);
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, 'stock-on-hand.xlsx');
         } finally {
             setExporting(false);

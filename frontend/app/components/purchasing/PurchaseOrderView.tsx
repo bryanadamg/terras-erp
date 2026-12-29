@@ -90,7 +90,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       try {
           const p = listParams(); p.set('tz', timezone);
           const res = await authFetch(`${API_BASE}/purchase-orders/report/lines/export?${p.toString()}`);
-          if (!res.ok) { showToast('Export failed', 'error'); return; }
+          if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'error'); return; }
           await saveResponse(res, 'purchase-order-lines.xlsx');
       } finally { setListBusy(false); }
   };
@@ -98,7 +98,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       setListBusy(true);
       try {
           const res = await authFetch(`${API_BASE}/purchase-orders/report/lines?${listParams().toString()}`);
-          if (!res.ok) { showToast('Could not load orders to print', 'error'); return; }
+          if (!res.ok) { showToast(await errorDetail(res, 'Could not load orders to print'), 'error'); return; }
           const body = await res.json();
           setListPrint({ rows: body.items || [], amount: body.amount || 0 });
       } finally { setListBusy(false); }

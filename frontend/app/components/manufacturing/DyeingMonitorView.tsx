@@ -26,6 +26,7 @@ import { saveResponse } from '../shared/download';
 import { useTimezone } from '../../context/TimezoneContext';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail } from '../shared/apiError';
 
 const AMBER = familyColor('amber');
 const COLS = 14;
@@ -128,7 +129,7 @@ export default function DyeingMonitorView() {
             if (endDate) p.set('end_date', endDate);
             if (search) p.set('search', search);
             const res = await authFetch(`${API_BASE}/dyeing/monitor/export?${p.toString()}`);
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, 'dyeing-monitor.xlsx');
         } finally {
             setExporting(false);
