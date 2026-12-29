@@ -56,14 +56,6 @@ async def _get_wc(db: AsyncSession, wc_id: str) -> WorkCenter:
     return wc
 
 
-async def _run_actual_kg(db: AsyncSession, run: WeavingRun) -> float:
-    if run.actual_qty_override is not None:
-        return float(run.actual_qty_override)
-    return await weaving_service.sum_actual_kg(
-        db, run.work_center_id, run.mo_id, run.start_date, run.end_date
-    )
-
-
 async def _pauses_by_run(db: AsyncSession, run_ids) -> dict:
     """Pause intervals keyed by run id, in one query for the whole grid."""
     ids = list(run_ids)
@@ -691,7 +683,7 @@ async def weaving_monitor(
 
     # Actuals once per run, then reused by both the per-run metrics and the
     # projection rollup below.
-    actuals = {run.id: await _run_actual_kg(db, run) for run in all_active_runs}
+    actuals = await weaving_service.sum_actual_kg(db, all_active_runs)
     pauses_by_run = await _pauses_by_run(db, [r.id for r in all_active_runs])
     projections = await _project_runs(db, all_active_runs, today, actuals)
 
@@ -892,9 +884,8 @@ async def id_national_holidays(
 
 # ── Performance report ───────────────────────────────────────────────────────
 
-async def _run_payload(db: AsyncSession, run: WeavingRun, weekdays, holidays, today: date,
-                       projection: Optional[dict] = None, pauses=None) -> dict:
-    actual = await _run_actual_kg(db, run)
+def _run_payload(run: WeavingRun, actual: float, weekdays, holidays, today: date,
+                 projection: Optional[dict] = None, pauses=None) -> dict:
     metrics = weaving_service.compute_run_metrics(
         run, actual, weekdays, holidays, today, pauses=pauses)
     mo = run.mo
@@ -965,18 +956,19 @@ async def work_center_performance(
     # Every active run, not the newest one: a loom carries one run per WO. PAUSED ones
     # belong here — the modal is where they get resumed.
     active = [r for r in runs if r.status in ACTIVE_RUN_STATUSES]
-    projections = await _project_runs(db, active, today)
+    actuals = await weaving_service.sum_actual_kg(db, runs)
+    projections = await _project_runs(db, active, today, actuals)
     pauses_by_run = await _pauses_by_run(db, [r.id for r in runs])
     active_payloads = [
-        await _run_payload(db, r, weekdays, holidays, today, projections.get(r.id),
-                           pauses_by_run.get(r.id, []))
+        _run_payload(r, actuals[r.id], weekdays, holidays, today, projections.get(r.id),
+                     pauses_by_run.get(r.id, []))
         for r in active
     ]
     active_ids = {r.id for r in active}
 
     history = [
-        await _run_payload(db, r, weekdays, holidays, today,
-                           pauses=pauses_by_run.get(r.id, []))
+        _run_payload(r, actuals[r.id], weekdays, holidays, today,
+                     pauses=pauses_by_run.get(r.id, []))
         for r in runs if r.id not in active_ids
     ]
 
@@ -1014,7 +1006,7 @@ def _target_qty(mo, wo) -> Optional[float]:
     return float(mo.qty) if mo else None
 
 
-async def _project_runs(db: AsyncSession, runs: list, today: date, actual_by_run: Optional[dict] = None) -> dict:
+async def _project_runs(db: AsyncSession, runs: list, today: date, actual_by_run: dict) -> dict:
     """Completion projection for each of `runs`, keyed by run id.
 
     Three dates, which is the whole ask: the WO's promised end date (entered when the
@@ -1086,20 +1078,17 @@ async def _project_runs(db: AsyncSession, runs: list, today: date, actual_by_run
         )).scalars().all()
     } if wo_ids else {}
 
-    # Per-run metrics first (actuals reuse the caller's cache when it already has
-    # them — the monitor grid computes actual_kg for every card anyway).
-    cache = dict(actual_by_run or {})
+    # Per-run metrics first. The caller already has the actuals of its own runs, so
+    # only the sibling runs on other looms are left to sum.
+    actuals = {**actual_by_run, **await weaving_service.sum_actual_kg(
+        db, [r for r in all_runs.values() if r.id not in actual_by_run])}
     metrics: dict = {}
     for run in all_runs.values():
         wc = wcs.get(run.work_center_id)
         weekdays = (wc.working_weekdays if wc and wc.working_weekdays else DEFAULT_WEEKDAYS)
         holidays = hol_by_wc.get(run.work_center_id, [])
-        actual = cache.get(run.id)
-        if actual is None:
-            actual = await _run_actual_kg(db, run)
-            cache[run.id] = actual
         metrics[run.id] = (weaving_service.compute_run_metrics(
-            run, actual, weekdays, holidays, today, pauses=pauses_by_run.get(run.id, [])),
+            run, actuals[run.id], weekdays, holidays, today, pauses=pauses_by_run.get(run.id, [])),
             weekdays, holidays, wc)
 
     # Roll the per-run numbers up per WO once, then hand the same rollup to every run

@@ -25,13 +25,12 @@ per change of date, whatever the hour. Not UTC days, and not 07:00 shift days.
 from datetime import date, timedelta
 from typing import Optional
 
-from sqlalchemy import select, func
+from sqlalchemy import Date, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.plant_day import PLANT_ZONE, plant_today
+from app.core.plant_day import plant_time, plant_today
 from app.models.manufacturing import MOCompletion
 from app.models.weaving import WeavingRun, WeavingRunPause
-from app.services.xlsx_service import utc_day_filter
 
 MINUTES_PER_DAY = 24 * 60
 _MAX_PROJECT_DAYS = 3650  # 10y guard against runaway walks
@@ -284,19 +283,31 @@ async def audit_and_broadcast_stops(db: AsyncSession, user_id, runs: list, reaso
 
 # ── Actual output ────────────────────────────────────────────────────────────
 
-async def sum_actual_kg(db: AsyncSession, work_center_id, mo_id, start_date: date, end_date: Optional[date]) -> float:
-    """Sum logged MOCompletion qty on this machine, for this MO, within the run window.
+async def sum_actual_kg(db: AsyncSession, runs: list) -> dict:
+    """{run id: kg} for all of `runs` in one query: the run's override when one is set,
+    else the MOCompletion qty logged on its machine, for its MO, within its window.
 
     The window is whole days at the mill; `created_at` is naive UTC."""
-    q = (
-        select(func.coalesce(func.sum(MOCompletion.qty_completed), 0))
-        .where(MOCompletion.work_center_id == work_center_id)
-        .where(MOCompletion.mo_id == mo_id)
-        .where(MOCompletion.rejected == False)  # noqa: E712
-        .where(*utc_day_filter(MOCompletion.created_at, start_date, end_date, PLANT_ZONE))
-    )
-    result = await db.execute(q)
-    return float(result.scalar() or 0)
+    if not runs:
+        return {}
+    day = cast(plant_time(MOCompletion.created_at), Date)
+    rows = (await db.execute(
+        select(WeavingRun.id, func.sum(MOCompletion.qty_completed))
+        .join(MOCompletion, and_(
+            MOCompletion.work_center_id == WeavingRun.work_center_id,
+            MOCompletion.mo_id == WeavingRun.mo_id,
+            MOCompletion.rejected == False,  # noqa: E712
+            day >= WeavingRun.start_date,
+            or_(WeavingRun.end_date.is_(None), day <= WeavingRun.end_date),
+        ))
+        .where(WeavingRun.id.in_([r.id for r in runs]))
+        .group_by(WeavingRun.id)
+    )).all()
+    logged = {run_id: float(kg) for run_id, kg in rows}
+    return {
+        r.id: float(r.actual_qty_override) if r.actual_qty_override is not None else logged.get(r.id, 0.0)
+        for r in runs
+    }
 
 
 # ── Run metrics ──────────────────────────────────────────────────────────────

@@ -399,6 +399,7 @@ def test_actual_kg_counts_whole_jakarta_days(client, auth_headers, async_db_sess
     from datetime import datetime
     from app.models.manufacturing import MOCompletion
     from app.models.routing import WorkCenter
+    from app.models.weaving import WeavingRun
     from tests.test_dyeing_output_lot import _setup_dyeing_wo
 
     mo_id, _wo_id, _runs = _setup_dyeing_wo(client, auth_headers, async_db_session, runs=0)
@@ -415,7 +416,17 @@ def test_actual_kg_counts_whole_jakarta_days(client, auth_headers, async_db_sess
             async_db_session.add(MOCompletion(mo_id=_uuid.UUID(mo_id), work_center_id=wc.id,
                                               qty_completed=kg, created_at=utc))
         await async_db_session.flush()
-        return await weaving_service.sum_actual_kg(
-            async_db_session, wc.id, _uuid.UUID(mo_id), date(2026, 3, 2), date(2026, 3, 3))
+        runs = [WeavingRun(work_center_id=wc.id, mo_id=_uuid.UUID(mo_id), lines=2, rate_per_line_g_min=5,
+                           target_efficiency_pct=50, start_date=date(2026, 3, 2), **kw) for kw in (
+            {"end_date": date(2026, 3, 3)},
+            {},                                                          # still running
+            {"end_date": date(2026, 3, 3), "actual_qty_override": 99},
+        )]
+        nothing_logged = WeavingRun(work_center_id=wc.id, mo_id=_uuid.UUID(mo_id), lines=2, rate_per_line_g_min=5,
+                                    target_efficiency_pct=50, start_date=date(2026, 4, 1))
+        runs.append(nothing_logged)
+        async_db_session.add_all(runs); await async_db_session.flush()
+        kg = await weaving_service.sum_actual_kg(async_db_session, runs)
+        return [kg[r.id] for r in runs]
 
-    assert client.portal.call(_total) == 6
+    assert client.portal.call(_total) == [6, 14, 99, 0]
