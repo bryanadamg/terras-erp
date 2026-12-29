@@ -26,6 +26,7 @@ import { lvThSticky, lvTdRuled, lvZebra, ResizableTable, Dash } from '../shared/
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
 import UIWindow from '@bryanadamg/terras-ui/components/Window';
+import { errorDetail } from '../shared/apiError';
 
 const PurchaseReportPrintModal = dynamic(() => import('./PurchaseReportPrintModal'), { ssr: false });
 
@@ -88,7 +89,7 @@ export default function PurchaseReportView() {
             const p = new URLSearchParams(params);
             p.set('tz', timezone);
             const res = await authFetch(`${API_BASE}/purchase-orders/report/${kind}/export?${p.toString()}`);
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, kind === 'lines' ? 'purchase-order-lines.xlsx' : 'goods-received.xlsx');
         } finally {
             setExporting(false);

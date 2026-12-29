@@ -248,10 +248,11 @@ export default function RoutingView({ workCenters, operations, locations, loadin
   const createValid = !!newWorkCenter.code.trim() && !!newWorkCenter.name.trim()
       && (newWorkCenter.node_type === 'TYPE' || !!newWorkCenter.parent_id);
 
-  const handleCreateWC = (e: React.FormEvent) => {
+  // Forms close only once the server accepted them, so a refused save keeps the input.
+  const handleCreateWC = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!createValid) return;
-      onCreateWorkCenter({
+      const ok = await onCreateWorkCenter({
           ...newWorkCenter,
           center_type: effectiveNewType,
           // Containers keep locations too — machines under them inherit these.
@@ -262,6 +263,7 @@ export default function RoutingView({ workCenters, operations, locations, loadin
           node_type: newWorkCenter.node_type,
           beam_slots: beamSlots(newWorkCenter.beam_slots),
       });
+      if (!ok) return;
       setNewWorkCenter({ ...emptyWC });
       setIsCreateWCOpen(false);
   };
@@ -274,11 +276,11 @@ export default function RoutingView({ workCenters, operations, locations, loadin
       });
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!editingWC) return;
       const level = nodeTypeOf(editingWC);
-      onUpdateWorkCenter(editingWC.id, {
+      const ok = await onUpdateWorkCenter(editingWC.id, {
           code: editingWC.code,
           name: editingWC.name,
           description: editingWC.description,
@@ -291,13 +293,12 @@ export default function RoutingView({ workCenters, operations, locations, loadin
           node_type: level,
           beam_slots: beamSlots(editingWC.beam_slots),
       });
-      setEditingWC(null);
+      if (ok) setEditingWC(null);
   };
 
-  const handleCreateOp = (e: React.FormEvent) => {
+  const handleCreateOp = async (e: React.FormEvent) => {
       e.preventDefault();
-      onCreateOperation(newOperation);
-      setNewOperation({ code: '', name: '' });
+      if (await onCreateOperation(newOperation)) setNewOperation({ code: '', name: '' });
   };
 
   const hasChildren = (gid: string) => wcList.some((w: any) => String(w.parent_id) === String(gid));

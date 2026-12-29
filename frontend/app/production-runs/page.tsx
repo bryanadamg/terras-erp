@@ -9,6 +9,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import { useIsMobile } from '@bryanadamg/terras-ui/components/MobileShell';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 export default function ProductionRunsPage() {
     const {
@@ -162,6 +163,7 @@ export default function ProductionRunsPage() {
     const handleUpdateWOStatus = async (id: string, status: string) => {
         const res = await authFetch(`${API_BASE}/work-orders/${id}/status?status=${encodeURIComponent(status)}`, { method: 'PUT' });
         if (res.ok) refreshManufacturing();
+        else showToast(await errorDetail(res, 'Could not change the work order status'), 'danger');
         return res;
     };
 

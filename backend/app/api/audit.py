@@ -5,7 +5,7 @@ from app.db.session import get_db
 from app.models.audit import AuditLog
 from app.models.auth import User
 from app.schemas import AuditLogResponse
-from app.api.auth import get_current_user, user_has_permission, require_permission
+from app.api.auth import get_current_user, permission_error, user_has_permission, require_permission
 from app.core.pagination import PageParams, PageWindow
 from typing import Optional
 
@@ -26,7 +26,7 @@ def get_audit_logs(
     # have access to. Browsing the full unscoped audit trail (the Audit Logs
     # page) needs audit_log.view, the same grant that page's nav entry checks.
     if not (entity_type and entity_id) and not user_has_permission(current_user, 'audit_log.view'):
-        raise HTTPException(status_code=403, detail="Missing permission: audit_log.view")
+        raise permission_error(current_user, 'audit_log.view')
 
     query = db.query(AuditLog)
 

@@ -27,7 +27,7 @@ from app.models.bom import BOM, BOMSize
 from app.models.stock_balance import StockBalance
 from app.models.routing import WorkCenter
 from app.models.uom import UOM, UOMFactor
-from app.api.auth import require_permission, require_any_permission, user_has_permission
+from app.api.auth import require_permission, require_any_permission, permission_error, user_has_permission
 from app.api.sales import line_size_measurement
 from app.api.batches import _require_lot_scope
 from app.models.auth import User
@@ -841,14 +841,14 @@ async def update_packing_order(
     closing = payload.status == "COMPLETED" or (
         po.status == "COMPLETED" and payload.status is not None and payload.status != "COMPLETED")
     if closing and not user_has_permission(current_user, 'packing_order.close'):
-        raise HTTPException(status_code=403, detail="Missing permission: packing_order.close")
+        raise permission_error(current_user, 'packing_order.close')
     if not user_has_permission(current_user, 'packing_order.edit'):
         allowed = set(PACKER_FIELDS) if user_has_permission(current_user, 'packing_order.log') else set()
         if closing:
             allowed.add("status")
         extra = set(payload.model_dump(exclude_none=True)) - allowed
         if extra:
-            raise HTTPException(status_code=403, detail="Missing permission: packing_order.edit")
+            raise permission_error(current_user, 'packing_order.edit')
     # DELIVERED is derived from packed qty (below), never stated by a caller.
     if payload.status is not None and payload.status not in PUT_STATUSES:
         raise HTTPException(status_code=400, detail=f"Status must be one of {', '.join(PUT_STATUSES)}")

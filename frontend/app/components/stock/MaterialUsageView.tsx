@@ -18,6 +18,7 @@ import TreeSelect, { buildCategoryTree, expandCategoryFilterValue, buildLocation
 import { ExcelButton } from '../shared/ExportExcelButton';
 import { STATIC_BASE } from '../shared/apiBase';
 import { qtyFmt } from '../shared/format';
+import { errorDetail } from '../shared/apiError';
 
 // Material Usage: per item, stock / open PO / open-MO requirement as of now, and
 // what production used in the picked month. Self-fetches /stock/material-usage.
@@ -99,7 +100,7 @@ export default function MaterialUsageView() {
         setExporting(true);
         try {
             const res = await authFetch(`${API_BASE}/stock/material-usage/export?${params}`);
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, `material-usage-${month}.xlsx`);
         } finally {
             setExporting(false);

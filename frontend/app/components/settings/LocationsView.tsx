@@ -8,6 +8,7 @@ import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { SkeletonValue } from '@bryanadamg/terras-ui/components/Skeleton';
 import { XPActionButton } from '../shared/xpTheme';
+import { errorDetail, isTaken } from '../shared/apiError';
 import {
   ColumnPanes, ColumnPane, ColumnAddBar, ColumnInput, ColumnRenameRow, ColumnRow, ColumnCount,
   ColumnEmpty, ColumnSkeleton, ColumnStatusBar,
@@ -95,14 +96,15 @@ export default function LocationsView({
     setSaving(true);
     try {
       const res = await onCreateLocation({ code, name, parent_id: parent?.id ?? null });
-      if (res && res.status === 400 && adding.level === 0) {
+      const detail = res && !res.ok ? await errorDetail(res, `Failed to add ${['store', 'zone', 'bin'][adding.level]}`) : '';
+      if (isTaken(detail) && adding.level === 0) {
         showToast(`Code "${code}" already exists`, 'warning');
         setAdding({ ...adding, code: ensureUniqueCode(code.replace(/-\d+$/, '')) });
       } else if (res && res.ok) {
         showToast(`${['Store', 'Zone', 'Bin'][adding.level]} added`, 'success');
         setAdding({ ...adding, code: '', name: '' }); // stay open: bins are usually added in runs
       } else {
-        showToast(`Failed to add ${['store', 'zone', 'bin'][adding.level]}`, 'danger');
+        showToast(detail || 'No answer from the server', 'danger');
       }
     } finally { setSaving(false); }
   };
@@ -127,10 +129,7 @@ export default function LocationsView({
     if (name === cur.name && (!code || code === cur.code)) return;
     const res = onUpdateLocation ? await onUpdateLocation(r.id, code && code !== cur.code ? { name, code } : { name }) : null;
     if (res && res.ok) showToast(code && code !== cur.code ? `Renamed — code now ${code}` : 'Renamed', 'success');
-    else if (res && res.status === 400) {
-      const detail = await res.json().then((d: any) => d?.detail).catch(() => null);
-      showToast(detail || 'Cannot rename system stores', 'warning');
-    }
+    else if (res) showToast(await errorDetail(res, 'Could not rename the location'), 'warning');
   };
 
   const handleDelete = async (loc: any) => {
@@ -145,7 +144,11 @@ export default function LocationsView({
   const toggleQuarantine = async (loc: any) => {
     if (!onUpdateLocation) return;
     const next = !loc.is_quarantine;
-    await onUpdateLocation(loc.id, { is_quarantine: next });
+    const res = await onUpdateLocation(loc.id, { is_quarantine: next });
+    if (!res?.ok) {
+      showToast(res ? await errorDetail(res, 'Could not change the quarantine flag') : 'No answer from the server', 'danger');
+      return;
+    }
     showToast(next ? `${loc.name} is now a quarantine hold area` : `${loc.name} is no longer a quarantine hold area`, 'success');
   };
 
@@ -154,14 +157,15 @@ export default function LocationsView({
   const onDragEnd = () => { setDraggingId(null); setDragOverId(null); };
   const onZoneDragOver = (e: React.DragEvent, zoneId: string) => { if (!draggingId) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (dragOverId !== zoneId) setDragOverId(zoneId); };
   const onZoneDragLeave = (zoneId: string) => setDragOverId(prev => (prev === zoneId ? null : prev));
-  const onZoneDrop = (e: React.DragEvent, zoneId: string) => {
+  const onZoneDrop = async (e: React.DragEvent, zoneId: string) => {
     e.preventDefault();
     const id = draggingId || e.dataTransfer.getData('text/plain');
     setDraggingId(null); setDragOverId(null);
     if (!id || !onUpdateLocation) return;
     const loc = byId.get(id);
     if (!loc || loc.parent_id === zoneId || loc.id === zoneId) return;
-    onUpdateLocation(id, { parent_id: zoneId });
+    const res = await onUpdateLocation(id, { parent_id: zoneId });
+    if (res && !res.ok) showToast(await errorDetail(res, `Could not move ${loc.name}`), 'danger');
   };
 
   // ---------- row pieces ----------

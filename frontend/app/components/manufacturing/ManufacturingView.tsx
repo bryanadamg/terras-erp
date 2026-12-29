@@ -18,6 +18,7 @@ import { viewShellStyle } from '../shared/shellTheme';
 import { API_BASE } from '../shared/apiBase';
 import { TintCard } from '../shared/RequestDetailPanel';
 import { useBomSearch, bomToOption } from '../shared/useEntitySearch';
+import { errorDetail, isTaken } from '../shared/apiError';
 
 export default function ManufacturingView({
     items,
@@ -346,7 +347,8 @@ export default function ManufacturingView({
           };
 
           const res = await onCreateMO(payload);
-          if (res && res.status === 400) {
+          const detail = res && !res.ok ? await errorDetail(res, 'Failed to create Manufacturing Order') : '';
+          if (isTaken(detail)) {
               const baseMatch = newWO.code.match(/^(.*)-\d+$/);
               const base = baseMatch ? baseMatch[1] : newWO.code;
               const suggestedCode = await fetchAvailableCode(base);
@@ -362,8 +364,6 @@ export default function ManufacturingView({
               setNewWO({ code: '', bom_id: '', location_code: '', source_location_code: '', qty: 1.0, target_start_date: '', target_end_date: '', sales_order_id: '', bom_size_id: '', create_nested: true });
               setIsCreateOpen(false);
           } else {
-              let detail = 'Failed to create Manufacturing Order';
-              try { const body = await res.json(); if (body.detail) detail = body.detail; } catch {}
               showToast(detail, 'danger');
           }
       } finally {

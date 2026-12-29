@@ -37,6 +37,7 @@ import { pickedValueOf, searchColors } from '../shared/colorSearch';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail, isTaken, nextCode } from '../shared/apiError';
 
 // One width per column, in render order, and the ONLY place they are declared —
 // the <colgroup> below feeds them to both themes at once (the modern one used to
@@ -183,7 +184,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       showToast('Stock released back to the free pool', 'success');
       refreshSalesOrders?.();
     } else {
-      showToast('Could not release the reservation', 'danger');
+      showToast(await errorDetail(res, 'Could not release the reservation'), 'danger');
     }
   };
 
@@ -985,13 +986,9 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       }
 
       const res = await onCreateSO(payload);
-      if (res && res.status === 400) {
-          let basePO = newSO.po_number;
-          const baseMatch = basePO.match(/^(.*)-(\d+)$/);
-          if (baseMatch) basePO = baseMatch[1];
-          let counter = 1;
-          let suggestedPO = `${basePO}-${counter}`;
-          while (salesOrders.some((s: any) => s.po_number === suggestedPO)) { counter++; suggestedPO = `${basePO}-${counter}`; }
+      const detail = res && !res.ok ? await errorDetail(res, 'Failed to create the sales order') : '';
+      if (isTaken(detail)) {
+          const suggestedPO = nextCode(newSO.po_number, c => salesOrders.some((s: any) => s.po_number === c));
           showToast(`PO# "${newSO.po_number}" already exists. Suggesting: ${suggestedPO}`, 'warning');
           setNewSO({ ...newSO, po_number: suggestedPO });
       } else if (res && res.ok) {
@@ -999,6 +996,8 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
           setLastDeliveryDates({ due_date: '', internal_confirmation_date: '' });
           setIsCreateOpen(false);
           showToast('Sales Order created successfully', 'success');
+      } else if (res) {
+          showToast(detail, 'danger');
       }
   };
 
@@ -1400,7 +1399,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
       setExporting(true);
       try {
           const res = await authFetch(`${API_BASE}/sales-orders/export?${soQuery(1, { uncapped: true })}&tz=${encodeURIComponent(timezone)}`);
-          if (!res.ok) { showToast('Export failed', 'danger'); return; }
+          if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
           await saveResponse(res, 'sales-orders.xlsx');
       } finally { setExporting(false); }
   };

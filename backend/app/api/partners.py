@@ -8,9 +8,10 @@ from app.models.partner import Partner
 from app.models.audit import AuditLog
 from app.services import audit_service
 from app.core.ws_manager import broadcast_sync
-from app.api.auth import get_current_user, user_has_permission
+from app.api.auth import get_current_user, permission_error, user_has_permission
 from app.core.pagination import PageParams, PageWindow
 from app.models.auth import User
+from app.services.usage_service import as_usage, usage_counts
 from typing import Optional
 import uuid
 
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/partners", tags=["partners"])
 def create_partner(payload: PartnerCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     required = 'customer.create' if str(payload.type).upper().endswith('CUSTOMER') else 'supplier.create'
     if not user_has_permission(current_user, required):
-        raise HTTPException(status_code=403, detail=f"Missing permission: {required}")
+        raise permission_error(current_user, required)
     partner = Partner(
         name=payload.name,
         address=payload.address,
@@ -119,7 +120,7 @@ def update_partner(partner_id: uuid.UUID, payload: PartnerUpdate, db: Session = 
 
     required = 'customer.edit' if str(partner.type).upper().endswith('CUSTOMER') else 'supplier.edit'
     if not user_has_permission(current_user, required):
-        raise HTTPException(status_code=403, detail=f"Missing permission: {required}")
+        raise permission_error(current_user, required)
 
     # The form re-sends every field; only what moved is audited, and a save that
     # moved nothing leaves no row.
@@ -145,7 +146,7 @@ def delete_partner(partner_id: uuid.UUID, db: Session = Depends(get_db), current
 
     required = 'customer.delete' if str(partner.type).upper().endswith('CUSTOMER') else 'supplier.delete'
     if not user_has_permission(current_user, required):
-        raise HTTPException(status_code=403, detail=f"Missing permission: {required}")
+        raise permission_error(current_user, required)
 
     try:
         db.add(AuditLog(
@@ -160,5 +161,6 @@ def delete_partner(partner_id: uuid.UUID, db: Session = Depends(get_db), current
         broadcast_sync({"type": "MASTER_DATA_UPDATE", "domain": "partners"})
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail=f"Cannot delete '{partner.name}': they are referenced by existing records")
+        listed = ", ".join(f"{u['count']} {u['label']}" for u in as_usage(usage_counts(db, "partners.id", [partner_id])))
+        raise HTTPException(status_code=409, detail=f"Cannot delete '{partner.name}': still used by {listed or 'existing records'}")
     return {"status": "success"}

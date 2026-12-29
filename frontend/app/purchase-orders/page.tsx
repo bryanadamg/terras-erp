@@ -6,6 +6,7 @@ import { useToast } from '../components/shared/Toast';
 import { useConfirm } from '../context/ConfirmContext';
 import { usePurchasableItemSearch } from '../components/shared/useEntitySearch';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 export default function PurchaseOrdersPage() {
     const { items, attributes, purchaseOrders, partners, locations, companyProfile, refreshPurchaseOrders, authFetch } = useData();
@@ -46,7 +47,7 @@ export default function PurchaseOrdersPage() {
                     method: 'POST',
                     body: fd,
                 });
-                if (!up.ok) showToast('Goods received, but delivery note upload failed', 'error');
+                if (!up.ok) showToast(`Goods received, but not the delivery note: ${await errorDetail(up, 'upload failed')}`, 'error');
             }
         }
         showToast('Goods received into stock', 'success');

@@ -21,6 +21,7 @@ import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import UIWindow, { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import { API_BASE } from '../shared/apiBase';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail } from '../shared/apiError';
 
 const PARTNERS_PAGE_SIZE = 25;
 
@@ -38,15 +39,6 @@ interface Partner {
 
 interface PartnersViewProps {
     type: 'CUSTOMER' | 'SUPPLIER';
-}
-
-/** The server's `detail` (403 missing permission, 409 still referenced) or the bare status. */
-async function errorDetail(res: Response): Promise<string> {
-    try {
-        const body = await res.json();
-        if (typeof body?.detail === 'string') return body.detail;
-    } catch { /* non-JSON body */ }
-    return `HTTP ${res.status}`;
 }
 
 export default function PartnersView({ type }: PartnersViewProps) {
@@ -91,7 +83,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
                 ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
             });
             if (res.ok) return true;
-            showToast(await errorDetail(res), 'danger');
+            showToast(await errorDetail(res, `Could not save the ${noun}`), 'danger');
         } catch {
             showToast(`Network error saving ${noun}`, 'danger');
         }
@@ -136,11 +128,14 @@ export default function PartnersView({ type }: PartnersViewProps) {
         const results = await Promise.allSettled(
             ids.map(id => authFetch(`${API_BASE}/partners/${id}`, { method: 'DELETE' })),
         );
-        const failed = results.filter(r => r.status === 'rejected' || !r.value.ok).length;
+        const bad = results.filter(r => r.status === 'rejected' || !r.value.ok);
+        const failed = bad.length;
+        const first = bad[0];
+        const why = first?.status === 'fulfilled' ? await errorDetail(first.value, 'refused') : 'network error';
         const succeeded = ids.length - failed;
         if (failed === 0) showToast(`${succeeded} ${noun}${succeeded !== 1 ? 's' : ''} deleted`, 'success');
-        else if (succeeded > 0) showToast(`${succeeded} deleted, ${failed} could not be removed — linked records exist`, 'warning');
-        else showToast(`Could not delete ${noun}s — they have linked records`, 'danger');
+        else if (succeeded > 0) showToast(`${succeeded} deleted, ${failed} could not be removed: ${why}`, 'warning');
+        else showToast(why, 'danger');
         afterMutation();
     };
 

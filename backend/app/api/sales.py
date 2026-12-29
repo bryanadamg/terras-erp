@@ -28,7 +28,7 @@ from app.models.pick_list import PickList
 from app.models.shipment import Shipment
 from app.models.reservation import StockReservation
 from app.models.item import Item as ItemModel
-from app.api.auth import require_permission, require_any_permission, user_has_permission
+from app.api.auth import require_permission, require_any_permission, permission_error, user_has_permission
 from app.models.auth import User
 from app.services import audit_service, kpi_service, mo_variant_service, netting_service, packing_service, so_fulfilment_service, stock_service
 from app.core.ws_manager import manager
@@ -377,14 +377,9 @@ async def create_sales_order(payload: SalesOrderCreate, db: AsyncSession = Depen
             db.add(db_line)
 
         await db.commit()
-    except HTTPException:
-        raise
-    except IntegrityError:
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=400, detail="Database integrity error (duplicate reference or invalid ID)")
-    except Exception as e:
-        await db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise  # main.py words a duplicate or a missing record, and logs the rest with a ref
     
     # Refresh with eager loading
     final_result = await db.execute(
@@ -1398,7 +1393,7 @@ async def update_sales_order_status(so_id: uuid.UUID, status: str, reason: str |
     # Closing a delivered or cancelled order, and undoing that, are the same authority.
     if ({"DELIVERED", "CANCELLED"} & {status, prev_status}) and status != prev_status \
             and not user_has_permission(current_user, 'sales_order.close'):
-        raise HTTPException(status_code=403, detail="Missing permission: sales_order.close")
+        raise permission_error(current_user, 'sales_order.close')
 
     # Closing is "the customer has it all" (SENT), or a deliberate short-close of
     # a partly shipped order — which has to say why. Anything earlier would

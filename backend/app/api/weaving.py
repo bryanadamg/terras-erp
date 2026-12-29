@@ -16,7 +16,7 @@ from app.models.stock_balance import StockBalance
 from app.models.item import Item
 from app.models.attribute import AttributeValue
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission, user_has_permission
+from app.api.auth import get_current_user, require_permission, require_any_permission, permission_error, user_has_permission
 from app.schemas import (
     WeavingRunCreate, WeavingRunUpdate, WeavingRunResponse,
     WorkCenterHolidayCreate, WorkCenterHolidayResponse, WorkCenterCalendarUpdate,
@@ -328,7 +328,7 @@ async def update_weaving_run(
     # notes correct the record, which stays a work order edit.
     for code in {"weaving_monitor.set_rate" if f in WEAVING_RATE_FIELDS else "work_order.edit" for f in data}:
         if not user_has_permission(current_user, code):
-            raise HTTPException(status_code=403, detail=f"Missing permission: {code}")
+            raise permission_error(current_user, code)
     res = await db.execute(select(WeavingRun).where(WeavingRun.id == run_id))
     run = res.scalars().first()
     if not run:

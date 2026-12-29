@@ -48,7 +48,7 @@ from app.core.ws_metrics import metrics as ws_metrics
 from app.api.auth import ws_connection_state, get_current_admin
 
 # Keep in sync with /VERSION, frontend/package.json "version", and CHANGELOG.md on release.
-APP_VERSION = "1.34.0"
+APP_VERSION = "1.35.0"
 
 # Process start time, a proxy for "last deployed/updated" — deploy is git pull +
 # docker compose up --build, which always restarts this process.
@@ -219,6 +219,18 @@ async def bad_input_handler(request: Request, exc: DBAPIError):
         table = used_by.group(1).replace("_", " ")
         return JSONResponse(status_code=409, content={
             "detail": f"Can't delete this: it is still used by existing records ({table}). Remove or change those first."})
+    # Both drivers append Postgres' own DETAIL line, which holds the value.
+    taken = re.search(r"Key \(.*?\)=\((.*)\) already exists", str(exc.orig))
+    if taken:
+        return JSONResponse(status_code=409, content={
+            "detail": f"'{taken.group(1)}' already exists. Someone may have just saved it; use another one."})
+    if re.search(r"insert or update on table .* violates foreign key", str(exc.orig)):
+        return JSONResponse(status_code=409, content={
+            "detail": "Something picked here no longer exists. Reload the page and pick it again."})
+    too_long = re.search(r"value too long for type character varying\((\d+)\)", str(exc.orig))
+    if too_long:
+        return JSONResponse(status_code=422, content={
+            "detail": f"One of the texts is too long (at most {too_long.group(1)} characters)."})
     raise exc
 
 

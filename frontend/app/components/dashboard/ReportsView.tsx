@@ -28,6 +28,7 @@ import { useConfirm } from '../../context/ConfirmContext';
 import { refMeta, shortRef } from './ledgerRef';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail } from '../shared/apiError';
 const StockLedgerPrintModal = dynamic(() => import('./StockLedgerPrintModal'), { ssr: false });
 
 const PAGE_SIZE = 50;
@@ -188,7 +189,7 @@ export default function ReportsView(_props: any) {
             if (search) p.set('search', search);
             p.set('tz', timezone);
             const res = await authFetch(`${API_BASE}/stock/ledger/export?${p.toString()}`);
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, 'stock-ledger.xlsx');
         } finally {
             setExporting(false);

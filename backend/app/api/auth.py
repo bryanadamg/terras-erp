@@ -5,11 +5,11 @@ from datetime import datetime, timezone
 from typing import Annotated
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from app.db.session import get_db, SessionLocal
 from app.core.ws_manager import ConnectionState
 from app.core.ws_events import expand_permissions
-from app.models.auth import User, Role
+from app.models.auth import Permission, Role, User
 from app.models.audit import AuditLog
 from app.schemas import UserResponse, RoleResponse, PermissionResponse, UserUpdate, UserCreate, RoleCreate, RoleUpdate
 from app.core.security import verify_password, create_access_token, create_refresh_token, get_password_hash, ALGORITHM, SECRET_KEY
@@ -193,11 +193,20 @@ def user_has_permission(user: User, code: str) -> bool:
         return True
     return any(p.code == code for p in (user.permissions or []))
 
+def permission_error(user: User, *codes: str) -> HTTPException:
+    """403 naming the permission as the Roles page words it, not by its code."""
+    db = object_session(user)
+    names = dict(db.query(Permission.code, Permission.description).filter(Permission.code.in_(codes)).all()) if db else {}
+    wanted = " or ".join(f"'{names.get(c) or c}'" for c in codes)
+    return HTTPException(status_code=403, detail=(
+        f"You don't have permission to do this. It needs {wanted}, which an admin can add under Settings → Roles."
+    ))
+
 def require_permission(code: str):
     """Dependency factory: 403s unless the current user's role or direct grants include `code`."""
     def _dependency(current_user: Annotated[User, Depends(get_current_user)]) -> User:
         if not user_has_permission(current_user, code):
-            raise HTTPException(status_code=403, detail=f"Missing permission: {code}")
+            raise permission_error(current_user, code)
         return current_user
     return _dependency
 
@@ -225,13 +234,13 @@ def require_any_permission(*codes: str):
     """Dependency factory: 403s unless the current user has at least one of `codes`."""
     def _dependency(current_user: Annotated[User, Depends(get_current_user)]) -> User:
         if not any(user_has_permission(current_user, code) for code in codes):
-            raise HTTPException(status_code=403, detail=f"Missing permission: one of {', '.join(codes)}")
+            raise permission_error(current_user, *codes)
         return current_user
     return _dependency
 
 def get_current_admin(current_user: Annotated[User, Depends(get_current_user)]):
     if not user_has_permission(current_user, 'admin.access'):
-        raise HTTPException(status_code=403, detail="Not authorized")
+        raise permission_error(current_user, 'admin.access')
     return current_user
 
 def _count_active_admins(db: Session, exclude_user_id: str | None = None) -> int:

@@ -181,7 +181,7 @@ export default function LabDipRequestView({
     // Mutations stay on the pages (wording/scope differ per book); the list refresh is
     // this view's job, so each handler is wrapped to refetch the current page after it
     // settles rather than every page calling its own fetch.
-    const after = (fn: any) => async (...args: any[]) => { await fn?.(...args); refetchLabDips(); };
+    const after = (fn: any) => async (...args: any[]) => { const ok = await fn?.(...args); refetchLabDips(); return ok; };
     const doCreate = after(onCreate);
     const doEdit = after(onEdit);
     const doUpdateStatus = after(onUpdateStatus);
@@ -251,15 +251,16 @@ export default function LabDipRequestView({
         const unique = Array.from(new Set(ids));
         setApprovalVariantId(unique.length === 1 ? String(unique[0]) : '');
     };
-    const confirmApproval = () => {
+    // Dialogs close only once the server accepted the change (the page toasts why not).
+    const confirmApproval = async () => {
         if (!approval || !approvalSet.trim()) return;
-        doUpdateItemStatus(approval.reqId, approval.itemId, 'APPROVED', {
+        const ok = await doUpdateItemStatus(approval.reqId, approval.itemId, 'APPROVED', {
             set: approvalSet.trim(),
             notes: approvalNotes.trim() || undefined,
             variant_attribute_value_id: approvalVariantId || undefined,
             image: approvalImage,
         });
-        setApproval(null);
+        if (ok) setApproval(null);
     };
 
     // Reject dialog: confirm before locking a variant, capturing a reason + optional notes
@@ -276,10 +277,10 @@ export default function LabDipRequestView({
         setRejectNotes('');
         setRejectImage(null);
     };
-    const confirmReject = () => {
+    const confirmReject = async () => {
         if (!reject) return;
-        doUpdateItemStatus(reject.reqId, reject.itemId, 'REJECTED', { reason: rejectReason, notes: rejectNotes.trim() || undefined, image: rejectImage });
-        setReject(null);
+        const ok = await doUpdateItemStatus(reject.reqId, reject.itemId, 'REJECTED', { reason: rejectReason, notes: rejectNotes.trim() || undefined, image: rejectImage });
+        if (ok) setReject(null);
     };
 
     // Rejection-history viewer: the "Rejected Nx" chip opens this, listing every
@@ -384,7 +385,7 @@ export default function LabDipRequestView({
     };
     const removeColor = (colorName: string) => setForm(prev => ({ ...prev, legacyDips: prev.legacyDips.filter(d => d.color_name !== colorName) }));
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         const payload = {
             request_date: form.request_date,
@@ -404,7 +405,7 @@ export default function LabDipRequestView({
             })),
             dips: form.legacyDips.filter(d => d.color_name.trim() !== ''),
         };
-        if (editing) doEdit(editing.id, payload); else doCreate(payload);
+        if (!(editing ? await doEdit(editing.id, payload) : await doCreate(payload))) return;
         setIsModalOpen(false);
         setEditing(null);
         setForm(emptyForm(todayInput()));

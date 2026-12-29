@@ -31,6 +31,7 @@ import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail, isTaken, nextCode } from '../shared/apiError';
 
 export default function PurchaseOrderView({ items, itemResults, onSearchItems, attributes, purchaseOrders, partners, locations, onCreatePO, onEditPO, onDeletePO, onCreateReceipt, onPOAction, onVoidReceipt, companyProfile }: any) {
   const { showToast } = useToast();
@@ -89,7 +90,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       try {
           const p = listParams(); p.set('tz', timezone);
           const res = await authFetch(`${API_BASE}/purchase-orders/report/lines/export?${p.toString()}`);
-          if (!res.ok) { showToast('Export failed', 'error'); return; }
+          if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'error'); return; }
           await saveResponse(res, 'purchase-order-lines.xlsx');
       } finally { setListBusy(false); }
   };
@@ -97,7 +98,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       setListBusy(true);
       try {
           const res = await authFetch(`${API_BASE}/purchase-orders/report/lines?${listParams().toString()}`);
-          if (!res.ok) { showToast('Could not load orders to print', 'error'); return; }
+          if (!res.ok) { showToast(await errorDetail(res, 'Could not load orders to print'), 'error'); return; }
           const body = await res.json();
           setListPrint({ rows: body.items || [], amount: body.amount || 0 });
       } finally { setListBusy(false); }
@@ -364,24 +365,19 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
       }
 
       const res = await onCreatePO(payload);
-      if (res && res.status === 400) {
+      const detail = res && !res.ok ? await errorDetail(res, 'Failed to create PO') : '';
+      if (isTaken(detail)) {
           // Paired with suggestPOCode's page-scoped scan: the server owns uniqueness,
           // so a collision it rejects is recovered here by suffixing rather than left
           // for the user to resolve by hand. Mirrors SalesOrderView's create branch.
-          let basePO = newPO.po_number;
-          const baseMatch = basePO.match(/^(.*)-(\d+)$/);
-          if (baseMatch) basePO = baseMatch[1];
-          let counter = 1;
-          let suggested = `${basePO}-${counter}`;
-          while (purchaseOrders.some((p: any) => p.po_number === suggested)) { counter++; suggested = `${basePO}-${counter}`; }
+          const suggested = nextCode(newPO.po_number, c => purchaseOrders.some((p: any) => p.po_number === c));
           showToast(`PO# "${newPO.po_number}" already exists. Suggesting: ${suggested}`, 'warning');
           setNewPO({ ...newPO, po_number: suggested });
       } else if (res && res.ok) {
           closeModal();
           showToast('Purchase Order created', 'success');
       } else if (res) {
-          const err = await res.json().catch(() => ({}));
-          showToast(err.detail || 'Failed to create PO', 'error');
+          showToast(detail, 'error');
       }
   };
 

@@ -10,6 +10,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../components/shared/Toast';
 import { usePaginatedFetch } from '../context/usePaginatedList';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 const WO_PAGE_SIZE = 50;
 const CACHE_KEY = 'wo_page_cache';
@@ -121,6 +122,7 @@ export default function WorkOrdersPage() {
     const handleUpdateWOStatus = async (id: string, status: string) => {
         const res = await authFetch(`${API_BASE}/work-orders/${id}/status?status=${encodeURIComponent(status)}`, { method: 'PUT' });
         if (res.ok) fetchWOs();
+        else showToast(await errorDetail(res, 'Could not change the work order status'), 'danger');
         return res;
     };
 

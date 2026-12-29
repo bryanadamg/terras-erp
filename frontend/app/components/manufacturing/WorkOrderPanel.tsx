@@ -17,6 +17,7 @@ import SearchableSelect from '@bryanadamg/terras-ui/components/Combobox';
 import TreeSelect, { buildLocationPickerTree } from '../shared/TreeSelect';
 import { STATUS_COLORS as STATUS_BORDER, workCenterChipStyle, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, StatusChip, StagingIcon, CHIP_RADIUS, XP_BTN, xpBtn, LocationChip } from '../shared/xpTheme';
 import { BTN_TONES, field as xpInputBase } from '@bryanadamg/terras-ui/styles';
+import { errorDetail } from '../shared/apiError';
 
 const xpInput: React.CSSProperties = xpInputBase({ padding: '0 4px' });
 
@@ -350,7 +351,7 @@ export default function WorkOrderPanel({
         }
         setIsSaving(true);
         try {
-            const result = await onUpdate(wo.id, {
+            const res = await onUpdate(wo.id, {
                 manufacturing_order_id: manufacturingOrderId,
                 sequence: wo.sequence,
                 name: wo.name,
@@ -365,6 +366,11 @@ export default function WorkOrderPanel({
                 target_start_date: form.target_start_date || null,
                 target_end_date: form.target_end_date || null,
             });
+            if (res && !res.ok) {
+                showToast(await errorDetail(res, 'Failed to save the work order'), 'danger');
+                return; // keep the row open with what was typed
+            }
+            const result = await res?.json().catch(() => null);
             if (result?.warning === 'total_assigned_exceeds_mo_qty') {
                 setOverAssignWarning({ totalAssigned: result.total_assigned, moQty: result.mo_qty });
             } else {

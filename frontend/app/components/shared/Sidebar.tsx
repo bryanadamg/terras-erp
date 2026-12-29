@@ -207,7 +207,7 @@ export default function Sidebar({ activeTab, setActiveTab, onTabHover, appName, 
         navEnd={({ collapsed }) => (
           <div style={{ padding: '10px 8px 12px', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden' }}>
             <small style={{ fontSize: 9, color: '#6070a0', fontFamily: xpFont, opacity: collapsed ? 0 : 1, transition: `opacity ${GLIDE}` }}>
-              {t('powered_by') || 'Powered by'} Terras ERP
+              {t('powered_by') || 'Powered by'} Terras ERP v{process.env.NEXT_PUBLIC_APP_VERSION}
             </small>
           </div>
         )}

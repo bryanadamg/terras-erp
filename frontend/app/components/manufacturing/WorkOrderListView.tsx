@@ -36,6 +36,7 @@ import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail } from '../shared/apiError';
 
 const STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 
@@ -207,7 +208,7 @@ export default function WorkOrderListView({
             };
             Object.entries(filters).forEach(([k, v]) => { if (v) q.set(k, v); });
             const res = await authFetch(`${API_BASE}/work-orders/export?${q}`);
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, 'work-orders.xlsx');
         } finally { setExporting(false); }
     };

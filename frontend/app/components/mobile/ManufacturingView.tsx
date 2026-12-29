@@ -18,6 +18,7 @@ import { API_BASE } from '../shared/apiBase';
 import { useData } from '../../context/DataContext';
 import { useDebouncedCommit } from '../../context/usePaginatedList';
 import { useTimezone } from '../../context/TimezoneContext';
+import { errorDetail } from '../shared/apiError';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'IN_PROGRESS'] as const;
 type StatusFilter = typeof STATUS_TABS[number];
@@ -154,6 +155,7 @@ export default function MobileManufacturingView({
         try {
             const res = await authFetch(`${API_BASE}/work-orders/${runId}/status?status=${status}`, { method: 'PUT' });
             if (res.ok) onRefresh();
+            else showToast(await errorDetail(res, 'Could not change the work order status'), 'danger');
         } finally {
             setUpdatingRunId(null);
         }

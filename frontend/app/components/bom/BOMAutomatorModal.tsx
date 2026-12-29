@@ -7,6 +7,8 @@ import { TintCard } from '../shared/RequestDetailPanel';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { API_BASE } from '../shared/apiBase';
 import { useConfirm } from '../../context/ConfirmContext';
+import { useToast } from '../shared/Toast';
+import { errorDetail } from '../shared/apiError';
 
 
 interface AutoBOMProfile {
@@ -193,6 +195,7 @@ const BOMAutomatorModal = memo(({ isOpen, onClose, onApply, rootAttributeSummary
     const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
     const { authFetch } = useData();
     const { confirm } = useConfirm();
+    const { showToast } = useToast();
 
     const applyProfile = useCallback((profile: AutoBOMProfile) => {
         setLevels(profile.levels);
@@ -268,11 +271,11 @@ const BOMAutomatorModal = memo(({ isOpen, onClose, onApply, rootAttributeSummary
                 // Just-saved becomes the active template and the next open's default.
                 setActiveProfileId(newProfile.id);
                 localStorage.setItem(LAST_PROFILE_KEY, newProfile.id);
-            }
+            } else showToast(await errorDetail(res, 'Could not save the profile'), 'danger');
         } finally {
             setSaving(false);
         }
-    }, [profileName, levels, inheritAttributes, saving, authFetch]);
+    }, [profileName, levels, inheritAttributes, saving, authFetch, showToast]);
 
     const handleLoadProfile = useCallback((profile: AutoBOMProfile) => {
         applyProfile(profile);
@@ -281,13 +284,14 @@ const BOMAutomatorModal = memo(({ isOpen, onClose, onApply, rootAttributeSummary
 
     const handleDeleteProfile = useCallback(async (id: string) => {
         if (!(await confirm({ title: 'Delete Profile', message: 'Delete this saved BOM Automator profile?', confirmText: 'Delete' }))) return;
-        await authFetch(`${API_BASE}/bom-automator-profiles/${id}`, { method: 'DELETE' });
+        const res = await authFetch(`${API_BASE}/bom-automator-profiles/${id}`, { method: 'DELETE' });
+        if (!res.ok) { showToast(await errorDetail(res, 'Could not delete the profile'), 'danger'); return; }
         setProfiles(prev => prev.filter(p => p.id !== id));
         // Drop the remembered pointer if it named this profile — the levels currently
         // on screen stay put, they just no longer belong to a saved profile.
         if (localStorage.getItem(LAST_PROFILE_KEY) === id) localStorage.removeItem(LAST_PROFILE_KEY);
         setActiveProfileId(prev => prev === id ? null : prev);
-    }, [authFetch, confirm]);
+    }, [authFetch, confirm, showToast]);
 
     const handleSaveAndApply = useCallback(() => {
         // A root with no attribute values has nothing to inherit — send all-false so a

@@ -18,6 +18,7 @@ import { MonitorShell, MonitorGridSkeleton } from './machineMonitor/MonitorShell
 import { API_BASE } from '../shared/apiBase';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
+import { errorDetail } from '../shared/apiError';
 
 // Measurement accents come from the shared five-family palette (DESIGN.md's one
 // semantic layer) — never a per-view hex.
@@ -103,7 +104,7 @@ export default function WeavingMonitorView() {
             if (groupFilter) p.set('group_id', groupFilter);
             if (runningOnly) p.set('running_only', 'true');
             const res = await authFetch(`${API_BASE}/weaving/monitor/export?${p.toString()}`);
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, 'weaving-monitor.xlsx');
         } finally {
             setExporting(false);

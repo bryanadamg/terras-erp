@@ -11,6 +11,7 @@ import { useToast } from './Toast';
 import { ToolbarButton } from './shellTheme';
 import { API_BASE } from './apiBase';
 import { saveResponse } from './download';
+import { errorDetail } from './apiError';
 
 export type ExportCell = string | number | null | undefined;
 export interface ExportColumn<T = any> {
@@ -92,7 +93,7 @@ export default function ExportExcelButton<T = any>({ grant, filename, sheet, col
                     rows: data.map(r => columns.map(c => cell(c.value(r)))),
                 }),
             });
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, `${filename}.xlsx`);
         } catch {
             showToast('Export failed', 'danger');

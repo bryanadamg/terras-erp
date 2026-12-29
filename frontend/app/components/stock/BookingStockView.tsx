@@ -23,6 +23,7 @@ import { useToast } from '../shared/Toast';
 import { saveResponse } from '../shared/download';
 import { ExcelButton } from '../shared/ExportExcelButton';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail } from '../shared/apiError';
 
 // Booking Stock: per-item material availability across all ongoing MOs.
 //   net_free = on_hand + incoming - required
@@ -96,7 +97,7 @@ export default function BookingStockView() {
             if (searchInput.trim()) p.set('search', searchInput.trim());
             if (categoryParam) p.set('category_id', categoryParam);
             const res = await authFetch(`${API_BASE}/stock/availability/export?${p.toString()}`);
-            if (!res.ok) { showToast('Export failed', 'danger'); return; }
+            if (!res.ok) { showToast(await errorDetail(res, 'Export failed'), 'danger'); return; }
             await saveResponse(res, 'booking-stock.xlsx');
         } finally {
             setExporting(false);
