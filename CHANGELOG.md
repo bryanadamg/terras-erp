@@ -15,6 +15,28 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-29
+
+### Added
+- The bottom of the menu shows which version of the app is running
+
+### Changed
+- A location, work center or dye recipe that orders, items or lab dips still use can no longer be deleted, and the message lists what uses it; before, it was removed from those records without a word
+- A lot that still has stock can no longer be deleted
+
+### Fixed
+- An action refused for a missing permission names that permission as the Roles page does and says where an admin can add it
+- An item, customer or supplier that cannot be deleted says which records still use it
+- A duplicate, a text that is too long or a record that no longer exists is named instead of showing "Internal server error"
+- A form the server refuses stays open with what was typed and says why: work centers, operations, items, sample requests, lab dips and work orders
+- A refused logo, company profile, weighing tolerance or location quarantine change no longer reads as saved
+- A failed backup download says so instead of saving the error as the backup file, and a failed snapshot or upload gives its reason
+- The BOM designer says when a photo or design file was not saved, for example an iPhone .heic photo
+- The weaving monitor and setting orders say why a change or start was refused instead of doing nothing
+- A sales order, purchase order, manufacturing order or item refused for another reason no longer claims its code already exists, and a code already taken suggests the next number
+- Refused nested manufacturing orders, voided or moved stock, color and combo removals, reservations, delivery notes and Excel exports give the reason
+- A wide sample photo no longer squashes the panels beside it in the BOM designer, and existing items are no longer marked NEW
+
 ## [1.34.0] - 2026-12-29
 
 ### Added
