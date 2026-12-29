@@ -6,6 +6,7 @@ import { useData } from '../context/DataContext';
 import { usePaginatedFetch } from '../context/usePaginatedList';
 import { useToast } from '../components/shared/Toast';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 // Uncapped on purpose. The colour-family chips filter on words parsed out of every
 // combo name, so their tallies have to see the whole matching set — over one page
@@ -59,7 +60,7 @@ export default function CombosPage() {
             const data = await res.json().catch(() => ({}));
             fetchCombos();
             showToast(data.action === 'archive' ? 'Combo archived' : 'Combo deleted', 'success');
-        } else showToast('Failed to remove combo', 'danger');
+        } else showToast(await errorDetail(res, 'Failed to remove combo'), 'danger');
     };
 
     return (

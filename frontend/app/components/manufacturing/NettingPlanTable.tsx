@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext';
 import { CodeChip, CODE_FONT, colorHexFor, CHIP_RADIUS, VariantChip, VariantKind } from '../shared/xpTheme';
 import { qtyFmt } from '../shared/format';
 import { API_BASE } from '../shared/apiBase';
+import { errorDetail } from '../shared/apiError';
 
 
 // Size / color / combo identity of a row. Several rows carry the same item name
@@ -57,7 +58,7 @@ export function useNettingPreview(path: string, body: any, enabled: boolean) {
                     body: bodyKey,
                 });
                 if (cancelled) return;
-                if (!res.ok) { setError('Could not compute the plan.'); setNodes([]); }
+                if (!res.ok) { setError(await errorDetail(res, 'Could not compute the plan')); setNodes([]); }
                 else setNodes(await res.json());
             } catch {
                 if (!cancelled) { setError('Could not compute the plan.'); setNodes([]); }

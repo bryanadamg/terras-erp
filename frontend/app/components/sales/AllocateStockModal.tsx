@@ -8,6 +8,7 @@ import { BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { qtyFmt } from '../shared/format';
 import { altPerUnit } from '../shared/altUnit';
 import { API_BASE } from '../shared/apiBase';
+import { errorDetail } from '../shared/apiError';
 
 // "Allocate from stock": the planner picks named packed cartons already on hand
 // and pins them to this order's lines instead of producing the qty. Each carton
@@ -90,7 +91,7 @@ export default function AllocateStockModal({ so, authFetch, onClose, onDone }: {
     const release = async (reservationId: string) => {
         const res = await authFetch(`${API_BASE}/sales-orders/${so.id}/reservations/${reservationId}/release`, { method: 'POST' });
         if (res.ok) { showToast('Carton released back to stock', 'success'); onDone(); load(); }
-        else showToast('Could not release the carton', 'danger');
+        else showToast(await errorDetail(res, 'Could not release the carton'), 'danger');
     };
 
     const th: React.CSSProperties = { padding: '3px 8px', fontSize: '0.66rem', fontWeight: 'bold', color: '#555', textAlign: 'left', borderBottom: '1px solid #b8c4de', whiteSpace: 'nowrap' };

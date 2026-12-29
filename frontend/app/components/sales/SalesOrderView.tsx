@@ -184,7 +184,7 @@ export default function SalesOrderView({ items, attributes, boms, salesOrders, p
       showToast('Stock released back to the free pool', 'success');
       refreshSalesOrders?.();
     } else {
-      showToast('Could not release the reservation', 'danger');
+      showToast(await errorDetail(res, 'Could not release the reservation'), 'danger');
     }
   };
 

@@ -11,6 +11,7 @@ import { useUser } from '../context/UserContext';
 import { Tabs } from '../components/shared/Tabs';
 import { viewShellStyle } from '../components/shared/shellTheme';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 const PAGE_SIZE = 50;
 
@@ -126,7 +127,7 @@ export default function ColorsPage() {
             const data = await res.json().catch(() => ({}));
             fetchColors();
             showToast(data.action === 'archive' ? 'Color archived' : 'Color deleted', 'success');
-        } else showToast('Failed to remove color', 'danger');
+        } else showToast(await errorDetail(res, 'Failed to remove color'), 'danger');
     };
 
     // ── Colors variant (system_role='color' attribute values) ────────────────────
