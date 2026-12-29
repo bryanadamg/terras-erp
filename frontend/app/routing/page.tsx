@@ -5,6 +5,7 @@ import { useData } from '../context/DataContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../components/shared/Toast';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 export default function RoutingPage() {
     const { workCenters, operations, locations, loading, refreshRouting, authFetch } = useData();
@@ -14,11 +15,15 @@ export default function RoutingPage() {
     const handleCreateWorkCenter = async (p: any) => {
         const res = await authFetch(`${API_BASE}/work-centers`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
         if (res.ok) refreshRouting();
+        else showToast(await errorDetail(res, 'Could not create the work center'), 'danger');
+        return res.ok;
     };
 
     const handleUpdateWorkCenter = async (id: string, p: any) => {
         const res = await authFetch(`${API_BASE}/work-centers/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
         if (res.ok) refreshRouting();
+        else showToast(await errorDetail(res, 'Could not save the work center'), 'danger');
+        return res.ok;
     };
 
     const handleDeleteWorkCenter = async (id: string) => {
@@ -31,6 +36,8 @@ export default function RoutingPage() {
     const handleCreateOperation = async (p: any) => {
         const res = await authFetch(`${API_BASE}/operations`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
         if (res.ok) refreshRouting();
+        else showToast(await errorDetail(res, 'Could not create the operation'), 'danger');
+        return res.ok;
     };
 
     const handleDeleteOperation = async (id: string) => {
