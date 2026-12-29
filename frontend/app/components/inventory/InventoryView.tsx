@@ -25,6 +25,7 @@ import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHEC
 import AuditChanges, { hasAuditChanges } from '../shared/AuditChanges';
 import { TintCard } from '../shared/RequestDetailPanel';
 import ColumnsButton from '../shared/ColumnsButton';
+import { errorDetail, isTaken, nextCode } from '../shared/apiError';
 
 // XP-style category badge colours derived from category name
 function getCategoryTabIcon(name: string): string {
@@ -516,19 +517,9 @@ export default function InventoryView({
 
       const res = await onCreateItem(payload);
 
-      if (res && res.status === 400) {
-          let baseCode = newItem.code;
-          const baseMatch = baseCode.match(/^(.*)-(\d+)$/);
-          if (baseMatch) baseCode = baseMatch[1];
-
-          let counter = 1;
-          let suggestedCode = `${baseCode}-${counter}`;
-
-          while (items.some((i: any) => i.code === suggestedCode)) {
-              counter++;
-              suggestedCode = `${baseCode}-${counter}`;
-          }
-
+      const detail = res && !res.ok ? await errorDetail(res, 'Failed to create item') : '';
+      if (isTaken(detail)) {
+          const suggestedCode = nextCode(newItem.code, c => items.some((i: any) => i.code === c));
           showToast(`Item Code "${newItem.code}" already exists. Suggesting: ${suggestedCode}`, 'warning');
           setNewItem({ ...newItem, code: suggestedCode });
       } else if (res && res.ok) {
@@ -547,7 +538,8 @@ export default function InventoryView({
               if (beamRes && beamRes.ok) {
                   showToast(`Created "${newItem.code}" and "BEAM-${newItem.code}"`, 'success');
               } else {
-                  showToast(`Item created but beam item failed — create BEAM-${newItem.code} manually`, 'warning');
+                  const why = beamRes ? await errorDetail(beamRes, 'refused') : 'no answer from the server';
+                  showToast(`Item created, but not BEAM-${newItem.code}: ${why}. Create it by hand.`, 'warning');
               }
           } else {
               showToast('Item created successfully', 'success');
@@ -558,8 +550,7 @@ export default function InventoryView({
           setCreateBeam(false); setBeamName(''); setBeamUom(''); setBeamEnds('');
           setIsCreateOpen(false);
       } else {
-          showToast('Failed to create item. See console.', 'danger');
-          console.error("Create Item Failed", res);
+          showToast(detail || 'Failed to create item', 'danger');
       }
   };
 
