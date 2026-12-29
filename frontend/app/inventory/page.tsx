@@ -6,6 +6,7 @@ import { useData } from '../context/DataContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../components/shared/Toast';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 export default function InventoryPage() {
     const {
@@ -33,6 +34,7 @@ export default function InventoryPage() {
     const handleUpdateItem = async (id: string, p: any) => {
         const res = await authFetch(`${API_BASE}/items/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
         if (res.ok) fetchData();
+        else showToast(await errorDetail(res, 'Could not save the item'), 'danger');
         return res;
     };
 

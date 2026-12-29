@@ -554,7 +554,7 @@ export default function InventoryView({
       }
   };
 
-  const handleUpdateItemSubmit = (e: React.FormEvent) => {
+  const handleUpdateItemSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
       if (!editingItem) return;
 
@@ -581,8 +581,8 @@ export default function InventoryView({
           default_reject_location_id: editingItem.default_reject_location_id || null,
       };
 
-      onUpdateItem(editingItem.id, payload);
-      setEditingItem(null);
+      const res = await onUpdateItem(editingItem.id, payload);
+      if (res?.ok) setEditingItem(null); // refused: the page said why; keep what was typed
   };
 
   const toggleAttribute = (id: string, isEdit: boolean) => {
