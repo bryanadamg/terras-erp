@@ -7,7 +7,7 @@ import {
 } from '../../shared/xpTheme';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
-import { machineStrip, machineChipStatus } from './machineStatus';
+import { machineStrip } from './machineStatus';
 import { MonitorSection, UNGROUPED } from './useMonitorSections';
 
 const RED = familyColor('red');

@@ -22,7 +22,6 @@ import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import ColumnsButton from '../shared/ColumnsButton';
 
 // ── Fonts ─────────────────────────────────────────────────────────────────────
-const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 const SO_WO_PAGE_SIZE = 25;
 const STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
@@ -32,7 +31,6 @@ const COLS = 14;   // chevron + select + 11 data + actions
 // ── Style helpers (theme-aware) ───────────────────────────────────────────────
 const xpInput = (): React.CSSProperties => lvInput({ padding: '1px 4px', width: 'auto' });
 const xpBtn = (): React.CSSProperties => lvBtn('default', { fontSize: 10, padding: '2px 8px' });
-const xpBtnPrimary = (): React.CSSProperties => lvBtn('primary', { fontSize: 10, padding: '2px 8px' });
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface CreateForm {

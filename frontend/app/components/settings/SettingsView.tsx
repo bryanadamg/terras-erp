@@ -13,7 +13,6 @@ import SettingsDataImportTab from './SettingsDataImportTab';
 
 type TabKey = 'general' | 'database' | 'access' | 'import';
 
-const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 export default function SettingsView({
     appName, onUpdateAppName,

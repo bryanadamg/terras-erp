@@ -28,7 +28,6 @@ import type { KartuCelupBath } from '../shared/printTemplate/doctypes/dyeRecipe'
 import { Count as ToolbarCount } from '@bryanadamg/terras-ui/components/Window';
 import ColumnsButton from '../shared/ColumnsButton';
 
-const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 
 const WO_PAGE_SIZE = 25;

@@ -15,7 +15,6 @@ and writes one audit row per phase.
 import hashlib
 import json
 import os
-import sys
 from collections import Counter
 from types import SimpleNamespace
 

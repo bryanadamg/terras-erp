@@ -8,7 +8,7 @@ import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import Pager from '../shared/Pager';
 import { useToast } from '../shared/Toast';
 import { useData } from '../../context/DataContext';
-import { statusChipStyle, useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, TableSkeleton, useTableSkeletonMetrics, StatusChip, CHIP_RADIUS, familyColor, VariantChip } from '../shared/xpTheme';
+import { useFloatingMenu, MenuTriggerButton, FloatingMenu, XPActionButton, ProgressBar, CodeChip, CODE_FONT, xpFont, TableSkeleton, useTableSkeletonMetrics, StatusChip, familyColor, VariantChip } from '../shared/xpTheme';
 import { ExpandedRowPanel, ExpandedRowPanelBody, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { SkeletonBar, SKEL_PAGE_ROWS } from '@bryanadamg/terras-ui/components/Skeleton';
 import { lvSubTh, lvSubTd, lvSubTable, lvSubRow, ExpanderCell, lvZebra, lvThead, lvTh, ResizableTable } from '../shared/listViewTheme';

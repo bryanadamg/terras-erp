@@ -23,7 +23,7 @@ from app.schemas import (
     BeamDismountResult, AvailableBeamRow, LoomBeamStatus, WOStagedLot, BeamPrep,
 )
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission, require_wo_scope, user_has_permission
+from app.api.auth import require_permission, require_any_permission, require_wo_scope, user_has_permission
 from app.api.batches import (
     generate_batch_number, _resolve_batch_origins, _resolve_batch_variants,
 )

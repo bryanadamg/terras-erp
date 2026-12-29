@@ -1,5 +1,5 @@
 'use client';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useConfirm } from '../../context/ConfirmContext';
 import ModalWrapper from '../shared/ModalWrapper';
 import { XP_BTN, useFloatingMenu, MenuTriggerButton, FloatingMenu, SwatchBox, CODE_FONT } from '../shared/xpTheme';

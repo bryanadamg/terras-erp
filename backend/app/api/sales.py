@@ -28,7 +28,7 @@ from app.models.pick_list import PickList
 from app.models.shipment import Shipment
 from app.models.reservation import StockReservation
 from app.models.item import Item as ItemModel
-from app.api.auth import get_current_user, require_permission, require_any_permission, user_has_permission
+from app.api.auth import require_permission, require_any_permission, user_has_permission
 from app.models.auth import User
 from app.services import audit_service, kpi_service, mo_variant_service, netting_service, packing_service, so_fulfilment_service, stock_service
 from app.core.ws_manager import manager

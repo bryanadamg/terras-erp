@@ -1,5 +1,4 @@
 'use client';
-import React from 'react';
 import NettingPlanTable, { useNettingPreview } from './NettingPlanTable';
 
 interface MOCreationPreviewProps {

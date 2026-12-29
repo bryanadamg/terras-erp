@@ -112,7 +112,3 @@ export const docsPages: Record<string, DocPage> = {
 export function getPageBySlug(slug: string): DocPage | null {
     return docsPages[slug] ?? null;
 }
-
-export function getAllSlugs(): string[] {
-    return Object.keys(docsPages);
-}

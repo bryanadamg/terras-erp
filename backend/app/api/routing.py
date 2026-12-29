@@ -54,20 +54,6 @@ def _with_effective_locations(db: Session, wc: WorkCenter) -> WorkCenter:
 
 
 # --- Work Centers ---
-def _positive_or_none(value):
-    """A measured machine constant, or None when it has never been measured.
-
-    Zero and negatives collapse to None rather than being stored: the dyeing
-    monitor divides by this, and a 0 would read as "measured, and the vessel
-    moves no cloth" instead of "nobody has measured the reel yet".
-    """
-    try:
-        v = float(value)
-    except (TypeError, ValueError):
-        return None
-    return v if v > 0 else None
-
-
 @router.post("/work-centers", response_model=WorkCenterResponse)
 def create_work_center(payload: WorkCenterCreate, db: Session = Depends(get_db), current_user: User = Depends(require_permission('routing.create'))):
     if db.query(WorkCenter).filter(WorkCenter.code == payload.code).first():

@@ -46,7 +46,7 @@ is split pro-rata rather than double-counted.
 
 from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import selectinload
 
 from app.models.batch import Batch
 from app.models.bom import BOMSize

@@ -14,7 +14,7 @@ from app.schemas import (
     SampleDevelopmentReport, SampleReportTotals, SampleReportVariantRow, SampleReportGroupRow,
 )
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission
+from app.api.auth import require_permission, require_any_permission
 from app.services import audit_service, kpi_service, numbering_service
 from app.core.pagination import PageParams, PageWindow
 from app.core.uploads import upload_ext, IMAGE_EXTS, DOCUMENT_EXTS, SPREADSHEET_EXTS

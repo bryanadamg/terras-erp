@@ -11,10 +11,10 @@ from app.models.bom import BOM, BOMLine, BOMOperation, BOMSize, bom_values, bom_
 from app.models.size import Size
 from app.models.item import Item
 from app.models.location import Location
-from app.models.routing import WorkCenter, Operation
+from app.models.routing import WorkCenter
 from app.models.manufacturing import ManufacturingOrder
 from app.models.production_run import PRBomEntry, PRBomEntrySize, ProductionRun
-from app.schemas import BOMCreate, BOMUpdate, BOMResponse, BOMLookupResponse, BOMSummaryResponse, BOMSummaryPageResponse, BOMTreeResponse, SizeResponse, BOMAutomatorProfileCreate, BOMAutomatorProfileResponse, BOMCodeResolveRequest, BOMCodeResolveResponse, BOMItemLookupRequest, BOMItemLookupResponse, BOMItemLookupEntry, BOMUsageResponse
+from app.schemas import BOMCreate, BOMUpdate, BOMResponse, BOMLookupResponse, BOMSummaryPageResponse, BOMTreeResponse, SizeResponse, BOMAutomatorProfileCreate, BOMAutomatorProfileResponse, BOMCodeResolveRequest, BOMCodeResolveResponse, BOMItemLookupRequest, BOMItemLookupResponse, BOMItemLookupEntry, BOMUsageResponse
 from app.models.auth import User, BOMAutomatorProfile
 from app.api.auth import get_current_user, require_permission, require_any_permission
 from app.services import audit_service, stock_service, work_center_service

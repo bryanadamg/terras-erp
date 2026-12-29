@@ -2,7 +2,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 
 import type {
-    PrintLayout, Band, GridBand, GridItem, KeyValueBand, TableBand, TallyBand, SignatureBand,
+    PrintLayout, GridBand, KeyValueBand, TableBand, TallyBand, SignatureBand,
 } from '../shared/printTemplate/types';
 import { fieldDef } from '../shared/printTemplate/fieldRegistry';
 import type { Selection } from './InspectorPanel';

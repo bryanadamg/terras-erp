@@ -5,7 +5,6 @@ from app.db.base import Base
 import uuid
 from datetime import datetime
 from typing import Optional, List, TYPE_CHECKING
-from sqlalchemy.sql import func
 
 if TYPE_CHECKING:
     from app.models.production_run import ProductionRun

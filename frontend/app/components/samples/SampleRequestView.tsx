@@ -28,7 +28,7 @@ import RequestDetailPanel, { getStatusStripe } from '../shared/RequestDetailPane
 import { Tabs } from '../shared/Tabs';
 import { STATIC_BASE, API_BASE } from '../shared/apiBase';
 import { SAMPLE_PAGE_SIZE } from '../../context/DataContext';
-import { lvThead, LV_STICKY_THEAD, ExpanderCell, lvTh, lvTdRuled, lvZebra, ResizableTable } from '../shared/listViewTheme';
+import { lvThead, ExpanderCell, lvTh, lvTdRuled, lvZebra, ResizableTable } from '../shared/listViewTheme';
 import { EXPANDER_COL_W as LV_EXPANDER_COL_W } from '@bryanadamg/terras-ui/components/Table';
 import ColumnsButton from '../shared/ColumnsButton';
 

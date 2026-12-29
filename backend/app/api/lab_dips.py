@@ -30,7 +30,7 @@ from app.schemas import (
 from app.core.pagination import PageParams, PageWindow
 from app.core.uploads import upload_ext, IMAGE_EXTS
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission
+from app.api.auth import require_permission, require_any_permission
 from app.services import audit_service
 from app.core.plant_day import plant_day_filter, plant_time, plant_today
 from app.core.ws_manager import manager

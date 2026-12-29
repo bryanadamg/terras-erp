@@ -11,7 +11,7 @@ from app.models.manufacturing import (
 )
 from app.models.work_order import WorkOrder as WorkOrderModel
 from app.models.bom import BOM, BOMLine, BOMSize, BOMOperation
-from app.models.routing import Operation as OperationModel, WorkCenter
+from app.models.routing import WorkCenter
 from app.models.location import Location
 from app.models.color import Color
 from app.models.sales import SalesOrder
@@ -28,7 +28,7 @@ from app.schemas import (
     PaginatedManufacturingOrderResponse,
     MOCompleteWithBatchesPayload,
     BatchConsumptionInMO,
-    MOCompletionCreate, MOCompletionResponse, MOCompletionItemCreate,
+    MOCompletionCreate,
     MOCompletionReject, MOCompletionVoid,
     MOAttributeUpdate,
     MOColorUpdate,
@@ -40,7 +40,7 @@ from app.schemas import (
 )
 from app.models.attribute import AttributeValue
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission, require_any_permission, require_wo_scope, user_has_permission
+from app.api.auth import require_permission, require_any_permission, require_wo_scope, user_has_permission
 from app.models.item import Item
 from app.models.stock_balance import StockBalance
 from app.models.batch import Batch, BatchConsumption, BeamMount

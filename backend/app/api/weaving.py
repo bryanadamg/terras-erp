@@ -5,7 +5,6 @@ from sqlalchemy.orm import selectinload
 from typing import Optional
 from datetime import date, datetime, timedelta
 from math import ceil
-import uuid
 
 from app.db.session import get_async_db
 from app.models.weaving import WeavingRun, WeavingRunPause, WorkCenterHoliday, LoomTuning
@@ -24,7 +23,7 @@ from app.schemas import (
     WorkCenterGroupCalendarUpdate, LoomPrepUpdate, WeavingRunPauseRequest,
 )
 from app.services import (
-    audit_service, weaving_service, id_holidays, work_center_service, stock_service,
+    audit_service, weaving_service, id_holidays, work_center_service,
     beam_service, mo_variant_service,
 )
 from app.core.plant_day import plant_today

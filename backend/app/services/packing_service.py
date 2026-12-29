@@ -9,7 +9,6 @@ is the discriminator: non-null means "this batch is a carton".
 import json
 import uuid
 from collections import Counter, deque
-from datetime import datetime
 from typing import NamedTuple, Optional
 
 from sqlalchemy import select, func, cast, String, or_, case

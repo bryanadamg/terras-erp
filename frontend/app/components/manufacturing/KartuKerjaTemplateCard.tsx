@@ -1,5 +1,4 @@
 'use client';
-import React from 'react';
 
 import { useTimezone } from '../../context/TimezoneContext';
 import TemplateRenderer from '../shared/printTemplate/TemplateRenderer';

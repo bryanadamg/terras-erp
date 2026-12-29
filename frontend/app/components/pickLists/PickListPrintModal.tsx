@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { useTimezone } from '../../context/TimezoneContext';
 import { useData } from '../../context/DataContext';

@@ -1,5 +1,5 @@
 'use client';
-import React, { CSSProperties, useMemo } from 'react';
+import { CSSProperties, useMemo } from 'react';
 import { createAvatar } from '@dicebear/core';
 import { pixelArt } from '@dicebear/collection';
 import {

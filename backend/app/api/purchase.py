@@ -16,7 +16,7 @@ from app.models.partner import Partner
 from app.models.location import Location
 from app.models.category import Category
 from app.services.xlsx_service import xlsx_response, zone_or_400, local_cell
-from app.api.auth import get_current_user, require_permission
+from app.api.auth import require_permission
 from app.models.auth import User
 from app.services import stock_service, audit_service, kpi_service
 from app.core.plant_day import plant_today

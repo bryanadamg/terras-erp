@@ -62,7 +62,6 @@ ran, so a stale row can never permanently strand stock.
 """
 from __future__ import annotations
 from collections import defaultdict
-from typing import Optional
 
 from sqlalchemy import select, func, cast, String
 from sqlalchemy.ext.asyncio import AsyncSession

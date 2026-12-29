@@ -32,9 +32,6 @@ const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neu
 const xpInput = (): React.CSSProperties => lvInput({ width: 'auto' });
 const xpBtn = (extra: React.CSSProperties = {}): React.CSSProperties => lvBtn('default', extra);
 // Modern primary-button overrides (Submit/Create/Add/New). Merged on top of the secondary base above.
-const modernPrimaryBtn: React.CSSProperties = {
-    fontWeight: 600, background: '#2563eb', color: '#fff', border: 'none',
-};
 const xpLbl = (): React.CSSProperties => ({ fontFamily: xpFont, fontSize: 11, color: '#000', display: 'block', marginBottom: 2 });
 const REQUEST_TYPES = ['NEW', 'RESUBMIT', 'STRIKE_OFF'];
 const STATUS_FILTERS = ['ALL', 'DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED'];

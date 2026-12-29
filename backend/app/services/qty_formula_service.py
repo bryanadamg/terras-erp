@@ -111,15 +111,10 @@ def _tokenize(src: str) -> list[tuple[str, str]]:
 # -- Parser / evaluator (one pass, values only) ------------------------------
 
 class _Parser:
-    def __init__(self, tokens: list[tuple[str, str]], names: dict[str, float], strict: bool = True):
+    def __init__(self, tokens: list[tuple[str, str]], names: dict[str, float]):
         self.tokens = tokens
         self.i = 0
         self.names = names
-        # strict=True (validation) rejects a name nobody could ever supply.
-        # strict=False (evaluation) reads an absent name as 0, because a BOM
-        # that simply has no 3XL row must not break a formula mentioning it —
-        # the hardcoded version's size lookup returned 0 the same way.
-        self.strict = strict
 
     def peek(self) -> tuple[str, str] | None:
         return self.tokens[self.i] if self.i < len(self.tokens) else None
@@ -198,9 +193,7 @@ class _Parser:
                 return self.call(text, args)
             key = text if text == SELF_NAME else text.upper()
             if key not in self.names:
-                if self.strict:
-                    raise FormulaError(f"Unknown name '{text}'")
-                return 0.0
+                raise FormulaError(f"Unknown name '{text}'")
             return self.names[key]
         if kind == "op" and text == "(":
             value = self.expr()
@@ -217,14 +210,6 @@ class _Parser:
             want = str(lo) if hi == lo else (f"at least {lo}" if not hi else f"{lo}-{hi}")
             raise FormulaError(f"'{name}' takes {want} argument(s), got {len(args)}")
         return float(_FUNC_IMPL[name.lower()](*args))
-
-
-def evaluate(expression: str, values: dict[str, float]) -> float:
-    """Evaluate one expression. `values` is keyed by upper-cased size name plus
-    `qty`; a name the grammar knows but this dict omits counts as 0."""
-    names = {SELF_NAME: 0.0}
-    names.update(values)
-    return _Parser(_tokenize(expression), names, strict=False).parse()
 
 
 def validate_expression(expression: str, size_names: Iterable[str]) -> None:

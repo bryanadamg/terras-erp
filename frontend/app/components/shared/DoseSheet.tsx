@@ -18,7 +18,6 @@ import { lvThBanded, lvZebra, Dash } from './listViewTheme';
  *  the snapshotted DyeingRunChemical.planned_qty and the Kartu Kerja cannot disagree.
  */
 
-const modernFont = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 export interface DoseLine {
     line_id: string;

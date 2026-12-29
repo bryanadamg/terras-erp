@@ -20,7 +20,7 @@ from app.models.bom import BOM, BOMSize
 from app.api.auth import require_permission, require_any_permission
 from app.models.auth import User
 from app.services import (
-    audit_service, kpi_service, stock_service, packing_service, so_fulfilment_service,
+    audit_service, stock_service, packing_service, so_fulfilment_service,
     numbering_service,
 )
 from app.core.ws_manager import manager

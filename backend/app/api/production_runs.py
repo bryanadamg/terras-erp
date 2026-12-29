@@ -13,8 +13,7 @@ from app.models.location import Location
 from app.models.batch import BatchConsumption, Batch
 from app.schemas import (
     ProductionRunCreate, ProductionRunResponse,
-    PaginatedProductionRunResponse, PaginatedProductionRunListResponse,
-    ManufacturingOrderCreate,
+    PaginatedProductionRunListResponse,
     PRMaterialRequirementItem, PRMOContribution, BookingSupplyMO, PRProductionMO,
     ProductionRunPreviewRequest, NettingPreviewNode,
     PRMaterialStatusRequest, PRMaterialStatusItem, PRMaterialLot,
@@ -38,7 +37,6 @@ from app.models.auth import User
 from app.api.auth import get_current_user, require_permission, require_any_permission
 from app.services import audit_service
 from app.core.ws_manager import manager
-import uuid
 from datetime import datetime
 
 router = APIRouter()
