@@ -362,6 +362,7 @@ BOMLineTreeResponse.model_rebuild()
 BOMTreeResponse.model_rebuild()
 
 class BOMUpdate(BaseModel):
+    code: str | None = Field(None, max_length=255)
     description: str | None = None
     qty: float | None = None
     tolerance_percentage: float | None = None

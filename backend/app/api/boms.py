@@ -100,6 +100,33 @@ async def _check_pinned_boms(db: AsyncSession, lines: list, material_map: dict) 
             )
 
 
+def _size_key(sz) -> str:
+    """A size's identity within its BOM: the master size, else the typed label."""
+    return str(sz.size_id) if sz.size_id else (sz.label or "")
+
+
+def _has_measurement(sz) -> bool:
+    return any(v is not None for v in (sz.target_measurement, sz.measurement_min, sz.measurement_max))
+
+
+async def _check_sizes_removable(db: AsyncSession, sizes: list) -> None:
+    """A production run keeps its qty per size on the BOM's own size row, so that row can't go."""
+    used = (await db.execute(
+        select(PRBomEntrySize.bom_size_id, ProductionRun.code)
+        .join(PRBomEntry, PRBomEntry.id == PRBomEntrySize.pr_bom_entry_id)
+        .join(ProductionRun, ProductionRun.id == PRBomEntry.pr_id)
+        .where(PRBomEntrySize.bom_size_id.in_([sz.id for sz in sizes]))
+        .order_by(ProductionRun.code)
+    )).all() if sizes else []
+    if used:
+        size_id, run = used[0]
+        sz = next(s for s in sizes if s.id == size_id)
+        raise HTTPException(
+            status_code=400,
+            detail=f"Size {sz.size_name or sz.label} can't be removed: production run {run} was planned with it. Put its measurements back to save the other changes.",
+        )
+
+
 def _uploaded_file(url: str | None) -> str | None:
     """A BOM saved as a copy keeps the original's photo and design file; anything that
     isn't one of our own uploads is dropped.
@@ -114,7 +141,9 @@ def _validate_line_percentages(lines: list) -> None:
     if any((l.percentage or 0) == 0 for l in lines):
         raise HTTPException(status_code=422, detail="All BOM lines must have a non-zero percentage.")
     total = sum(float(l.percentage or 0) for l in lines)
-    if abs(total - 100.0) > 0.01:
+    # Percentages are kept to two decimals, so each may be off by 0.005: three equal
+    # parts are 33.33 each. Mirrored by `sumsTo100` in the designer.
+    if abs(total - 100.0) > max(0.01, 0.005 * len(lines)) + 1e-6:
         raise HTTPException(status_code=422, detail=f"BOM line percentages must sum to 100% (got {total:.2f}%).")
 
 
@@ -751,6 +780,18 @@ async def update_bom(
     if not bom:
         raise HTTPException(status_code=404, detail="BOM not found")
 
+    # Checked before anything is changed.
+    code = bom.code if payload.code is None else payload.code.strip()
+    if not code:
+        raise HTTPException(status_code=400, detail="BOM Code can't be blank")
+    if code != bom.code and (await db.execute(select(BOM.id).where(BOM.code == code))).first():
+        raise HTTPException(status_code=400, detail=f"BOM Code '{code}' already exists")
+    removed_sizes: list = []
+    if payload.sizes is not None:
+        kept = {_size_key(s) for s in payload.sizes if _has_measurement(s)}
+        removed_sizes = [sz for sz in bom.sizes if _size_key(sz) not in kept]
+        await _check_sizes_removable(db, removed_sizes)
+
     # Update header fields
     scalar_fields = [
         "description", "qty", "tolerance_percentage", "overdelivery_tolerance_percentage",
@@ -764,7 +805,9 @@ async def update_bom(
         "celup_panjang_tarikan_bandul_9kg",
     ]
     was_active = bom.active
-    before = {**audit_service.fields_of(bom, scalar_fields), "lines": _audit_lines(bom)}
+    audited = ["code", *scalar_fields]
+    before = {**audit_service.fields_of(bom, audited), "lines": _audit_lines(bom)}
+    bom.code = code
     # An explicit null clears a nullable column (unset Machine/Customer, a blank
     # spec) — skipping it kept the old value, as item edit did before 006dc310.
     # Fields the client didn't send, and NOT NULL columns, are left alone.
@@ -838,17 +881,11 @@ async def update_bom(
 
     # Upsert sizes: update in-place to preserve IDs referenced by MOs/PRs/SOs
     if payload.sizes is not None:
-        existing_by_key: dict = {}
-        for sz in bom.sizes:
-            key = str(sz.size_id) if sz.size_id else (sz.label or "")
-            existing_by_key[key] = sz
-
-        payload_keys: set = set()
+        existing_by_key = {_size_key(sz): sz for sz in bom.sizes}
         for sc in payload.sizes:
-            if sc.target_measurement is None and sc.measurement_min is None and sc.measurement_max is None:
+            if not _has_measurement(sc):
                 continue
-            key = str(sc.size_id) if sc.size_id else (sc.label or "")
-            payload_keys.add(key)
+            key = _size_key(sc)
             if key in existing_by_key:
                 sz = existing_by_key[key]
                 sz.target_measurement = sc.target_measurement
@@ -865,13 +902,7 @@ async def update_bom(
                     measurement_max=sc.measurement_max,
                 ))
 
-        for key, sz in existing_by_key.items():
-            if key in payload_keys:
-                continue
-            # PRBomEntrySize has no cascade/SET NULL — skip delete if referenced
-            ref_pr = await db.execute(select(PRBomEntrySize.id).filter(PRBomEntrySize.bom_size_id == sz.id).limit(1))
-            if ref_pr.first():
-                continue
+        for sz in removed_sizes:
             await db.delete(sz)
 
         await db.flush()
@@ -888,7 +919,7 @@ async def update_bom(
     )
     updated_bom = result.unique().scalars().first()
 
-    after = {**audit_service.fields_of(updated_bom, scalar_fields), "lines": _audit_lines(updated_bom)}
+    after = {**audit_service.fields_of(updated_bom, audited), "lines": _audit_lines(updated_bom)}
 
     verb = "Updated" if was_active == updated_bom.active else "Restored" if updated_bom.active else "Archived"
     await audit_service.log_activity(

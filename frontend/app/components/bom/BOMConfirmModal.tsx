@@ -16,7 +16,7 @@ import { BTN_TONES } from '@bryanadamg/terras-ui/styles';
  * hands over a finished plan, so this file has no knowledge of designer internals.
  */
 
-export type BOMPlanAction = 'create' | 'copy' | 'update' | 'skip';
+export type BOMPlanAction = 'create' | 'copy' | 'update' | 'keep' | 'skip';
 /** An edited BOM that other products use: change it for all of them, or save a new one. */
 export type ShareChoice = 'all' | 'copy';
 
@@ -39,8 +39,8 @@ export interface BOMPlanNode {
     itemCode: string;
     itemName: string;
     action: BOMPlanAction;
-    /** Why a node is skipped — shown inline so "nothing happened" is never a mystery. */
-    skipReason?: string;
+    /** Why a node is skipped, or what is unusual about it — shown inline. */
+    note?: string;
     /** Set when the user has to say who the edit is for. `others`: BOMs it would reach. */
     share?: { others: string[]; choice?: ShareChoice; newCode: string };
     /** Saved as a new BOM only so it can name the new one below it. */
@@ -91,6 +91,7 @@ const ACTION_STYLE: Record<BOMPlanAction, { family: Family; label: string }> = {
     create: { family: 'green', label: 'CREATE' },
     copy: { family: 'green', label: 'SAVE AS NEW' },
     update: { family: 'blue', label: 'UPDATE' },
+    keep: { family: 'gray', label: 'NO CHANGE' },
     skip: { family: 'gray', label: 'SKIPPED' },
 };
 
@@ -133,7 +134,7 @@ const CodeList = ({ codes }: { codes: string[] }) => (
 const PlanNode = memo(({ node, canCopy, onChoose }: { node: BOMPlanNode } & Pick<BOMConfirmModalProps, 'canCopy' | 'onChoose'>) => {
     const { t } = useLanguage();
     const action = ACTION_STYLE[node.action];
-    const dimmed = node.action === 'skip';
+    const dimmed = node.action === 'skip' || node.action === 'keep';
 
     return (
         <div style={{ marginLeft: node.depth === 0 ? 0 : 14, marginTop: 6 }}>
@@ -167,9 +168,9 @@ const PlanNode = memo(({ node, canCopy, onChoose }: { node: BOMPlanNode } & Pick
                     <CodeChip code={node.bomCode || '(no code)'} tone="accent" />
                 </div>
 
-                {node.skipReason && (
+                {node.note && (
                     <div style={{ padding: '2px 6px', fontSize: 10, color: 'var(--terras-chip-amber-text, #806000)', background: 'var(--terras-chip-amber-bg, #fffbe6)' }}>
-                        {node.skipReason}
+                        {node.note}
                     </div>
                 )}
 
@@ -283,7 +284,9 @@ const BOMConfirmModal = memo(({ isOpen, plan, saving, canCopy, onChoose, onConfi
     if (!isOpen || !plan) return null;
 
     const totalWrites = plan.createCount + plan.updateCount;
-    const blocked = saving || plan.undecidedCount > 0;
+    // New items are created even when the BOMs around them stay as they are.
+    const nothingToSave = totalWrites === 0 && plan.newItemCodes.length === 0;
+    const blocked = saving || plan.undecidedCount > 0 || nothingToSave;
 
     return (
         <ModalWrapper
@@ -294,9 +297,9 @@ const BOMConfirmModal = memo(({ isOpen, plan, saving, canCopy, onChoose, onConfi
             variant="primary"
             modeless
             footer={<>
-                {plan.undecidedCount > 0 && (
+                {(plan.undecidedCount > 0 || nothingToSave) && (
                     <span style={{ marginRight: 'auto', fontFamily: xpFont, fontSize: 11, color: 'var(--terras-chip-amber-text, #806000)' }}>
-                        {t('bom_share_pending').replace('{n}', String(plan.undecidedCount))}
+                        {nothingToSave ? t('bom_nothing_to_save') : t('bom_share_pending').replace('{n}', String(plan.undecidedCount))}
                     </span>
                 )}
                 <button style={xpBtn} onClick={onClose} disabled={saving}>Back</button>

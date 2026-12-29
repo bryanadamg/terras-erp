@@ -20,7 +20,7 @@ import ExportExcelButton from '../shared/ExportExcelButton';
 import { FilterChipBar } from '@bryanadamg/terras-ui/components/FilterChipBar';
 import { toolbar as xpToolbar } from '@bryanadamg/terras-ui/styles';
 import { STATIC_BASE } from '../shared/apiBase';
-import { matchSubBOM } from '../shared/bomMatch';
+import { matchSubBOM, sumsTo100 } from '../shared/bomMatch';
 import ColumnsButton from '../shared/ColumnsButton';
 
 const BOM_SCOPE_FILTERS = [
@@ -257,7 +257,9 @@ export default function BOMView({
 
     const handleEditBOM = async (bom: any) => {
         if (onFetchBOMTree) {
-            const tree = await onFetchBOMTree(bom.id);
+            const tree = await onFetchBOMTree(bom.id).catch(() => null);
+            // Without its tree the designer would open as a new, empty BOM.
+            if (!tree) { showToast(t('bom_open_failed').replace('{code}', bom.code), 'danger'); return; }
             setEditingBOM(tree);
             setIsDesignerOpen(true);
         } else {
@@ -573,7 +575,7 @@ export default function BOMView({
                                 <div style={{ flexShrink: 0, padding: '4px 10px', background: 'var(--terras-toolbar-bg, #f5f4ef)', borderTop: '1px solid var(--terras-table-line, #d6d3ce)', fontSize: 10, color: 'var(--terras-win-text-2, #444)', textAlign: 'right' }}>
                                     {lines.length} component{lines.length !== 1 ? 's' : ''}
                                     {hasPct && (
-                                        <> · Total %: <span style={{ fontWeight: 'bold', color: Math.abs(totalPct - 100) < 0.01 ? 'var(--terras-status-green, #004400)' : 'var(--terras-status-red, #880000)' }}>{totalPct.toFixed(1)}%</span></>
+                                        <> · Total %: <span style={{ fontWeight: 'bold', color: sumsTo100(lines.map((l: any) => Number(l.percentage) || 0)) ? 'var(--terras-status-green, #004400)' : 'var(--terras-status-red, #880000)' }}>{Number(totalPct.toFixed(2))}%</span></>
                                     )}
                                     {beamBom && totalLineEnds > 0 && (
                                         <> · Total yarn ends: <span style={{ fontWeight: 'bold', color: 'var(--terras-status-green, #1a6e2e)' }}>{Math.round(totalLineEnds)}</span></>

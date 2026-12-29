@@ -339,3 +339,51 @@ def test_second_beam_recipe_leaves_the_items_warp_ends_alone(client, auth_header
     assert ends() == 142
     save("B2", 90)
     assert ends() == 142
+
+
+def test_bom_edits_are_saved_or_refused_never_dropped(client, auth_headers):
+    """A new code, an emptied recipe and a removed size used to be ignored with a 200."""
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    for code in ("RAW", "FIN"):
+        client.post("/api/items", json={"code": f"{code}-{tag}", "name": f"{code} {tag}", "uom": "kg"}, headers=auth_headers)
+    size_a, size_b = client.get("/api/sizes", headers=auth_headers).json()[:2]
+
+    def parts(*pcts):
+        return [{"item_code": f"RAW-{tag}", "qty": 1, "percentage": p} for p in pcts]
+
+    def create(code, lines, **extra):
+        return client.post("/api/boms", json={"code": f"{code}-{tag}", "item_code": f"FIN-{tag}", "qty": 1, "lines": lines, **extra}, headers=auth_headers)
+
+    def put(**body):
+        return client.put(f"/api/boms/{bom['id']}", json=body, headers=auth_headers)
+
+    # Equal parts can't reach 100.00 with two decimals; a real shortfall is still refused.
+    assert create("THIRDS", parts(33.33, 33.33, 33.33)).status_code == 200
+    assert create("SEVENTHS", parts(*[14.29] * 7)).status_code == 200
+    assert create("SHORT", parts(33.33, 33.33, 33.3)).status_code == 422
+
+    bom = create("OLD", parts(100), sizes=[
+        {"size_id": size_a["id"], "target_measurement": 60}, {"size_id": size_b["id"], "target_measurement": 70},
+    ]).json()
+
+    assert put(code=f"  NEW-{tag} ").json()["code"] == f"NEW-{tag}"
+    assert put(code=f"NEW-{tag}", qty=2).status_code == 200      # its own code isn't "taken"
+    taken = put(code=f"THIRDS-{tag}")
+    assert taken.status_code == 400 and "already exists" in taken.json()["detail"]
+    assert put(code=" ").status_code == 400
+
+    used = next(s["id"] for s in bom["sizes"] if s["size_id"] == size_a["id"])
+    run = client.post("/api/production-runs", json={"code": f"PR-{tag}", "bom_entries": [
+        {"bom_id": bom["id"], "sizes": [{"bom_size_id": used, "qty": 5.0}]},
+    ]}, headers=auth_headers)
+    assert run.status_code == 200, run.text
+    refused = put(qty=9, sizes=[{"size_id": size_b["id"], "target_measurement": 70}])
+    assert refused.status_code == 400 and f"PR-{tag}" in refused.json()["detail"]
+    r = put(sizes=[{"size_id": size_a["id"], "target_measurement": 61}, {"size_id": size_b["id"]}])
+    assert r.status_code == 200, r.text
+    assert (r.json()["qty"], [s["size_id"] for s in r.json()["sizes"]]) == (2, [size_a["id"]])
+
+    emptied = put(lines=[], operations=[])
+    assert emptied.status_code == 200 and emptied.json()["lines"] == []

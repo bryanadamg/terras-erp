@@ -15,6 +15,7 @@ import { TintCard } from '../shared/RequestDetailPanel';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { API_BASE, STATIC_BASE } from '../shared/apiBase';
 import { isBeamItemRecord } from '../shared/beamItem';
+import { sumsTo100 } from '../shared/bomMatch';
 
 // Types for Recursive Structure
 interface BOMSizeEntry {
@@ -265,6 +266,9 @@ function nodeSignature(node: BOMNodeData): string {
     ]);
 }
 
+// A new node with nothing in it writes no BOM. An existing one that was emptied does.
+const isBlankNode = (n: BOMNodeData) => !n.bomId && n.lines.length === 0 && n.operations.length === 0;
+
 function signaturesOf(node: BOMNodeData, out = new Map<string, string>()): Map<string, string> {
     if (node.bomId) out.set(node.bomId, nodeSignature(node));
     node.lines.forEach(l => { if (l.subBOM) signaturesOf(l.subBOM, out); });
@@ -383,7 +387,7 @@ export default function BOMDesigner({
         };
     });
 
-    // The recipes as opened: only an edited one has to ask who else uses it.
+    // The recipes as opened: only an edited one is written, and has to ask who else uses it.
     const [openedAs] = useState(() => signaturesOf(rootBOM));
 
     const [selectedNodeId, setSelectedNodeId] = useState<string>('root');
@@ -904,6 +908,20 @@ export default function BOMDesigner({
         setRootBOM(prev => ({ ...prev, lines: newLines }));
     }, [rootBOM.item_code, rootBOM.attribute_value_ids, getItemByCode, inheritAttrsFor, attributes, existingBOMs, suggestBOMCode, inheritFields]);
 
+    // Writing a level nobody touched would put back what someone else changed meanwhile.
+    const isChanged = (node: BOMNodeData, lines = node.lines) =>
+        !node.bomId || openedAs.get(node.bomId) !== nodeSignature({ ...node, lines });
+    const hasNewFile = (node: BOMNodeData) =>
+        !!pendingPhotos[node.id] || (node.id === 'root' && !!pendingDesignFile);
+
+    const lineToSave = (line: BOMLineNode, copies: Set<string>, copyId?: string): BOMLineNode => !line.subBOM ? line : {
+        ...line,
+        // Name the copy, or orders keep building this line from the shared recipe.
+        sub_bom_id: copies.has(line.subBOM.id) ? copyId || null
+            // Its variant now has another recipe: that one is reused, not the named one.
+            : sharedBomFor(line.subBOM) ? null : line.sub_bom_id,
+    };
+
     // onNodeSaved fires once per BOM actually written (skipped nodes don't call it), so
     // the caller's tally matches the plan's create+update count exactly. `copies` are the
     // nodes written as new BOMs; resolves to the id written (if any), or false on failure.
@@ -939,13 +957,7 @@ export default function BOMDesigner({
             if (line.subBOM) {
                 const child = await saveNode(line.subBOM, copies, onNodeSaved);
                 if (!child) return false;
-                lines.push({
-                    ...line,
-                    // Name the copy, or orders keep building this line from the shared recipe.
-                    sub_bom_id: copies.has(line.subBOM.id) ? child.bomId || null
-                        // Its variant now has another recipe: that one is reused, not the named one.
-                        : sharedBomFor(line.subBOM) ? null : line.sub_bom_id,
-                });
+                lines.push(lineToSave(line, copies, child.bomId));
                 continue;
             }
             lines.push(line);
@@ -961,12 +973,14 @@ export default function BOMDesigner({
                 await ensureItemHasAttributes(line.item_code, line.attribute_value_ids);
             }
         }
-        if (node.lines.length === 0 && node.operations.length === 0) return {};
+        if (isBlankNode(node)) return {};
         try {
             const copying = copies.has(node.id);
+            const writes = copying || isChanged(node, lines);
+            if (!writes && !hasNewFile(node)) return { bomId: node.bomId };
             const createdKey = `${node.id}:${copying}`;
             const target = createdBoms.current.get(createdKey) ?? (copying ? undefined : node.bomId);
-            const bomId = await onSave({ ...node, lines, bomId: target, code: copying ? node.copyCode || node.code : node.code });
+            const bomId = !writes ? node.bomId : await onSave({ ...node, lines, bomId: target, code: copying ? node.copyCode || node.code : node.code });
             if (!target && bomId) createdBoms.current.set(createdKey, bomId);
             if (bomId && pendingPhotos[node.id] && onUploadPhoto) await onUploadPhoto(bomId, pendingPhotos[node.id]);
             if (bomId && node.id === 'root' && pendingDesignFile && onUploadDesign) await onUploadDesign(bomId, pendingDesignFile);
@@ -983,8 +997,7 @@ export default function BOMDesigner({
         if (sharedBomFor(node)) return null;
         if (node.lines.length > 0) {
             const hasZero = node.lines.some(l => (l.percentage || 0) === 0);
-            const total = node.lines.reduce((sum, l) => sum + (l.percentage || 0), 0);
-            if (hasZero || Math.abs(total - 100) > 0.01) {
+            if (hasZero || !sumsTo100(node.lines.map(l => l.percentage || 0))) {
                 return node.item_code || node.code || 'root';
             }
         }
@@ -993,6 +1006,17 @@ export default function BOMDesigner({
                 const err = validatePercentages(line.subBOM);
                 if (err) return err;
             }
+        }
+        return null;
+    };
+
+    // Returns the item whose BOM has no code, if any.
+    const validateCodes = (node: BOMNodeData): string | null => {
+        if (sharedBomFor(node)) return null;
+        if (!isBlankNode(node) && !node.code.trim()) return node.item_code || 'root';
+        for (const line of node.lines) {
+            const err = line.subBOM && validateCodes(line.subBOM);
+            if (err) return err;
         }
         return null;
     };
@@ -1021,8 +1045,8 @@ export default function BOMDesigner({
     );
 
     // Walks the draft tree and describes exactly what saving will do, in the same order
-    // and by the same rules as saveNode — including its "no lines and no operations →
-    // don't write a BOM" skip. Feeds the confirmation modal; building it here keeps all
+    // and by the same rules as saveNode — including leaving out new nodes with nothing in
+    // them and existing ones nobody changed. Feeds the confirmation modal; building it here keeps all
     // the code→name/uom/beam lookups in the one component that owns them.
     const buildSavePlan = (tree: BOMNodeData): BOMPlan => {
         let createCount = 0, updateCount = 0, skipCount = 0, undecidedCount = 0;
@@ -1038,15 +1062,17 @@ export default function BOMDesigner({
         // returns early on the shared node, so nothing under it is written either.
         const walk = (node: BOMNodeData, depth: number, sharedWith?: string): BOMPlanNode => {
             const shared = sharedWith || sharedBomFor(node)?.code;
-            const isSkipped = !!shared || (node.lines.length === 0 && node.operations.length === 0);
+            const isSkipped = !!shared || isBlankNode(node);
+            const edited = !isSkipped && !!node.bomId && (isChanged(node) || hasNewFile(node));
             const action: BOMPlanNode['action'] = isSkipped ? 'skip'
-                : copies.has(node.id) ? 'copy' : (node.bomId ? 'update' : 'create');
+                : copies.has(node.id) ? 'copy'
+                : !node.bomId ? 'create'
+                // Not edited itself, but it may have to name a new BOM below it.
+                : edited || isChanged(node, node.lines.map(l => lineToSave(l, copies, 'new'))) ? 'update' : 'keep';
             if (action === 'create' || action === 'copy') createCount++;
             else if (action === 'update') updateCount++;
-            else skipCount++;
+            else if (action === 'skip') skipCount++;
 
-            const edited = !isSkipped && !!node.bomId
-                && (openedAs.get(node.bomId) !== nodeSignature(node) || !!pendingPhotos[node.id]);
             const choice = shareChoices[node.id];
             // Copied only because a level below it is.
             const forced = action === 'copy' && nodesToCopy(tree, others, new Set(
@@ -1098,13 +1124,15 @@ export default function BOMDesigner({
                 copiedForChild: forced,
                 // The opened BOM has no parent here to keep a copy for, so it only says so.
                 alsoChanges: depth === 0 && edited ? (usedBy.get(node.bomId!) || []).map(o => o.code) : undefined,
-                skipReason: shared
+                note: shared
                     ? (sharedWith
                         ? `Part of shared BOM ${shared} — nothing is written for this node.`
                         : `${node.item_code} already has BOM ${shared}, shared across combos — it is reused as-is and nothing is written for it or its components.`)
                     : isSkipped
                         ? 'No components and no routing steps — no BOM will be written for this node.'
-                        : undefined,
+                        : action !== 'keep' && node.lines.length === 0
+                            ? t('bom_saved_without_components')
+                            : undefined,
                 itemWillBeCreated: nodeItemNew,
                 qty: node.qty,
                 uom: getItemUom(node.item_code),
@@ -1117,12 +1145,12 @@ export default function BOMDesigner({
                 sizeSummary: sizeCount === 0
                     ? 'No measurements'
                     : `${node.sizeMode === 'free' ? 'Free' : 'Sized'} · ${sizeCount} row${sizeCount === 1 ? '' : 's'}`,
-                operations: sortedNodeOps.map((op: any) => ({
+                operations: action === 'keep' ? [] : sortedNodeOps.map((op: any) => ({
                     sequence: op.sequence,
                     label: getWcName(op.work_center_id) || (operations || []).find((o: any) => o.id === op.operation_id)?.name || 'Step',
                     minutes: op.time_minutes || 0,
                 })),
-                lines,
+                lines: action === 'keep' ? [] : lines,
                 children: node.lines
                     .filter(l => l.subBOM)
                     .map(l => walk(l.subBOM!, depth + 1, shared)),
@@ -1148,8 +1176,8 @@ export default function BOMDesigner({
         const collect = (node: BOMNodeData) => {
             // A shared subtree is reused as-is — no node under it needs a code.
             if (sharedBomFor(node)) return;
-            const skipped = node.lines.length === 0 && node.operations.length === 0;
-            // Updates keep their own code; skipped nodes write no BOM at all.
+            const skipped = isBlankNode(node);
+            // Updates keep the code they show; skipped nodes write no BOM at all.
             if (!skipped && needsCode(node)) wanted.push(node.code);
             node.lines.forEach(l => { if (l.subBOM) collect(l.subBOM); });
         };
@@ -1174,7 +1202,7 @@ export default function BOMDesigner({
         const used = new Set<string>();
         const apply = (node: BOMNodeData): BOMNodeData => {
             if (sharedBomFor(node)) return node;
-            const skipped = node.lines.length === 0 && node.operations.length === 0;
+            const skipped = isBlankNode(node);
             let code = node.code;
             if (!skipped && needsCode(node)) {
                 code = resolved[node.code] || node.code;
@@ -1194,6 +1222,11 @@ export default function BOMDesigner({
         const pctErr = validatePercentages(rootBOM);
         if (pctErr) {
             setPctError(`Components under "${pctErr}" must all have percentages set and sum to 100%.`);
+            return;
+        }
+        const codeErr = validateCodes(rootBOM);
+        if (codeErr) {
+            setPctError(t('bom_code_missing').replace('{item}', codeErr));
             return;
         }
         const stepErr = validateSteps(rootBOM);
@@ -1376,7 +1409,8 @@ export default function BOMDesigner({
                 type="BOM"
                 onSave={(cfg) => {
                     setCodeConfig(cfg);
-                    if (rootBOM.item_code) setRootBOM(p => ({ ...p, code: suggestBOMCode(p.item_code, p.attribute_value_ids, cfg) }));
+                    // An existing BOM is renamed by typing, never by a new pattern or variant.
+                    if (rootBOM.item_code && !rootBOM.bomId) setRootBOM(p => ({ ...p, code: suggestBOMCode(p.item_code, p.attribute_value_ids, cfg) }));
                 }}
                 initialConfig={codeConfig}
                 attributes={attributes}
@@ -1524,7 +1558,8 @@ export default function BOMDesigner({
                                         {/* Finished Item */}
                                         <div style={{ flex: 3, minWidth: 160 }}>
                                             <label style={xpLabel}>Finished Item</label>
-                                            {selectedNodeId === 'root' ? (
+                                            {/* Fixed once saved: a BOM can't move to another item. */}
+                                            {selectedNodeId === 'root' && !selectedNode.bomId ? (
                                                 <SearchableSelect
                                                     options={items.map((i: any) => ({ value: i.code, label: i.name, subLabel: i.code }))}
                                                     value={selectedNode.item_code}
@@ -1615,7 +1650,7 @@ export default function BOMDesigner({
                                                             const respread = reinheritSubtree(selectedNode, newVals);
                                                             updateSelectedNode({
                                                                 ...respread,
-                                                                code: selectedNodeId === 'root' ? suggestBOMCode(selectedNode.item_code, newVals) : selectedNode.code
+                                                                code: selectedNodeId === 'root' && !selectedNode.bomId ? suggestBOMCode(selectedNode.item_code, newVals) : selectedNode.code
                                                             });
                                                         }}
                                                         placeholder="Any..."
@@ -2286,7 +2321,7 @@ export default function BOMDesigner({
                                                                     updateSelectedNode({ lines: newLines });
                                                                 }}
                                                             >
-                                                                <option value="">Any step</option>
+                                                                <option value="" disabled>{t('bom_choose_step')}</option>
                                                                 {sortedOps.map((op: any) => {
                                                                     const wc = workCenters?.find((w: any) => w.id === op.work_center_id);
                                                                     return (
@@ -2368,11 +2403,11 @@ export default function BOMDesigner({
                                                 if (selectedNode.lines.length === 0) return null;
                                                 const nodePct = selectedNode.lines.reduce((sum, l) => sum + (l.percentage || 0), 0);
                                                 const hasZero = selectedNode.lines.some(l => (l.percentage || 0) === 0);
-                                                const isValid = !hasZero && Math.abs(nodePct - 100) < 0.01;
+                                                const isValid = !hasZero && sumsTo100(selectedNode.lines.map(l => l.percentage || 0));
                                                 return (
                                                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '3px 6px', borderTop: '1px solid var(--terras-table-line, #d6d3ce)', background: 'var(--terras-toolbar-bg, #f5f4ef)' }}>
                                                         <span style={{ fontSize: 10, color: '#555', flex: 1 }}>Total %:</span>
-                                                        <span style={xpBadge(isValid ? '#2a7a2a' : '#a02020')}>{nodePct.toFixed(1)}%</span>
+                                                        <span style={xpBadge(isValid ? '#2a7a2a' : '#a02020')}>{Number(nodePct.toFixed(2))}%</span>
                                                         {!isValid && <span style={{ fontSize: 10, color: '#a02020' }}>{hasZero ? 'set all percentages' : 'must = 100%'}</span>}
                                                     </div>
                                                 );
