@@ -16,6 +16,7 @@ import { MasterDetail, MasterDetailItem, DetailSection } from '@bryanadamg/terra
 import { useRememberedTab } from '../../hooks/useRememberedTab';
 import ModalWrapper from '../shared/ModalWrapper';
 import { API_BASE } from '../shared/apiBase';
+import { errorDetail } from '../shared/apiError';
 
 const xpDangerBtn: React.CSSProperties = {
     fontFamily: xpFont, fontSize: 11, padding: '3px 20px',
@@ -336,7 +337,7 @@ export default function SettingsDatabaseTab() {
             if (res.ok) {
                 showToast('Snapshot created successfully', 'success');
                 fetchSnapshots();
-            }
+            } else showToast(await errorDetail(res, 'Failed to create snapshot'), 'danger');
         } catch (e) { showToast('Failed to create snapshot', 'danger'); }
         finally { setIsSnapshotLoading(false); }
     };
@@ -346,6 +347,8 @@ export default function SettingsDatabaseTab() {
             const res = await authFetch(`${API_BASE}/admin/database/snapshots/${filename}/download`, {
                 headers: { 'Authorization': `Bearer ${localStorage.getItem('access_token')}` }
             });
+            // Without this the refusal itself was saved to disk under the backup's name.
+            if (!res.ok) { showToast(await errorDetail(res, 'Download failed'), 'danger'); return; }
             const blob = await res.blob();
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -455,7 +458,7 @@ export default function SettingsDatabaseTab() {
             if (res.ok) {
                 showToast('Snapshot uploaded!', 'success');
                 fetchSnapshots();
-            }
+            } else showToast(await errorDetail(res, 'Upload failed'), 'danger');
         } catch (e) { showToast('Upload failed', 'danger'); }
         finally { setIsSnapshotLoading(false); }
     };
