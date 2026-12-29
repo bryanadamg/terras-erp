@@ -321,7 +321,7 @@ async def delete_item(item_id: str, db: AsyncSession = Depends(get_async_db), cu
         await db.commit()
     except (IntegrityError, ForeignKeyViolationError):
         await db.rollback()
-        used = await db.run_sync(lambda s: usage_counts(s, "items.id", [uuid.UUID(item_id)], own=("item_attributes",)))
+        used = await db.run_sync(lambda s: usage_counts(s, "items.id", [uuid.UUID(item_id)], own=("item_attributes", "item_uom_factors")))
         refuse_if_used(as_usage(used), f"Item {item_code}", "Remove it from those first.")
         raise HTTPException(status_code=400, detail=f"Item {item_code} can't be deleted because another record still uses it.")
     
