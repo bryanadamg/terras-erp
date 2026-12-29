@@ -8,6 +8,7 @@ import { useFinishedGoodsSearch } from '../components/shared/useEntitySearch';
 import { useToast } from '../components/shared/Toast';
 import { useConfirm } from '../context/ConfirmContext';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 export default function LabDipsPage() {
     const { partners, attributes, authFetch } = useData();
@@ -40,17 +41,20 @@ export default function LabDipsPage() {
     const handleCreate = async (payload: any) => {
         const res = await authFetch(`${API_BASE}/lab-dips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         if (res.ok) showToast('Lab dip request created', 'success');
-        else showToast('Failed to create lab dip request', 'danger');
+        else showToast(await errorDetail(res, 'Failed to create lab dip request'), 'danger');
+        return res.ok;
     };
 
     const handleEdit = async (id: string, payload: any) => {
         const res = await authFetch(`${API_BASE}/lab-dips/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         if (res.ok) showToast('Lab dip request updated', 'success');
-        else showToast('Failed to update lab dip request', 'danger');
+        else showToast(await errorDetail(res, 'Failed to update lab dip request'), 'danger');
+        return res.ok;
     };
 
     const handleUpdateStatus = async (id: string, status: string) => {
-        await authFetch(`${API_BASE}/lab-dips/${id}/status?status=${status}`, { method: 'PUT' });
+        const res = await authFetch(`${API_BASE}/lab-dips/${id}/status?status=${status}`, { method: 'PUT' });
+        if (!res.ok) showToast(await errorDetail(res, 'Failed to change the status'), 'danger');
     };
 
     // The photo is a second call on purpose: the status PUT decides which side
@@ -67,13 +71,15 @@ export default function LabDipsPage() {
             if (extra?.image) {
                 const fd = new FormData();
                 fd.append('file', extra.image);
-                await authFetch(`${API_BASE}/lab-dips/${reqId}/items/${itemId}/status-image`, { method: 'POST', body: fd });
+                const up = await authFetch(`${API_BASE}/lab-dips/${reqId}/items/${itemId}/status-image`, { method: 'POST', body: fd });
+                if (!up.ok) showToast(await errorDetail(up, 'Status saved, but the photo was not uploaded'), 'danger');
             }
             if (status === 'APPROVED') { showToast('Variant approved · color added to library', 'success'); }
         } else {
             const err = await res.json().catch(() => null);
             showToast(err?.detail || 'Failed to update variant status', 'danger');
         }
+        return res.ok;
     };
 
     const handleDelete = async (id: string) => {

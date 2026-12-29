@@ -8,6 +8,7 @@ import { useRawMaterialSearch } from '../components/shared/useEntitySearch';
 import { useToast } from '../components/shared/Toast';
 import { useConfirm } from '../context/ConfirmContext';
 import { API_BASE } from '../components/shared/apiBase';
+import { errorDetail } from '../components/shared/apiError';
 
 // Yarn (raw material) lab dips. Same view and same endpoints as /lab-dips — the only
 // differences are the item scope (Raw Material subtree) and kind=YARN, which puts the
@@ -44,17 +45,20 @@ export default function YarnLabDipsPage() {
         // kind is set once at create; it picks the sequence and is immutable afterwards.
         const res = await authFetch(`${API_BASE}/lab-dips`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...payload, kind: 'YARN' }) });
         if (res.ok) showToast('Yarn lab dip request created', 'success');
-        else showToast('Failed to create yarn lab dip request', 'danger');
+        else showToast(await errorDetail(res, 'Failed to create yarn lab dip request'), 'danger');
+        return res.ok;
     };
 
     const handleEdit = async (id: string, payload: any) => {
         const res = await authFetch(`${API_BASE}/lab-dips/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         if (res.ok) showToast('Yarn lab dip request updated', 'success');
-        else showToast('Failed to update yarn lab dip request', 'danger');
+        else showToast(await errorDetail(res, 'Failed to update yarn lab dip request'), 'danger');
+        return res.ok;
     };
 
     const handleUpdateStatus = async (id: string, status: string) => {
-        await authFetch(`${API_BASE}/lab-dips/${id}/status?status=${status}`, { method: 'PUT' });
+        const res = await authFetch(`${API_BASE}/lab-dips/${id}/status?status=${status}`, { method: 'PUT' });
+        if (!res.ok) showToast(await errorDetail(res, 'Failed to change the status'), 'danger');
     };
 
     // Photo is a second call — see the FG lab dip page for why.
@@ -69,13 +73,15 @@ export default function YarnLabDipsPage() {
             if (extra?.image) {
                 const fd = new FormData();
                 fd.append('file', extra.image);
-                await authFetch(`${API_BASE}/lab-dips/${reqId}/items/${itemId}/status-image`, { method: 'POST', body: fd });
+                const up = await authFetch(`${API_BASE}/lab-dips/${reqId}/items/${itemId}/status-image`, { method: 'POST', body: fd });
+                if (!up.ok) showToast(await errorDetail(up, 'Status saved, but the photo was not uploaded'), 'danger');
             }
             if (status === 'APPROVED') { showToast('Variant approved · color added to library', 'success'); }
         } else {
             const err = await res.json().catch(() => null);
             showToast(err?.detail || 'Failed to update variant status', 'danger');
         }
+        return res.ok;
     };
 
     const handleDelete = async (id: string) => {
