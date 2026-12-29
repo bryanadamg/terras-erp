@@ -377,14 +377,9 @@ async def create_sales_order(payload: SalesOrderCreate, db: AsyncSession = Depen
             db.add(db_line)
 
         await db.commit()
-    except HTTPException:
-        raise
-    except IntegrityError:
+    except Exception:
         await db.rollback()
-        raise HTTPException(status_code=400, detail="Database integrity error (duplicate reference or invalid ID)")
-    except Exception as e:
-        await db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        raise  # main.py words a duplicate or a missing record, and logs the rest with a ref
     
     # Refresh with eager loading
     final_result = await db.execute(

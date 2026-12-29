@@ -105,6 +105,24 @@ def test_a_missing_permission_is_named_as_the_roles_page_words_it(user_factory, 
     assert "'Delete Lots'" in r.json()["detail"] and "Settings → Roles" in r.json()["detail"]
 
 
+def test_database_refusals_are_worded_not_a_500():
+    import asyncio
+    import json
+    from sqlalchemy.exc import IntegrityError
+    from app.main import bad_input_handler
+
+    def worded(msg):
+        res = asyncio.run(bad_input_handler(None, IntegrityError("x", {}, Exception(msg))))
+        return res.status_code, json.loads(res.body)["detail"]
+
+    code, detail = worded('duplicate key value violates unique constraint "ix"\nDETAIL:  Key (po_number)=(PO-1) already exists.')
+    assert code == 409 and detail.startswith("'PO-1' already exists")
+    code, detail = worded('insert or update on table "a" violates foreign key constraint "b"')
+    assert code == 409 and "no longer exists" in detail
+    code, detail = worded("value too long for type character varying(64)")
+    assert code == 422 and "64" in detail
+
+
 def test_a_lot_still_in_stock_is_refused(client, auth_headers, async_db_session):
     """Its balance is keyed by the lot's id as text, so no foreign key would object."""
     from app.models.location import Location
