@@ -18,8 +18,8 @@ from app.api.auth import get_current_user, require_permission, require_any_permi
 from app.services import audit_service, kpi_service, numbering_service
 from app.core.pagination import PageParams, PageWindow
 from app.core.uploads import upload_ext, IMAGE_EXTS, DOCUMENT_EXTS, SPREADSHEET_EXTS
-from datetime import datetime, date, time, timedelta
-from app.core.plant_day import plant_today
+from datetime import datetime, date
+from app.core.plant_day import plant_day_filter, plant_time, plant_today
 from pathlib import Path
 import shutil, os, uuid
 
@@ -103,7 +103,7 @@ async def create_sample_request(
     # Per-year book off a number range. count(*)+1 raced two concurrent creates onto
     # one code, and counted deleted rows out of existence — so deleting any request
     # made the next create reuse a number that a live row already held.
-    year = datetime.now().year
+    year = plant_today().year
 
     async def _seed() -> int:
         # func.max() on the code column is a STRING max — "SMP-2026-003" sorts
@@ -262,12 +262,7 @@ def _sample_conditions(
     elif category and category != "ALL":
         label = LEGACY_CATEGORY_LABELS.get(category, category)
         conds.append(func.coalesce(SampleRequest.category, DEFAULT_CATEGORY_LABEL) == label)
-    # Date inputs emit yyyy-mm-dd; created_at is a timestamp, so the upper bound
-    # is exclusive-next-midnight to keep the range inclusive on both ends.
-    if created_from:
-        conds.append(SampleRequest.created_at >= datetime.combine(date.fromisoformat(created_from), time.min))
-    if created_to:
-        conds.append(SampleRequest.created_at < datetime.combine(date.fromisoformat(created_to) + timedelta(days=1), time.min))
+    conds.extend(plant_day_filter(SampleRequest.created_at, created_from, created_to))
     return conds
 
 
@@ -428,12 +423,7 @@ async def get_sample_development_report(
     if group_by not in ("customer", "category", "month"):
         raise HTTPException(status_code=400, detail="group_by must be customer, category or month")
 
-    conds = []
-    if date_from:
-        conds.append(SampleColorEvent.created_at >= datetime.combine(date.fromisoformat(date_from), time.min))
-    if date_to:
-        # Inclusive upper bound: date inputs are yyyy-mm-dd against a timestamp column.
-        conds.append(SampleColorEvent.created_at < datetime.combine(date.fromisoformat(date_to) + timedelta(days=1), time.min))
+    conds = plant_day_filter(SampleColorEvent.created_at, date_from, date_to)
     if customer_id:
         conds.append(SampleRequest.customer_id == customer_id)
     if category_value_id and category_value_id != "ALL":
@@ -520,7 +510,7 @@ async def get_sample_development_report(
     elif group_by == "category":
         label_col = func.coalesce(SampleRequest.category, DEFAULT_CATEGORY_LABEL)
     else:
-        label_col = func.to_char(SampleColorEvent.created_at, "YYYY-MM")
+        label_col = func.to_char(plant_time(SampleColorEvent.created_at), "YYYY-MM")
 
     group_result = await db.execute(
         select(
