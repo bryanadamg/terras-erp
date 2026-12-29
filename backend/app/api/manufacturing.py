@@ -40,7 +40,7 @@ from app.schemas import (
 )
 from app.models.attribute import AttributeValue
 from app.models.auth import User
-from app.api.auth import require_permission, require_any_permission, require_wo_scope, user_has_permission
+from app.api.auth import require_permission, require_any_permission, require_wo_scope, permission_error, user_has_permission
 from app.models.item import Item
 from app.models.stock_balance import StockBalance
 from app.models.batch import Batch, BatchConsumption, BeamMount
@@ -937,7 +937,7 @@ async def list_work_orders_flat(
             or user_has_permission(current_user, "manufacturing_order.view")):
         tab_perm = {"DYEING": "dye_order.view", "SETTING": "setting_order.view"}.get(center_type.upper())
         if not tab_perm or not user_has_permission(current_user, tab_perm):
-            raise HTTPException(status_code=403, detail="Missing permission: one of work_order.view, manufacturing_order.view")
+            raise permission_error(current_user, 'work_order.view', 'manufacturing_order.view')
 
     conditions = []
     if unprinted:
@@ -1226,7 +1226,7 @@ async def update_manufacturing_order_status(mo_id: str, status: str, db: AsyncSe
     # `edit` alone undoes a close it could never have made.
     if ({"COMPLETED", "CANCELLED"} & {status, previous_status}) and status != previous_status \
             and not user_has_permission(current_user, 'manufacturing_order.close'):
-        raise HTTPException(status_code=403, detail="Missing permission: manufacturing_order.close")
+        raise permission_error(current_user, 'manufacturing_order.close')
 
     if status == "IN_PROGRESS" and previous_status != "IN_PROGRESS":
         # No stock gate at start. Material availability is decided at PR/MO creation

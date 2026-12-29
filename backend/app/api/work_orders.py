@@ -23,7 +23,7 @@ from app.schemas import (
     BeamDismountResult, AvailableBeamRow, LoomBeamStatus, WOStagedLot, BeamPrep,
 )
 from app.models.auth import User
-from app.api.auth import require_permission, require_any_permission, require_wo_scope, user_has_permission
+from app.api.auth import require_permission, require_any_permission, require_wo_scope, permission_error, user_has_permission
 from app.api.batches import (
     generate_batch_number, _resolve_batch_origins, _resolve_batch_variants,
 )
@@ -524,7 +524,7 @@ PRINT_PERMS = {"card": "work_order.print_card", "labels": "work_order.print_labe
 
 def _require_print(user: User, kind: str) -> None:
     if not user_has_permission(user, PRINT_PERMS[kind]):
-        raise HTTPException(status_code=403, detail=f"Missing permission: {PRINT_PERMS[kind]}")
+        raise permission_error(user, PRINT_PERMS[kind])
 
 
 @router.post("/work-orders/mark-printed-bulk")

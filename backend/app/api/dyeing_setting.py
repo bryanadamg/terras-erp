@@ -21,7 +21,7 @@ from app.models.manufacturing import (
 from app.models.batch import Batch
 from app.models.work_order import WorkOrder
 from app.models.auth import User
-from app.api.auth import require_permission, require_any_permission, user_has_permission
+from app.api.auth import require_permission, require_any_permission, permission_error, user_has_permission
 from app.services import audit_service, dye_recipe_service, dyeing_dose_service, dyeing_run_service, work_center_service
 from app.core.ws_manager import manager
 from app.core.pagination import PageParams, PageWindow
@@ -1174,10 +1174,10 @@ async def complete_dyeing_run(
     # `/shade`, before or after the bath is stopped, so a shade already there never
     # blocks a stop. A shade sent here still counts (older clients), never overwriting.
     if run.completed_at is None and not user_has_permission(current_user, 'dyeing_monitor.stop'):
-        raise HTTPException(status_code=403, detail="Missing permission: dyeing_monitor.stop")
+        raise permission_error(current_user, 'dyeing_monitor.stop')
     if payload.shade_result is not None:
         if not user_has_permission(current_user, 'dye_order.record_shade'):
-            raise HTTPException(status_code=403, detail="Missing permission: dye_order.record_shade")
+            raise permission_error(current_user, 'dye_order.record_shade')
         if run.shade_result is not None:
             raise HTTPException(status_code=400, detail="Shade result already recorded for this run")
 

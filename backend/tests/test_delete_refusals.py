@@ -37,3 +37,11 @@ def test_a_colour_code_on_a_sales_order_is_archived_not_blanked(client, auth_hea
     assert r.status_code == 200 and r.json()["action"] == "archive", r.text
     line = client.get(f"/api/sales-orders/{so['id']}", headers=auth_headers).json()["lines"][0]
     assert line["color_id"] == out["c"]
+
+
+def test_a_missing_permission_is_named_as_the_roles_page_words_it(user_factory, client):
+    headers = user_factory(["lot.view"])
+    headers = headers if isinstance(headers, dict) else headers[1]
+    r = client.delete(f"/api/batches/{uuid.uuid4()}", headers=headers)
+    assert r.status_code == 403, r.text
+    assert "'Delete Lots'" in r.json()["detail"] and "Settings → Roles" in r.json()["detail"]

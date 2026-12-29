@@ -9,7 +9,7 @@ decides who may take it off the system.
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.api.auth import get_current_user, user_has_permission
+from app.api.auth import get_current_user, permission_error, user_has_permission
 from app.models.auth import User
 from app.services.xlsx_service import xlsx_response
 
@@ -27,5 +27,5 @@ class XlsxExport(BaseModel):
 @router.post("/export/xlsx")
 async def export_xlsx(payload: XlsxExport, current_user: User = Depends(get_current_user)):
     if not user_has_permission(current_user, payload.grant):
-        raise HTTPException(status_code=403, detail=f"Missing permission: {payload.grant}")
+        raise permission_error(current_user, payload.grant)
     return xlsx_response(payload.sheet, payload.header, payload.rows, payload.filename)
