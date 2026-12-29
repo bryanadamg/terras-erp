@@ -7,6 +7,8 @@ import { API_BASE } from '../shared/apiBase';
 import { CodeChip, xpFont, CODE_FONT, StatusChip, XP_BTN, XPActionButton } from '../shared/xpTheme';
 import { orDash, fmtQtyFixed } from '../shared/format';
 import { lvSubTable, lvSubTh, lvSubTd, lvSubRow, Dash, lvBtn, lvInput } from '../shared/listViewTheme';
+import { useToast } from '../shared/Toast';
+import { errorDetail } from '../shared/apiError';
 
 
 // ── Style helpers (theme-aware) ───────────────────────────────────────────────
@@ -72,6 +74,7 @@ function summarize(runs: any[]): SettingSummary {
 }
 
 export default function SettingOrdersTab({ items, authFetch }: Props) {
+    const { showToast } = useToast();
     const { hasPermission } = useUser();
     const canManage = hasPermission('setting_order.edit');
     const canStart = hasPermission('setting_order.start');
@@ -172,8 +175,9 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
         try {
             const res = await authFetch(`${API_BASE}/setting-runs/${run.id}/start`, { method: 'POST' });
             if (res.ok) reloadRuns();
+            else showToast(await errorDetail(res, 'Could not start the run'), 'danger');
         } catch {
-            // silent
+            showToast('Network error starting the run.', 'danger');
         }
     };
 
