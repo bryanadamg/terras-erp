@@ -103,3 +103,23 @@ def test_a_missing_permission_is_named_as_the_roles_page_words_it(user_factory, 
     r = client.delete(f"/api/batches/{uuid.uuid4()}", headers=headers)
     assert r.status_code == 403, r.text
     assert "'Delete Lots'" in r.json()["detail"] and "Settings → Roles" in r.json()["detail"]
+
+
+def test_a_lot_still_in_stock_is_refused(client, auth_headers, async_db_session):
+    """Its balance is keyed by the lot's id as text, so no foreign key would object."""
+    from app.models.location import Location
+    tag = uuid.uuid4().hex[:6]
+    client.post("/api/uoms", json={"name": "yd"}, headers=auth_headers)
+    item = client.post("/api/items", json={"code": f"LS-{tag}", "name": "X", "uom": "yd"}, headers=auth_headers).json()
+    out = {}
+
+    async def seed():
+        loc = Location(code=f"L4-{tag}", name="Bin")
+        async_db_session.add(loc)
+        await async_db_session.commit()
+        out["loc"] = str(loc.id)
+    client.portal.call(seed)
+    lot = client.post("/api/batches", json={"item_id": item["id"], "qty": 5, "location_id": out["loc"]}, headers=auth_headers)
+    assert lot.status_code in (200, 201), lot.text
+    r = client.delete(f"/api/batches/{lot.json()['id']}", headers=auth_headers)
+    assert r.status_code == 400 and "still has 5 in stock" in r.json()["detail"], r.text

@@ -965,6 +965,15 @@ async def delete_batch(
     if not batch:
         raise HTTPException(status_code=404, detail="Lot not found")
     await _require_lot_scope(db, current_user, batch.id)
+    # The balance is keyed by the lot's id as text, so no foreign key stops this: the
+    # stock would stay on hand under a lot nobody can find.
+    remaining = await _batch_remaining(db, batch.id)
+    if remaining > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Lot {batch.batch_number} can't be deleted: it still has {remaining:g} in stock. "
+                   f"Use it up, reject it or adjust it to zero first.",
+        )
 
     await db.delete(batch)
     await db.commit()
