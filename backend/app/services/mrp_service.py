@@ -173,8 +173,9 @@ async def active_boms_by_item(db: AsyncSession, item_ids, with_sizes: bool = Fal
     return out
 
 
-def pick_sub_bom(candidates, combo_value_ids, combo_attr_id):
-    """The active BOM to explode for a component, picked by combo.
+def pick_sub_bom(candidates, combo_value_ids, combo_attr_id, pinned_id=None):
+    """The active BOM to explode for a component: the one its parent line pins
+    (`BOMLine.sub_bom_id`), else picked by combo. An archived pin falls back too.
 
     An item may own several active BOMs — one per combo (greige woven in RED vs
     BLUE) plus, possibly, a combo-less one shared across every variant. Match the
@@ -182,6 +183,10 @@ def pick_sub_bom(candidates, combo_value_ids, combo_attr_id):
     Selecting on item_id alone would pick an arbitrary combo's recipe."""
     if not candidates:
         return None
+    if pinned_id:
+        for bom in candidates:
+            if bom.id == pinned_id:
+                return bom
     want = {str(x) for x in (combo_value_ids or [])}
 
     def combo_of(bom) -> set:
@@ -201,13 +206,13 @@ def pick_sub_bom(candidates, combo_value_ids, combo_attr_id):
 
 async def active_sub_bom(
     db: AsyncSession, item_id, combo_value_ids=(), combo_attr_id=None,
-    with_sizes: bool = False, with_item: bool = False,
+    with_sizes: bool = False, with_item: bool = False, pinned_id=None,
 ):
     """`pick_sub_bom` for one component."""
     candidates = (await active_boms_by_item(db, [item_id], with_sizes, with_item)).get(item_id)
     if combo_attr_id is None:
         combo_attr_id = await _combo_attr_id(db)
-    return pick_sub_bom(candidates, combo_value_ids, combo_attr_id)
+    return pick_sub_bom(candidates, combo_value_ids, combo_attr_id, pinned_id)
 
 
 async def snapshot_bom_lines(db: AsyncSession, mo: ManufacturingOrder, bom: BOM):
@@ -379,7 +384,7 @@ async def create_mo_recursive(
             # netting supply key matches the combo-specific demand, and used to
             # pick the component's own per-combo recipe.
             line_combo = _line_combo_value_ids(line, combo_attr_id)
-            sub_bom = await active_sub_bom(db, line.item_id, line_combo, combo_attr_id)
+            sub_bom = await active_sub_bom(db, line.item_id, line_combo, combo_attr_id, pinned_id=line.sub_bom_id)
             # Drop the tag when the resolved recipe is combo-less (shared component).
             line_combo = _effective_combo(line_combo, sub_bom, combo_attr_id)
 
@@ -492,7 +497,7 @@ async def create_consolidated_component_mos(
                 # component's per-combo recipe. Empty for color/plain lines → the
                 # combo-less shared recipe, one pooled MO across every parent.
                 line_combo = _line_combo_value_ids(line, combo_attr_id)
-                sub_bom = pick_sub_bom(candidates.get(line.item_id), line_combo, combo_attr_id)
+                sub_bom = pick_sub_bom(candidates.get(line.item_id), line_combo, combo_attr_id, line.sub_bom_id)
                 if not sub_bom:
                     continue
                 # A combo-less resolved recipe = combo-agnostic shared component:

@@ -97,6 +97,7 @@ class BOMLineCreate(BaseModel):
     source_location_code: str | None = None
     bom_operation_sequence: Optional[int] = None
     is_decoupling_point: bool | None = None  # null = inherit item-master default
+    sub_bom_id: UUID | None = None  # recipe saved for this parent only; null = the item's standard one
 
 class BOMLineResponse(BaseModel):
     id: UUID
@@ -110,6 +111,7 @@ class BOMLineResponse(BaseModel):
     source_location_id: UUID | None = None
     bom_operation_id: UUID | None = None
     is_decoupling_point: bool | None = None
+    sub_bom_id: UUID | None = None
 
     class Config:
         from_attributes = True
@@ -146,11 +148,17 @@ class BOMItemLookupRequest(BaseModel):
     item_codes: list[str]
 
 
+class BOMParent(BaseModel):
+    id: UUID
+    code: str
+
+
 class BOMItemLookupEntry(BaseModel):
     item_code: str
     bom_id: UUID
     bom_code: str
     attribute_value_ids: list[UUID] = []
+    used_by: list[BOMParent] = []  # active BOMs whose component line resolves to this one
 
 
 class BOMItemLookupResponse(BaseModel):
@@ -229,6 +237,7 @@ class BOMResponse(BaseModel):
     overdelivery_tolerance_percentage: float = 10.0
     size_mode: str = 'sized'
     active: bool
+    created_at: datetime | None = None
     lines: list[BOMLineResponse]
     operations: list[BOMOperationResponse] = []
     sizes: list[BOMSizeResponse] = []
@@ -294,6 +303,7 @@ class BOMSummaryResponse(BaseModel):
     overdelivery_tolerance_percentage: float = 10.0
     size_mode: str = 'sized'
     active: bool
+    created_at: datetime | None = None
     lines: list[BOMLineResponse]
     operation_count: int = 0
     sizes: list[BOMSizeResponse] = []

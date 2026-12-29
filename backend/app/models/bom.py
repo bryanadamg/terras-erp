@@ -84,7 +84,7 @@ class BOM(Base):
 
     item = relationship("Item")
     attribute_values = relationship("AttributeValue", secondary=bom_values)
-    lines = relationship("BOMLine", back_populates="bom", cascade="all, delete-orphan")
+    lines = relationship("BOMLine", back_populates="bom", foreign_keys="BOMLine.bom_id", cascade="all, delete-orphan")
     operations = relationship("BOMOperation", back_populates="bom", cascade="all, delete-orphan")
     sizes = relationship("BOMSize", back_populates="bom", cascade="all, delete-orphan")
     manufacturing_orders = relationship("ManufacturingOrder", back_populates="bom")
@@ -144,8 +144,14 @@ class BOMLine(Base):
     # effective-true, explosion records this line's demand but creates no sub-MO for it.
     is_decoupling_point: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
 
+    # The component recipe saved for this parent only. Null → the item's standard
+    # recipe, picked by combo (mrp_service.pick_sub_bom — the one reader of this).
+    sub_bom_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("boms.id", name="fk_bom_lines_sub_bom_id", ondelete="SET NULL"), nullable=True
+    )
+
     # Relationships
-    bom = relationship("BOM", back_populates="lines")
+    bom = relationship("BOM", back_populates="lines", foreign_keys=[bom_id])
     item = relationship("Item")
     attribute_values = relationship("AttributeValue", secondary=bom_line_values)
     bom_operation = relationship("BOMOperation", foreign_keys=[bom_operation_id])

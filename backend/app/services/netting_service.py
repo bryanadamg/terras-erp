@@ -899,12 +899,12 @@ async def _apply_chips(db: AsyncSession, nodes: list[dict]) -> None:
         n["chips"] = chips
 
 
-async def _active_sub_bom(db: AsyncSession, item_id, combo_value_ids=(), combo_attr_id=None):
+async def _active_sub_bom(db: AsyncSession, item_id, combo_value_ids=(), combo_attr_id=None, pinned_id=None):
     """Combo-aware component recipe pick — must be the SAME rule as MO creation
     (`mrp_service.active_sub_bom`) or the preview explodes a different tree than
     the run it is previewing."""
     return await active_sub_bom(db, item_id, combo_value_ids, combo_attr_id,
-                                with_item=True, with_sizes=True)
+                                with_item=True, with_sizes=True, pinned_id=pinned_id)
 
 
 def _resolve_sub_size(sub_bom, parent_bs):
@@ -1048,7 +1048,7 @@ async def preview_production_run(db, bom_entries, location, source_location, exc
                 # per-combo recipe. Plant-level netting otherwise consolidates by
                 # (item, sub_bom) — location not part of the key.
                 line_combo = _line_combo_value_ids(line, combo_attr_id)
-                sub_bom = pick_sub_bom(candidates.get(line.item_id), line_combo, combo_attr_id)
+                sub_bom = pick_sub_bom(candidates.get(line.item_id), line_combo, combo_attr_id, line.sub_bom_id)
                 if not sub_bom:
                     continue
                 # Combo-less resolved recipe = combo-agnostic shared component: drop
@@ -1129,7 +1129,7 @@ async def _preview_children(db, avail, bom_id, parent_net, source_location_id, l
         # Combo on the line folds into the produced variant and picks the
         # component's per-combo recipe (mirrors create path).
         line_combo = _line_combo_value_ids(line, combo_attr_id)
-        sub_bom = await _active_sub_bom(db, line.item_id, line_combo, combo_attr_id)
+        sub_bom = await _active_sub_bom(db, line.item_id, line_combo, combo_attr_id, line.sub_bom_id)
         if not sub_bom:
             continue
         line_combo = _effective_combo(line_combo, sub_bom, combo_attr_id)

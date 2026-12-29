@@ -203,6 +203,72 @@ def test_bom_usage_plan_and_archive(client, auth_headers):
     assert base in {m["bom_id"] for m in run("PRC", other)}
 
 
+def test_child_bom_saved_for_one_parent_only(client, auth_headers):
+    """Two parents share a child recipe; one of them gets its own copy. The designer tree,
+    `used_by` and the orders all have to agree on which parent uses which recipe."""
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    for code in ("RAW", "BOBIN", "YARN", "TOPA", "TOPB"):
+        r = client.post("/api/items", json={"code": f"{code}-{tag}", "name": f"{code} {tag}", "uom": "kg"}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+
+    def line(item, **extra):
+        return {"item_code": f"{item}-{tag}", "qty": 1, "percentage": 100.0, **extra}
+
+    def bom(code, item, *lines):
+        r = client.post("/api/boms", json={
+            "code": f"{code}-{tag}", "item_code": f"{item}-{tag}", "qty": 1, "lines": list(lines),
+        }, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    def child_in_tree(top):
+        return client.get(f"/api/boms/{top}/tree", headers=auth_headers).json()["lines"][0]["sub_bom"]["id"]
+
+    def children_ordered(code, top):
+        r = client.post("/api/production-runs", json={
+            "code": f"{code}-{tag}", "bom_entries": [{"bom_id": top, "total_qty": 5.0, "force_create": True}],
+        }, headers=auth_headers)
+        assert r.status_code == 200, r.text
+        return {m["bom_id"] for m in r.json()["manufacturing_orders"]} - {top}
+
+    def used_by():
+        r = client.post("/api/boms/lookup-by-items", json={"item_codes": [f"YARN-{tag}"]}, headers=auth_headers)
+        return {m["bom_id"]: [p["code"] for p in m["used_by"]] for m in r.json()["matches"]}
+
+    standard = bom("B-YARN1", "YARN", line("RAW"))
+    copy = bom("B-YARN2", "YARN", line("BOBIN"))
+    top_a, top_b = bom("B-TOPA", "TOPA", line("YARN")), bom("B-TOPB", "TOPB", line("YARN"))
+
+    # A newer recipe nobody pinned is not used, and the tree must not show it as if it were.
+    assert child_in_tree(top_a) == standard
+    assert used_by() == {standard: [f"B-TOPA-{tag}", f"B-TOPB-{tag}"], copy: []}
+
+    # Pinning a BOM of another item is refused and leaves the recipe alone.
+    refused = client.put(f"/api/boms/{top_a}", json={"lines": [line("YARN", sub_bom_id=top_b)]}, headers=auth_headers)
+    assert refused.status_code == 422, refused.text
+
+    r = client.put(f"/api/boms/{top_a}", json={"lines": [line("YARN", sub_bom_id=copy)]}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["lines"][0]["sub_bom_id"] == copy   # the response shows the saved lines
+    assert (child_in_tree(top_a), child_in_tree(top_b)) == (copy, standard)
+    assert used_by() == {standard: [f"B-TOPB-{tag}"], copy: [f"B-TOPA-{tag}"]}
+    assert children_ordered("PRA", top_a) == {copy}
+    assert children_ordered("PRB", top_b) == {standard}
+
+    # The ad-hoc nested order takes the other explosion path.
+    r = client.post("/api/manufacturing-orders", json={
+        "code": f"MOA-{tag}", "bom_id": top_a, "qty": 500, "create_nested": True,
+    }, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert [c["bom_id"] for c in r.json()["child_mos"]] == [copy]
+
+    # An archived copy leaves new orders: the parent goes back to the standard recipe.
+    assert client.put(f"/api/boms/{copy}", json={"active": False}, headers=auth_headers).status_code == 200
+    assert child_in_tree(top_a) == standard
+
+
 def test_bom_update_audit_shows_the_recipe_change(client, auth_headers, async_db_session):
     import uuid
     tag = uuid.uuid4().hex[:8]
@@ -226,3 +292,28 @@ def test_bom_update_audit_shows_the_recipe_change(client, auth_headers, async_db
     changes = client.portal.call(last_changes)
     assert set(changes) == {"qty", "lines"}
     assert [[l["item_code"] for l in side] for side in changes["lines"]] == [[f"OLD-{tag}"], [f"NEW-{tag}"]]
+
+
+def test_second_beam_recipe_leaves_the_items_warp_ends_alone(client, auth_headers):
+    """Beam BOM qty is copied to item.ends, but only from the recipe orders use by default."""
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    client.post("/api/uoms", json={"name": "kg"}, headers=auth_headers)
+    beam = client.post("/api/categories", json={"name": "Beam"}, headers=auth_headers).json()["id"]
+    client.post("/api/items", json={"code": f"Y-{tag}", "name": f"Y {tag}", "uom": "kg"}, headers=auth_headers)
+    client.post("/api/items", json={"code": f"BM-{tag}", "name": f"BM {tag}", "uom": "kg", "category_id": beam}, headers=auth_headers)
+    lines = [{"item_code": f"Y-{tag}", "qty": 1, "percentage": 100.0}]
+    top = client.post("/api/boms", json={"code": f"T-{tag}", "item_code": f"Y-{tag}", "qty": 1,
+                                         "lines": [{**lines[0], "item_code": f"BM-{tag}"}]}, headers=auth_headers).json()["id"]
+
+    def save(code, qty):
+        r = client.post("/api/boms", json={"code": f"{code}-{tag}", "item_code": f"BM-{tag}", "qty": qty, "lines": lines}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+
+    def ends():
+        return client.get(f"/api/boms/{top}/tree", headers=auth_headers).json()["lines"][0]["item_ends"]
+
+    save("B1", 142)
+    assert ends() == 142
+    save("B2", 90)
+    assert ends() == 142
