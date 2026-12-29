@@ -32,6 +32,7 @@ from app.core.uploads import upload_ext, IMAGE_EXTS
 from app.models.auth import User
 from app.api.auth import get_current_user, require_permission, require_any_permission
 from app.services import audit_service
+from app.core.plant_day import plant_today
 from app.core.ws_manager import manager
 from datetime import datetime, date, time, timedelta
 
@@ -163,7 +164,7 @@ async def create_lab_dip_request(
         base_item_id=payload.base_item_id,
         approved_recipe_id=payload.approved_recipe_id,
         color_id=payload.color_id,
-        request_date=_parse_date(payload.request_date, date.today()),
+        request_date=_parse_date(payload.request_date, plant_today()),
         season=payload.season,
         customer_article_code=payload.customer_article_code,
         internal_article_code=payload.internal_article_code,
@@ -652,7 +653,7 @@ async def update_lab_dip_request(
     req.base_item_id = payload.base_item_id
     req.approved_recipe_id = payload.approved_recipe_id
     req.color_id = payload.color_id
-    req.request_date = _parse_date(payload.request_date, date.today())
+    req.request_date = _parse_date(payload.request_date, plant_today())
     req.season = payload.season
     req.customer_article_code = payload.customer_article_code
     req.internal_article_code = payload.internal_article_code

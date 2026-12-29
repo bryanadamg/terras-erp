@@ -19,6 +19,7 @@ from app.services import audit_service, kpi_service, numbering_service
 from app.core.pagination import PageParams, PageWindow
 from app.core.uploads import upload_ext, IMAGE_EXTS, DOCUMENT_EXTS, SPREADSHEET_EXTS
 from datetime import datetime, date, time, timedelta
+from app.core.plant_day import plant_today
 from pathlib import Path
 import shutil, os, uuid
 
@@ -130,7 +131,7 @@ async def create_sample_request(
         db, f"SAMPLE_REQUEST:{year}", lambda n: f"SMP-{year}-{n:05d}", seed=_seed, exists=_taken,
     )
 
-    req_date = date.fromisoformat(payload.request_date) if payload.request_date else date.today()
+    req_date = date.fromisoformat(payload.request_date) if payload.request_date else plant_today()
     est_date = date.fromisoformat(payload.estimated_completion_date) if payload.estimated_completion_date else None
     now = datetime.utcnow()
     cat_value_id, cat_label = await _resolve_sample_category(db, payload.category_value_id, payload.category)
@@ -609,7 +610,7 @@ async def update_sample_request(
         raise HTTPException(status_code=404, detail="Sample not found")
 
     before = audit_service.fields_of(sample, _AUDITED_HEADER_FIELDS)
-    req_date = date.fromisoformat(payload.request_date) if payload.request_date else date.today()
+    req_date = date.fromisoformat(payload.request_date) if payload.request_date else plant_today()
     est_date = date.fromisoformat(payload.estimated_completion_date) if payload.estimated_completion_date else None
 
     sample.customer_id = payload.customer_id
