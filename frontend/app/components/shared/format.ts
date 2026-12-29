@@ -17,6 +17,35 @@ export const toNum = (v: any): number => {
     return Number.isFinite(n) ? n : 0;
 };
 
+// Building an Intl formatter costs far more than running one, and lists format
+// thousands of cells, so each locale + options pair is built once and kept.
+const cached = <T>(build: (locale: string | string[] | undefined, opts: any) => T) => {
+    const made = new Map<string, T>();
+    return (locale: string | string[] | undefined, opts: any): T => {
+        const key = JSON.stringify([locale, opts]);
+        let f = made.get(key);
+        if (!f) made.set(key, f = build(locale, opts));
+        return f;
+    };
+};
+const numberFormat = cached((l, o: Intl.NumberFormatOptions) => new Intl.NumberFormat(l, o));
+const dateFormat = cached((l, o: Intl.DateTimeFormatOptions) => {
+    try {
+        return new Intl.DateTimeFormat(l, o);
+    } catch {
+        // An invalid stored timezone must not take the page down: browser time instead.
+        return new Intl.DateTimeFormat(l, { ...o, timeZone: undefined });
+    }
+});
+
+/**
+ * `toLocaleString` for dates, on a cached formatter. `opts` must name its date/time
+ * parts: with none, Intl prints the date alone where `toLocaleString` adds the time.
+ */
+export const formatDateWith = (d: Date, opts: Intl.DateTimeFormatOptions, locale?: string | string[]): string =>
+    // format() throws on an invalid date; toLocaleString() returned this text.
+    Number.isNaN(d.getTime()) ? 'Invalid Date' : dateFormat(locale, opts).format(d);
+
 /**
  * Quantity: grouped thousands, at most `dp` decimals, trailing zeros dropped.
  * `locale` is only for printed documents that must keep Indonesian formatting
@@ -24,22 +53,22 @@ export const toNum = (v: any): number => {
  * number follows the user's own locale.
  */
 export const fmtQty = (v: any, dp = 2, locale?: string): string =>
-    toNum(v).toLocaleString(locale, { maximumFractionDigits: dp });
+    numberFormat(locale, { maximumFractionDigits: dp }).format(toNum(v));
 
 /** Quantity in a numeric column: always `dp` decimals, so the decimal points line up. */
 export const fmtQtyFixed = (v: any, dp = 2, locale?: string): string =>
-    toNum(v).toLocaleString(locale, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+    numberFormat(locale, { minimumFractionDigits: dp, maximumFractionDigits: dp }).format(toNum(v));
 
 /** Bind a precision (and locale) once per view: `const fmtQty = qtyFmt(3);`. */
 export const qtyFmt = (dp = 2, locale?: string) => (v: any): string => fmtQty(v, dp, locale);
 
 /** Whole count — cartons, pieces, ends. */
 export const fmtInt = (v: any, locale?: string): string =>
-    Math.round(toNum(v)).toLocaleString(locale, { maximumFractionDigits: 0 });
+    numberFormat(locale, { maximumFractionDigits: 0 }).format(Math.round(toNum(v)));
 
 /** A value already expressed in percent units: 12.5 → "12.5%". */
 export const fmtPct = (v: any, dp = 1): string =>
-    `${toNum(v).toLocaleString(undefined, { maximumFractionDigits: dp })}%`;
+    `${numberFormat(undefined, { maximumFractionDigits: dp }).format(toNum(v))}%`;
 
 /**
  * Money on a document. Pinned to `en-US` grouping with exactly two decimals
@@ -47,7 +76,7 @@ export const fmtPct = (v: any, dp = 1): string =>
  * change shape with the reader's browser locale.
  */
 export const fmtMoney = (v: any): string =>
-    toNum(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    numberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(toNum(v));
 
 /**
  * Dense cells (the shop-floor work queue): 1,240 rather than 1,240.0, but small
@@ -61,9 +90,9 @@ export const fmtQtyCompact = (v: any, dp = 1): string => {
 /**
  * A Date to the `YYYY-MM-DD` an <input type="date"> expects, read off the date's
  * own calendar fields. `toISOString().slice(0, 10)` is the trap this replaces:
- * it converts to UTC first, so a local evening east of Greenwich yields
- * yesterday. For "today" specifically, prefer `useTimezone().todayInput()`,
- * which answers in the user's *display* timezone.
+ * it converts to UTC first, so until 07:00 in Jakarta it yields yesterday. For
+ * "today" specifically, prefer `useTimezone().todayInput()`, which answers in the
+ * user's *display* timezone.
  */
 export const isoDate = (d: Date): string => {
     const pad = (n: number) => String(n).padStart(2, '0');

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import { formatDateWith } from '../components/shared/format';
 
 interface TimezoneContextType {
     timezone: string;
@@ -15,12 +16,17 @@ interface TimezoneContextType {
     formatCustom: (value: string | Date, opts: Intl.DateTimeFormatOptions, locale?: string | string[]) => string;
     // Today as YYYY-MM-DD in `timezone`, for seeding an <input type="date">.
     // `new Date().toISOString().slice(0,10)` is the trap this replaces: that is
-    // UTC, so any evening in UTC+7 seeds the picker with yesterday.
+    // UTC, so until 07:00 in UTC+7 it seeds the picker with yesterday.
     todayInput: () => string;
 }
 
 const STORAGE_KEY = 'display_timezone';
 const DEFAULT_TZ = 'Asia/Jakarta';
+
+const DATE: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'numeric', day: 'numeric' };
+const TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' };
+/** What `toLocaleString` prints when it is given no options. */
+const DATE_AND_TIME: Intl.DateTimeFormatOptions = { ...DATE, hour: 'numeric', minute: 'numeric', second: 'numeric' };
 
 const TimezoneContext = createContext<TimezoneContextType | undefined>(undefined);
 
@@ -67,33 +73,21 @@ export function TimezoneProvider({ children }: { children: React.ReactNode }) {
         if (typeof window !== 'undefined') localStorage.setItem(STORAGE_KEY, tz);
     }, []);
 
-    // Guard against an invalid stored tz crashing toLocale*; fall back to no tz.
-    const safeOpts = useCallback((opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions => {
-        try {
-            new Intl.DateTimeFormat(undefined, { timeZone: timezone });
-            return { ...opts, timeZone: timezone };
-        } catch {
-            return opts;
-        }
-    }, [timezone]);
-
     const formatDate = useCallback((value: string | Date) =>
-        parseUTC(value).toLocaleDateString(undefined, safeOpts({})), [safeOpts]);
+        formatDateWith(parseUTC(value), { ...DATE, timeZone: timezone }), [timezone]);
 
     const formatTime = useCallback((value: string | Date) =>
-        parseUTC(value).toLocaleTimeString([], safeOpts({ hour: '2-digit', minute: '2-digit' })), [safeOpts]);
+        formatDateWith(parseUTC(value), { ...TIME, timeZone: timezone }), [timezone]);
 
-    const formatDateTime = useCallback((value: string | Date) => {
-        const d = parseUTC(value);
-        return `${d.toLocaleDateString(undefined, safeOpts({}))} ${d.toLocaleTimeString([], safeOpts({ hour: '2-digit', minute: '2-digit' }))}`;
-    }, [safeOpts]);
+    const formatDateTime = useCallback((value: string | Date) => `${formatDate(value)} ${formatTime(value)}`,
+        [formatDate, formatTime]);
 
     const formatCustom = useCallback((value: string | Date, opts: Intl.DateTimeFormatOptions, locale?: string | string[]) =>
-        parseUTC(value).toLocaleString(locale, safeOpts(opts)), [safeOpts]);
+        formatDateWith(parseUTC(value), { ...(Object.keys(opts).length ? opts : DATE_AND_TIME), timeZone: timezone }, locale), [timezone]);
 
     // 'en-CA' renders as YYYY-MM-DD, which is what <input type="date"> wants.
     const todayInput = useCallback(() =>
-        new Date().toLocaleDateString('en-CA', safeOpts({ year: 'numeric', month: '2-digit', day: '2-digit' })), [safeOpts]);
+        formatDateWith(new Date(), { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: timezone }, 'en-CA'), [timezone]);
 
     return (
         <TimezoneContext.Provider value={{ timezone, setTimezone, formatDate, formatTime, formatDateTime, formatCustom, todayInput }}>
