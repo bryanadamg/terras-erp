@@ -26,7 +26,7 @@ export const bomPage: DocPage = {
             items: [
                 'BOM Header — BOM Code (the gear on the root sets the code pattern), Finished Item, Batch Size (shown as Warp Ends (Utas) on a beam node), Wastage %, Overdelivery %, the item\'s attributes (e.g. Combo), Customer and Machine.',
                 'Measurements (cm) — the sizes this recipe makes (see Sizes below).',
-                'Detail Teknis — Kerapatan / Picks, Sisir no., Pemakaian Obat U/ Setting, sample maker, Berat Bahan Mateng and Berat Bahan Mentah; plus a product sample photo and a Design / Susunan Rumusan file.',
+                'Detail Teknis — Kerapatan / Picks, Sisir no., Pemakaian Obat U/ Setting, sample maker, Berat Bahan Mateng and Berat Bahan Mentah; plus a product sample photo and a Design / Susunan Rumusan file. Both show at the top of BOM Details when the BOM is expanded in the list; click one to open it full size.',
                 'Bahan Keluar Dari Mesin (Lebar, Panjang Tulisan, Panjang Tarikan, Tarikan Bandul 1 kg / 9 kg) and Bahan Dari Celup / Setting — the greige-side and finished-side specs printed side by side on the SPK Produksi.',
                 'Components — the material lines (see Component Lines below). Re-apply to children copies the current node\'s fields down to every child BOM.',
                 'Routing Steps — sequence, work centre and operation type for each step of the process.',

@@ -422,6 +422,29 @@ export default function BOMView({
         return nodes;
     };
 
+    // Sample photo and design file of the selected node, each opening full size in a new tab.
+    const renderAttachments = (b: any) => {
+        const files = [
+            { label: 'Sample Photo', url: b.sample_photo_url },
+            { label: 'Design / Susunan Rumusan', url: b.design_file_url },
+        ].filter(f => f.url);
+        if (files.length === 0) return null;
+        return (
+            <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                {files.map(({ label, url }) => (
+                    <a key={label} href={`${STATIC_BASE}${url}`} target="_blank" rel="noreferrer" title={`${label} — click to open full size`}
+                        style={{ flex: 1, minWidth: 0, fontSize: 10, color: 'var(--terras-win-text-3, #555)', textAlign: 'center', textDecoration: 'none' }}>
+                        {/\.pdf$/i.test(url)
+                            ? <i className="bi bi-file-earmark-pdf" style={{ color: 'var(--terras-status-red, #c00)', fontSize: 40, display: 'block' }} />
+                            : <img src={`${STATIC_BASE}${url}`} alt={label}
+                                style={{ width: '100%', maxHeight: 150, objectFit: 'contain', border: '1px solid var(--terras-table-line, #c0bdb5)', background: '#fff', display: 'block', marginBottom: 2 }} />}
+                        {label}
+                    </a>
+                ))}
+            </div>
+        );
+    };
+
     const renderDetailPanel = (bom: any) => {
         const bomId = bom.id;
         const selectedBomId = selectedBOMNodes[bomId] ?? bom.id;
@@ -592,6 +615,7 @@ export default function BOMView({
                             right={<XPActionButton icon="bi-printer" title="Print BOM" onClick={() => setPrintBOM(displayBOM)} />}
                             style={{ ...PANE, width: 290, flexShrink: 0 }} bodyStyle={{ ...PANE_BODY, padding: '6px 10px' }}
                         >
+                            {renderAttachments(displayBOM)}
                             <FieldList fields={detailFields} columns={1} labelWidth={84} />
 
                             {teknisFields.length > 0 && (<>
@@ -633,22 +657,6 @@ export default function BOMView({
                                         ))}
                                     </tbody>
                                 </Table>
-                            </>)}
-
-                            {displayBOM.design_file_url && (<>
-                                <div style={subCaption}>Design / Susunan Rumusan</div>
-                                {/\.(jpg|jpeg|png|gif|webp)$/i.test(displayBOM.design_file_url) ? (
-                                    <a href={`${STATIC_BASE}${displayBOM.design_file_url}`} target="_blank" rel="noreferrer">
-                                        <img src={`${STATIC_BASE}${displayBOM.design_file_url}`} alt="Design"
-                                            style={{ maxWidth: '100%', maxHeight: 80, border: '1px solid var(--terras-table-line, #c0bdb5)', display: 'block', objectFit: 'cover', cursor: 'pointer' }} />
-                                    </a>
-                                ) : (
-                                    <a href={`${STATIC_BASE}${displayBOM.design_file_url}`} target="_blank" rel="noreferrer"
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, color: 'var(--terras-win-blue, #0000cc)', textDecoration: 'underline' }}>
-                                        <i className="bi bi-file-earmark-pdf" style={{ color: 'var(--terras-status-red, #c00)', fontSize: 12 }} />
-                                        Open design file
-                                    </a>
-                                )}
                             </>)}
                         </FormSection>
 

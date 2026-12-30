@@ -4,12 +4,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 from asyncpg.exceptions import ForeignKeyViolationError
 from app.db.session import get_async_db
-from app.services import item_service, stock_service, import_service, audit_service
-from app.schemas import ItemCreate, ItemResponse, StockEntryCreate, ItemUpdate, PaginatedItemResponse
+from app.services import item_service, item_usage_service, stock_service, import_service, audit_service
+from app.schemas import ItemCreate, ItemResponse, StockEntryCreate, ItemUpdate, PaginatedItemResponse, ItemUsageResponse
 from app.models.location import Location
 from app.models.category import Category
 from app.models.auth import User
-from app.api.auth import get_current_user, require_permission
+from app.api.auth import get_current_user, require_permission, user_has_permission
 from app.services.item_service import category_scope_ids, require_category_scope
 from sqlalchemy import select
 from app.core.pagination import PageParams, PageWindow
@@ -188,6 +188,18 @@ async def get_items_api(
         _populate_source_info(item)
 
     return window.envelope(items, total)
+
+@router.get("/items/{item_id}/usage", response_model=ItemUsageResponse)
+async def get_item_usage(item_id: uuid.UUID, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(get_current_user)):
+    """Open orders and recipes the item is in, for its expanded row. Each part needs
+    the view permission of the page it links to and is left out without it."""
+    from app.models.item import Item
+    item = (await db.execute(select(Item).where(Item.id == item_id))).scalars().first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    await require_category_scope(db, current_user, item.category_id)
+    return await item_usage_service.item_usage(db, item, lambda code: user_has_permission(current_user, code))
+
 
 @router.put("/items/{item_id}", response_model=ItemResponse)
 async def update_item_api(item_id: str, payload: ItemUpdate, db: AsyncSession = Depends(get_async_db), current_user: User = Depends(require_permission('item.edit'))):

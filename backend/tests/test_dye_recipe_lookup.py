@@ -42,3 +42,29 @@ def test_get_one_recipe_returns_it_whole(client, auth_headers):
     assert res.status_code == 200
     assert res.json()["code"] == f"DR-RL-{tag}A" and len(res.json()["lines"]) == 1
     assert client.get(f"/api/dye-recipes/{uuid.uuid4()}", headers=auth_headers).status_code == 404
+
+
+def test_recipe_and_its_dyeing_orders_carry_the_colours_lab_for_the_kartu_celup(client, auth_headers, async_db_session):
+    from app.models.manufacturing import ManufacturingOrder
+    from tests.test_dyeing_output_lot import _setup_dyeing_wo
+
+    tag = uuid.uuid4().hex[:6].upper()
+    a = _recipe(client, auth_headers, tag, "A")
+    url = f"/api/dye-recipes/{a['id']}"
+    assert client.get(url, headers=auth_headers).json()["color_lab"] is None
+    r = client.put(f"/api/colors/{a['color_id']}", headers=auth_headers, json={
+        "l_star": 52.3, "a_star": 0, "b_star": -10.4, "lab_illuminant": "D65/10"})
+    assert r.status_code == 200, r.text
+    lab = {"l": 52.3, "a": 0, "b": -10.4, "illuminant": "D65/10"}
+    assert client.get(url, headers=auth_headers).json()["color_lab"] == lab
+
+    mo_id, wo_id, _ = _setup_dyeing_wo(client, auth_headers, async_db_session)
+
+    async def _colour():
+        (await async_db_session.get(ManufacturingOrder, uuid.UUID(mo_id))).color_id = uuid.UUID(a["color_id"])
+        await async_db_session.commit()
+        async_db_session.expire_all()
+
+    client.portal.call(_colour)
+    rows = client.get("/api/work-orders", params={"center_type": "DYEING", "size": 200}, headers=auth_headers).json()["items"]
+    assert next(w for w in rows if w["id"] == wo_id)["color_lab"] == lab

@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import PurchaseOrderView from '../components/purchasing/PurchaseOrderView';
 import { useData } from '../context/DataContext';
 import { useToast } from '../components/shared/Toast';
@@ -9,10 +11,22 @@ import { API_BASE } from '../components/shared/apiBase';
 import { errorDetail } from '../components/shared/apiError';
 
 export default function PurchaseOrdersPage() {
-    const { items, attributes, purchaseOrders, partners, locations, companyProfile, refreshPurchaseOrders, authFetch } = useData();
+    const { items, attributes, purchaseOrders, partners, locations, companyProfile, refreshPurchaseOrders, authFetch, filters: { setPoSearch, setPoStatusFilter } } = useData();
     const { results: itemResults, onSearch: onSearchItems } = usePurchasableItemSearch();
     const { showToast } = useToast();
     const { confirm } = useConfirm();
+    const router = useRouter();
+    const searchParams = useSearchParams();
+
+    // Deep link to one order (an item's expanded row), same idiom as sales-orders `so`:
+    // a status filter left on from before must not hide it.
+    useEffect(() => {
+        const po = searchParams.get('po');
+        if (!po) return;
+        setPoStatusFilter('ALL');
+        setPoSearch(po);
+        router.replace('/purchase-orders');
+    }, [searchParams, router, setPoSearch, setPoStatusFilter]);
 
     const handleCreatePO = async (p: any) => {
         const res = await authFetch(`${API_BASE}/purchase-orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });

@@ -15,6 +15,16 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-30
+
+### Added
+- The Kartu Celup prints the colour's L*a*b* values beside the colour code, taken from the Color Library, also on layouts that were already customised
+- Stock On-Hand flags items whose total stock is below their reorder point, on screen and in the Excel export
+- An expanded BOM shows its sample photo at the top of BOM Details, with the design file beside it
+
+### Changed
+- An expanded item on Item Inventory shows its settings, its stock lot by lot, the open orders for it and the BOMs that make or use it, instead of only the event log, which is now folded at the bottom
+
 ## [1.35.0] - 2026-12-29
 
 ### Added

@@ -1193,6 +1193,7 @@ async def list_work_orders_flat(
             color_id=str(mo.color_id) if mo and mo.color_id else None,
             color_code=color.code if color else None,
             color_name=color.name if color else None,
+            color_lab=color.lab if color else None,
             # Color Library's own hex first; the mirrored `Colors` variant-attribute
             # value (already resolved above for `color_label`) is a second source
             # for the same shade and is filled in more often — same fallback chain

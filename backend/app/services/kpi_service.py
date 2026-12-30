@@ -13,6 +13,12 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# An item is low when its stock summed over every location is under its reorder
+# point (10 when the item sets none). One rule for the KPI, the dashboard list and
+# the Stock On-Hand marker.
+REORDER_POINT = func.coalesce(Item.min_stock_level, 10)
+IS_LOW_STOCK = func.sum(StockBalance.qty) < REORDER_POINT
+
 def update_kpi(db: Session, key: str, value: float):
     cached = db.query(KPICache).filter(KPICache.key == key).first()
     if cached:
@@ -36,13 +42,12 @@ def refresh_all_kpis(db: Session):
     pending_wo = db.query(WorkOrder).filter(WorkOrder.status == "PENDING").count()
     update_kpi(db, "pending_wo", float(pending_wo))
 
-    # 4. Low Stock Items (total qty across all locs below the item's reorder
-    #    point). Per-item Item.min_stock_level; falls back to 10 when unset.
+    # 4. Low Stock Items
     low_stock_query = (
         db.query(StockBalance.item_id)
         .join(Item, Item.id == StockBalance.item_id)
         .group_by(StockBalance.item_id, Item.min_stock_level)
-        .having(func.sum(StockBalance.qty) < func.coalesce(Item.min_stock_level, 10))
+        .having(IS_LOW_STOCK)
     )
     low_stock_count = low_stock_query.count()
     update_kpi(db, "low_stock", float(low_stock_count))

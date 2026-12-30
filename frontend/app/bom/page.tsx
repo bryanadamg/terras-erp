@@ -57,7 +57,13 @@ export default function BOMPage() {
                 attribute_value_ids: searchParams.get('attribute_value_ids'),
             });
         }
-    }, [searchParams]);
+        // Deep link to one BOM (an item's expanded row); 'all' because it may be a sub-BOM.
+        const bom = searchParams.get('bom');
+        if (bom) {
+            setBomScope('all');
+            handleBomSearch(bom);
+        }
+    }, [searchParams, handleBomSearch]);
 
     const handleClearInitialState = () => setInitialCreateState(null);
 

@@ -741,6 +741,7 @@ _SOH_SORT_KEYS = ("item", "itemCategory", "location", "warehouse", "batch", "mo"
 
 @router.get("/stock/balance/paginated", response_model=PaginatedStockBalanceResponse)
 async def get_stock_balance_paginated(
+    item_id: Optional[_uuid.UUID] = Query(None, description="One item only — the expanded row on Item Inventory"),
     search: Optional[str] = Query(None, description="Every word must match: item name/code, item category, location, warehouse, lot number, supplier lot, lot notes, MO/WO code, size, attribute value, colour"),
     location_id: Optional[str] = Query(None, description="Location id — matches that location plus any bin directly under it"),
     warehouse_id: Optional[str] = Query(None, description="Root-warehouse id above the row's location; '__uncat__' = stock on a top-level location itself"),
@@ -822,6 +823,8 @@ async def get_stock_balance_paginated(
     )
 
     conditions = [nonzero]
+    if item_id:
+        conditions.append(StockBalance.item_id == item_id)
     if location_id:
         # The grid's location picker offers zones and bins; picking a zone also shows
         # the bins under it (client: location_id === filter || parent is the filter).
@@ -1002,6 +1005,19 @@ async def get_stock_balance_paginated(
     # per kind for the page (describe_variant_keys).
     by_key = await stock_service.describe_variant_keys(db, {r[0].variant_key for r in rows})
 
+    # Low is a fact about the item, not the row: its stock in every location, whatever
+    # the grid is filtered to.
+    low = {
+        item_id: {"on_hand": float(on_hand), "reorder_point": float(point)}
+        for item_id, on_hand, point in (await db.execute(
+            select(StockBalance.item_id, func.sum(StockBalance.qty), kpi_service.REORDER_POINT)
+            .join(Item, Item.id == StockBalance.item_id)
+            .where(StockBalance.item_id.in_({r[0].item_id for r in rows}))
+            .group_by(StockBalance.item_id, Item.min_stock_level)
+            .having(kpi_service.IS_LOW_STOCK)
+        )).all()
+    }
+
     items = []
     for (bal, i_name, i_code, i_uom, i_ends, i_cat_id, cat_name, i_wpu, i_wunit, loc_name,
          b_number, b_vendor_lot, b_quality, b_notes, b_snapshot, b_ends,
@@ -1067,6 +1083,7 @@ async def get_stock_balance_paginated(
             "alt_factor": float(po_factor) if alt_uom and po_factor else None,
             "alt_factor_uom": (po_length_uom or None) if alt_uom and po_factor else None,
             "qty_yards": round(qty_yards, 2) if qty_yards is not None else None,
+            "low_stock": low.get(bal.item_id),
         })
 
     return window.envelope(
@@ -1101,7 +1118,7 @@ async def export_stock_balance(
     what the grid shows for the same filters.
     """
     data = await get_stock_balance_paginated(
-        search=search, location_id=location_id, warehouse_id=warehouse_id,
+        item_id=None, search=search, location_id=location_id, warehouse_id=warehouse_id,
         category_id=category_id, mo_code=mo_code, wo_code=wo_code,
         hide_rejected=hide_rejected, sort_by=sort_by, sort_dir=sort_dir,
         window=PageWindow(page=1, size=0, offset=0, limit=None),
@@ -1119,7 +1136,7 @@ async def export_stock_balance(
             # Length of one alt unit, e.g. "36 Yard" for 1 Pic.
             f"{r['alt_factor']:g} {r['alt_factor_uom'] or ''}".strip() if r["alt_factor"] else None,
             r["qty_cones"] or None, r["qty_boxes"] or None, r["qty_drums"] or None,
-            r["quality_status"], r["batch_notes"],
+            r["quality_status"], r["batch_notes"], "LOW" if r["low_stock"] else None,
         ]
 
     return xlsx_response(
@@ -1128,7 +1145,7 @@ async def export_stock_balance(
             "Item Code", "Item Name", "Ends", "Category", "Location", "Lot", "Supplier Lot",
             "MO", "WO", "Color", "Size", "Attributes", "Qty", "UOM",
             "Yards", "Alt Qty", "Alt UOM", "Per Alt Unit", "Cones", "Boxes", "Drums",
-            "QC Status", "Notes",
+            "QC Status", "Notes", "Low Stock",
         ],
         (_row(r) for r in data["items"]),
         "stock-on-hand",

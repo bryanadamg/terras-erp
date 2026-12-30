@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
-import { TableSkeleton, useTableSkeletonMetrics, XPActionButton, CodeChip, CODE_FONT, xpFont, VariantChip, Chip, REF_TONES, statusTint, xpBtn as xpBtnBase, XP_BTN } from '../shared/xpTheme';
+import { TableSkeleton, useTableSkeletonMetrics, XPActionButton, CodeChip, CODE_FONT, xpFont, VariantChip, Chip, REF_TONES, statusTint, familyTint, xpBtn as xpBtnBase, XP_BTN } from '../shared/xpTheme';
 import { offeredAttributes } from '../shared/attributeChips';
 import { useServerSort, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
@@ -25,6 +25,7 @@ import { lvThSticky, lvZebra, Dash, ResizableTable } from '../shared/listViewThe
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, SortableTh } from '@bryanadamg/terras-ui/components/Table';
 import ColumnsButton from '../shared/ColumnsButton';
 import { errorDetail } from '../shared/apiError';
+import { fmtQty } from '../shared/format';
 
 const STOCK_PAGE_SIZE = 50;
 
@@ -701,6 +702,12 @@ export default function StockOnHandView({ locations, attributes, categories, ite
                     <CodeChip code={bal.item_code} tier={2}
                         style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis' }}
                         className={undefined} />
+                    {bal.low_stock && (
+                        <Chip tone={familyTint('amber')} size="xs" bold icon="bi-exclamation-triangle-fill"
+                            title={`${fmtQty(bal.low_stock.on_hand)} ${bal.item_uom || ''} on hand across every location, below the reorder point of ${fmtQty(bal.low_stock.reorder_point)}. Set it on the item (Reorder point).`}>
+                            {t('low_stock')}
+                        </Chip>
+                    )}
                 </td>
                 <td className={undefined} style={{ padding: '4px 8px', textAlign: 'right', fontFamily: xpFont, fontSize: '11px', color: '#444', whiteSpace: 'nowrap', ...colDivider }}>
                     {bal.item_ends != null ? bal.item_ends : ''}

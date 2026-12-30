@@ -32,6 +32,7 @@ export const DR_FIELDS: FieldDef[] = [
     { key: 'dr.bath_item_names', label: 'Nama Item (every item in the bath)', kind: 'text', group: 'Bath' },
     { key: 'dr.bath_mo_codes', label: 'MO (root MOs in the bath)', kind: 'text', group: 'Bath' },
     { key: 'dr.color_code', label: 'Kode Warna (bath, else recipe)', kind: 'text', group: 'Bath' },
+    { key: 'dr.color_lab', label: 'L*a*b* (Color Library measurement)', kind: 'text', group: 'Bath' },
     { key: 'dr.bath_sizes', label: 'Size (every size in the bath)', kind: 'text', group: 'Bath' },
     { key: 'dr.bath_combos', label: 'Combo (every combo in the bath)', kind: 'text', group: 'Bath' },
     { key: 'dr.bath_qty', label: 'Qty Order (vessel load, kg)', kind: 'text', group: 'Bath' },
@@ -52,6 +53,12 @@ export const DR_FIELDS: FieldDef[] = [
 
 const fmt = (v: any) => Number(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 const num = (v: any, unit: string) => (v == null || v === '' || !Number(v) ? '' : `${fmt(v)}${unit}`);
+/** "L* 52,3   a* -1,2   b* 10,4   (D65/10°)"; '' while the shade is unmeasured. */
+const labText = (lab: any) => {
+    if (!lab) return '';
+    const axis = (v: any) => (v == null ? '—' : fmt(v));
+    return `L* ${axis(lab.l)}   a* ${axis(lab.a)}   b* ${axis(lab.b)}${lab.illuminant ? `   (${lab.illuminant})` : ''}`;
+};
 const uniq = (xs: any[] | undefined) => Array.from(new Set((xs || []).filter(Boolean)));
 
 export function resolveDyeRecipeField(key: string, ctx: PrintContext): ResolvedField {
@@ -79,6 +86,11 @@ export function resolveDyeRecipeField(key: string, ctx: PrintContext): ResolvedF
         case 'dr.bath_item_names': return txt(uniq(b.item_names).join('\n'));
         case 'dr.bath_mo_codes': return txt(uniq(b.mo_codes).join(', '));
         case 'dr.color_code': return txt(uniq(b.color_codes).join(', ') || r.color_code);
+        // Follows Kode Warna: once the bath's orders name a shade, the recipe's own
+        // colour is never measured in its place.
+        case 'dr.color_lab': return txt(uniq(b.color_codes).length
+            ? uniq((b.color_labs || []).map(labText)).join('\n')
+            : labText(r.color_lab));
         case 'dr.bath_sizes': return txt(uniq(b.sizes).join(', '));
         case 'dr.bath_combos': return txt(uniq(b.combos).join(', '));
         case 'dr.bath_qty': return txt(num(b.substrate_qty, ' KG'));
@@ -172,6 +184,7 @@ export interface KartuCelupBath {
     mo_codes: string[];
     color_codes?: string[];
     color_variants?: string[];
+    color_labs?: ({ l: number | null; a: number | null; b: number | null; illuminant: string | null } | null)[];
     sizes?: string[];
     combos?: string[];
     substrate_qty: number | null;

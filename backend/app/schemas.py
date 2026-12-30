@@ -1316,6 +1316,7 @@ class WorkOrderFlatResponse(BaseModel):
     color_code: str | None = None
     color_name: str | None = None
     color_hex: str | None = None
+    color_lab: dict | None = None    # Color.lab, printed on the Kartu Celup
     labdip_variant_code: str | None = None
     completions: list[WorkOrderCompletionFlat] = []
     bom_line_item_ids: list[str] = []
@@ -1532,6 +1533,33 @@ class ItemResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class ItemUsageOrder(BaseModel):
+    code: str
+    party: str | None = None     # customer, supplier, or the item a "using" MO makes
+    qty: float
+    uom: str
+    done: float | None = None    # produced / received so far, where it is counted
+    status: str
+    due: datetime | None = None
+
+class ItemUsageGroup(BaseModel):
+    kind: str                    # sales | making | using | purchase
+    total: int
+    orders: list[ItemUsageOrder]   # the first few by due date
+
+class ItemUsageBOM(BaseModel):
+    code: str
+    item_name: str
+    is_default: bool = False
+
+class ItemUsageResponse(BaseModel):
+    """Open orders and recipes of one item. A group or list the user may not view is absent."""
+    orders: list[ItemUsageGroup] = []
+    recipes: list[ItemUsageBOM] | None = None
+    recipes_total: int = 0
+    used_in: list[ItemUsageBOM] | None = None
+    used_in_total: int = 0
+
 class PaginatedItemResponse(BaseModel):
     items: list[ItemResponse]
     total: int
@@ -1690,6 +1718,9 @@ class StockBalanceResponse(BaseModel):
     # The row's qty in yards (carton's counted length, else the g/y). None when
     # nothing bridges the UOM to a length.
     qty_yards: float | None = None
+    # {on_hand, reorder_point} while the item's stock over every location is under its
+    # reorder point, else None. Grid only; the /stock/balance feed leaves it None.
+    low_stock: dict | None = None
 
 class PaginatedStockBalanceResponse(BaseModel):
     """Envelope for GET /stock/balance/paginated — the Stock On-Hand grid.
@@ -3065,6 +3096,7 @@ class DyeRecipeResponse(ORMResponse):
     color_name: str | None = None
     color_code: str | None = None
     color_hex: str | None = None
+    color_lab: dict | None = None
     color_variant_label: str | None = None
     color_variant_hex: str | None = None
     substrate_type: str | None = None

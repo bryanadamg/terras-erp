@@ -48,6 +48,8 @@ const BANDS: Band[] = [
             kv('Warna', 'dr.color_variant', { bold: true }),
             kv('Color Matching', 'dr.color_standard'),
             kv('Kode Warna', 'dr.color_code', { bold: true, emptyText: ' ' }),
+            // Beside the colour code: layouts saved without Color Matching still get it.
+            kv('L*a*b*', 'dr.color_lab', { emptyText: ' ', since: '2026-12-31' }),
             kv('Combo', 'dr.bath_combos', { emptyText: ' ' }),
             kv('Size', 'dr.bath_sizes', { bold: true, span: 3, hideWhenEmpty: true }),
             kv('Nomor PO', 'dr.bath_po_refs', { emptyText: ' ' }),

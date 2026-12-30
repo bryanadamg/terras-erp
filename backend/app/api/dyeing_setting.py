@@ -72,6 +72,7 @@ def _serialize_recipe(r: DyeRecipe) -> dict:
     rd["color_name"] = r.color.name if r.color else None
     rd["color_code"] = r.color.code if r.color else None
     rd["color_hex"] = r.color.hex if r.color else None
+    rd["color_lab"] = r.color.lab if r.color else None
     rd["color_variant_label"] = r.color.variant_attribute_value.value if r.color and r.color.variant_attribute_value else None
     rd["color_variant_hex"] = r.color.variant_attribute_value.hex if r.color and r.color.variant_attribute_value else None
     return rd
