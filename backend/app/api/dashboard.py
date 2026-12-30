@@ -103,13 +103,13 @@ async def get_dashboard_summary(
             StockBalance.item_id,
             Item.name,
             Item.code,
-            func.coalesce(Item.min_stock_level, 10).label("min_level"),
+            kpi_service.REORDER_POINT.label("min_level"),
             func.sum(StockBalance.qty).label("total_qty"),
         )
         .join(Item, Item.id == StockBalance.item_id)
         .group_by(StockBalance.item_id, Item.name, Item.code, Item.min_stock_level)
-        .having(func.sum(StockBalance.qty) < func.coalesce(Item.min_stock_level, 10))
-        .order_by((func.sum(StockBalance.qty) - func.coalesce(Item.min_stock_level, 10)).asc())
+        .having(kpi_service.IS_LOW_STOCK)
+        .order_by((func.sum(StockBalance.qty) - kpi_service.REORDER_POINT).asc())
         .limit(10)
     )
     low_stock_items = [

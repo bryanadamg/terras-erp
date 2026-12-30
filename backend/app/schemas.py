@@ -1691,6 +1691,9 @@ class StockBalanceResponse(BaseModel):
     # The row's qty in yards (carton's counted length, else the g/y). None when
     # nothing bridges the UOM to a length.
     qty_yards: float | None = None
+    # {on_hand, reorder_point} while the item's stock over every location is under its
+    # reorder point, else None. Grid only; the /stock/balance feed leaves it None.
+    low_stock: dict | None = None
 
 class PaginatedStockBalanceResponse(BaseModel):
     """Envelope for GET /stock/balance/paginated — the Stock On-Hand grid.

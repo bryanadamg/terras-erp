@@ -36,6 +36,7 @@ export const stockPage: DocPage = {
             items: [
                 'Filters: search (item, location, lot, MO, WO, notes), Category (includes sub-categories) and Location. Picking a warehouse includes its zones and bins and stock booked directly on the warehouse.',
                 'Click a lot\'s MO or WO chip to show only the lots that order produced. The chip appears in the toolbar; remove it to clear.',
+                'A Low Stock flag under the item name means the item\'s total over every location, not just that row, is below its reorder point (set on the item, 10 if left blank). Hover it for both figures. The Excel export has a Low Stock column.',
                 'QC-rejected lots stay in the grid because they are physically there, but the row is tinted and flagged. Tick Hide rejected to read the grid as usable stock.',
                 'The footer shows the row count, how many rejected rows (and their quantity) are included, the total kg of all kg-stocked rows matching the filters (not just this page), and the total number of SKUs in stock before filtering.',
                 'Export Excel downloads every row matching the current filters, not just the visible page.',
