@@ -361,6 +361,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                 mo_codes: wos.map(w => w.root_mo_code || w.mo_code),
                 color_codes: wos.map(w => w.color_code
                     || (w.labdip_variant_code ? `${w.labdip_variant_code} (lab dip pending)` : '')),
+                color_labs: wos.map(w => w.color_lab),
                 sizes: wos.map(w => w.size_label),
                 color_variants: wos.map(w => w.color_label),
                 combos: wos.map(w => w.combo_label),

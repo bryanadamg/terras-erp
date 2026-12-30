@@ -176,7 +176,8 @@ export const dyeingSettingPage: DocPage = {
         {
             heading: 'Printing the Kartu Celup',
             items: [
-                'Per bath, from Dyeing Orders: Print Kartu Celup (n) on a group header prints one filled card for the whole vessel. It lists the WO numbers, MO numbers, item names, colour codes (or the lab dip code marked pending), sizes, colour variants and combos, the total load, the water volume, liquor ratio, machine, speed, pressure, ropes and lots. Doses are weighed against the summed load and the vessel\'s water.',
+                'Per bath, from Dyeing Orders: Print Kartu Celup (n) on a group header prints one filled card for the whole vessel. It lists the WO numbers, MO numbers, item names, colour codes (or the lab dip code marked pending), the L*a*b* of the colour from the Color Library, sizes, colour variants and combos, the total load, the water volume, liquor ratio, machine, speed, pressure, ropes and lots. Doses are weighed against the summed load and the vessel\'s water.',
+                'L*a*b* stays blank until the colour is measured. Fill it in under Dyeing & Setting → Colors.',
                 'If no bath volume has been recorded yet, the g/L lines print their rates for the floor to weigh rather than grams.',
                 'Blank, from Dye Recipes: the row ⋯ menu → Print Recipe Card prints the recipe for the floor to fill in by hand.',
                 'Tick boxes in the preview leave out Bak Cuci, Finishing or the signature band for this print only. The layout itself is edited in Administration → Print Layouts.',

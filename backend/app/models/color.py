@@ -81,3 +81,10 @@ class Color(Base):
     source_lab_dip_line = relationship("LabDipLine", foreign_keys=[source_lab_dip_line_id])
     item = relationship("Item", foreign_keys=[item_id])
     recipes: Mapped[List["DyeRecipe"]] = relationship("DyeRecipe", back_populates="color")
+
+    @property
+    def lab(self) -> Optional[dict]:
+        """The measured L*a*b* as one value, or None while the shade is unmeasured."""
+        if self.l_star is None and self.a_star is None and self.b_star is None:
+            return None
+        return {"l": self.l_star, "a": self.a_star, "b": self.b_star, "illuminant": self.lab_illuminant}

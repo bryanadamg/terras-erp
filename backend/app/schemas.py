@@ -1316,6 +1316,7 @@ class WorkOrderFlatResponse(BaseModel):
     color_code: str | None = None
     color_name: str | None = None
     color_hex: str | None = None
+    color_lab: dict | None = None    # Color.lab, printed on the Kartu Celup
     labdip_variant_code: str | None = None
     completions: list[WorkOrderCompletionFlat] = []
     bom_line_item_ids: list[str] = []
@@ -3065,6 +3066,7 @@ class DyeRecipeResponse(ORMResponse):
     color_name: str | None = None
     color_code: str | None = None
     color_hex: str | None = None
+    color_lab: dict | None = None
     color_variant_label: str | None = None
     color_variant_hex: str | None = None
     substrate_type: str | None = None
