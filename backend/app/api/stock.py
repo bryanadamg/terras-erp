@@ -741,6 +741,7 @@ _SOH_SORT_KEYS = ("item", "itemCategory", "location", "warehouse", "batch", "mo"
 
 @router.get("/stock/balance/paginated", response_model=PaginatedStockBalanceResponse)
 async def get_stock_balance_paginated(
+    item_id: Optional[_uuid.UUID] = Query(None, description="One item only — the expanded row on Item Inventory"),
     search: Optional[str] = Query(None, description="Every word must match: item name/code, item category, location, warehouse, lot number, supplier lot, lot notes, MO/WO code, size, attribute value, colour"),
     location_id: Optional[str] = Query(None, description="Location id — matches that location plus any bin directly under it"),
     warehouse_id: Optional[str] = Query(None, description="Root-warehouse id above the row's location; '__uncat__' = stock on a top-level location itself"),
@@ -822,6 +823,8 @@ async def get_stock_balance_paginated(
     )
 
     conditions = [nonzero]
+    if item_id:
+        conditions.append(StockBalance.item_id == item_id)
     if location_id:
         # The grid's location picker offers zones and bins; picking a zone also shows
         # the bins under it (client: location_id === filter || parent is the filter).
@@ -1115,7 +1118,7 @@ async def export_stock_balance(
     what the grid shows for the same filters.
     """
     data = await get_stock_balance_paginated(
-        search=search, location_id=location_id, warehouse_id=warehouse_id,
+        item_id=None, search=search, location_id=location_id, warehouse_id=warehouse_id,
         category_id=category_id, mo_code=mo_code, wo_code=wo_code,
         hide_rejected=hide_rejected, sort_by=sort_by, sort_dir=sort_dir,
         window=PageWindow(page=1, size=0, offset=0, limit=None),

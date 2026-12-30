@@ -5,12 +5,11 @@ import ModalWrapper from '../shared/ModalWrapper';
 import Pager from '../shared/Pager';
 import { useToast } from '../shared/Toast';
 import { useLanguage } from '../../context/LanguageContext';
-import { useTimezone } from '../../context/TimezoneContext';
 import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { API_BASE } from '../shared/apiBase';
 import { XPEmptyState, TableSkeleton, useTableSkeletonMetrics, MenuTriggerButton, FloatingMenu, useFloatingMenu, StatusChip, CodeChip, xpFont, CHIP_RADIUS, xpBtn as xpBtnBase, XP_BTN } from '../shared/xpTheme';
-import { ExpandedRowPanel, useSortable, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
+import { useSortable, rowStateBg } from '@bryanadamg/terras-ui/components/Table';
 import { FormSection } from '@bryanadamg/terras-ui/components/FormSection';
 import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
 import { field as xpInputBase, BTN_TONES } from '@bryanadamg/terras-ui/styles';
@@ -20,9 +19,9 @@ import ExportExcelButton, { fetchAllRows } from '../shared/ExportExcelButton';
 import { bevel as sharedXpBevel, toolbar as sharedXpToolbar } from '@bryanadamg/terras-ui/styles';
 import TreeSelect, { buildCategoryTree, buildLocationPickerTree } from '../shared/TreeSelect';
 import { Tabs, TabDef } from '../shared/Tabs';
-import { lvThead, ExpanderCell, lvThSticky, lvTdRuled, lvZebra, lvSubTable, lvSubTh, lvSubTd, lvSubRow, Dash, ResizableTable } from '../shared/listViewTheme';
+import { lvThead, ExpanderCell, lvThSticky, lvTdRuled, lvZebra, Dash, ResizableTable } from '../shared/listViewTheme';
 import { useRowSelection, RowCheckbox, SelectAllCheckbox, CHECK_COL_W as LV_CHECK_COL_W, EXPANDER_COL_W as LV_EXPANDER_COL_W, SortableTh } from '@bryanadamg/terras-ui/components/Table';
-import AuditChanges, { hasAuditChanges } from '../shared/AuditChanges';
+import ItemDetailPanel from './ItemDetailPanel';
 import { TintCard } from '../shared/RequestDetailPanel';
 import ColumnsButton from '../shared/ColumnsButton';
 import { errorDetail, isTaken, nextCode } from '../shared/apiError';
@@ -52,89 +51,8 @@ function getCategoryXPStyle(category: string): { bg: string; border: string; col
 // Check, expander, code, name, category, UOM, source sample, type, weight, actions.
 const ITEM_COL_SPAN = 10;
 
-// Item event log — the expanded-row panel that replaced the fixed HistoryPane
-// sidebar. Same audit feed, read in place under the row it belongs to, so the
-// item list expands like every other list in the app.
-type ItemHistoryState = { loading: boolean; logs: any[]; error?: boolean };
-
-const ItemEventLogPanel = memo(({ state, userNameById }: { state?: ItemHistoryState; userNameById: Record<string, string> }) => {
-    const { formatDateTime: tzDateTime } = useTimezone();
-    const [openChanges, setOpenChanges] = useState<string | null>(null);
-    const logs = state?.logs ?? [];
-
-    const caption = (
-        <div style={{ fontWeight: 'bold', color: '#555', fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <i className="bi bi-journal-text" />
-            Event Log
-            {!state?.loading && logs.length > 0 && (
-                <span style={{ marginLeft: 'auto', fontWeight: 'normal', textTransform: 'none', letterSpacing: 0, color: '#888' }}>
-                    {logs.length} event{logs.length === 1 ? '' : 's'}
-                </span>
-            )}
-        </div>
-    );
-
-    return (
-        <ExpandedRowPanel style={{ padding: '8px 10px', whiteSpace: 'normal' }}>
-            {caption}
-            {state?.loading ? (
-                <div style={{ color: '#888', padding: 6, fontFamily: xpFont, fontSize: 11}}>Loading events…</div>
-            ) : state?.error ? (
-                <div style={{ color: '#8b0000', padding: 6, fontFamily: xpFont, fontSize: 11}}>Could not load the event log.</div>
-            ) : logs.length === 0 ? (
-                <div style={{ color: '#888', padding: 6, fontFamily: xpFont, fontSize: 11, fontStyle: 'italic' }}>No events recorded for this item.</div>
-            ) : (
-                <table style={lvSubTable()}>
-                    <thead>
-                        <tr>
-                            <th style={{ ...lvSubTh(), width: 150 }}>Date / Time</th>
-                            <th style={{ ...lvSubTh(), width: 130 }}>Action</th>
-                            <th style={{ ...lvSubTh(), width: 140 }}>Performed by</th>
-                            <th style={lvSubTh()}>Description</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {logs.map((log: any, i: number) => {
-                            const open = openChanges === log.id;
-                            const hasChanges = hasAuditChanges(log.changes);
-                            return (
-                                <React.Fragment key={log.id}>
-                                    <tr
-                                        style={{ ...lvSubRow(i, { zebra: true }), cursor: hasChanges ? 'pointer' : 'default' }}
-                                        onClick={() => hasChanges && setOpenChanges(open ? null : log.id)}
-                                    >
-                                        <td style={{ ...lvSubTd(), whiteSpace: 'nowrap' }}>{tzDateTime(log.timestamp)}</td>
-                                        <td style={lvSubTd()}>
-                                            <StatusChip status={log.action} title={String(log.action || '').replace(/_/g, ' ')} />
-                                        </td>
-                                        <td style={lvSubTd()} title={log.user_id || undefined}>
-                                            {userNameById[log.user_id] || (log.user_id ? `User ${String(log.user_id).split('-')[0]}` : 'System')}
-                                        </td>
-                                        <td style={lvSubTd()}>
-                                            {log.details || 'System activity'}
-                                            {hasChanges && <i className={`bi bi-chevron-${open ? 'up' : 'down'}`} style={{ marginLeft: 6, fontSize: 9, color: '#0058e6'}} />}
-                                        </td>
-                                    </tr>
-                                    {open && hasChanges && (
-                                        <tr>
-                                            <td colSpan={4} style={{ padding: '4px 8px 6px'}}>
-                                                <AuditChanges changes={log.changes} />
-                                            </td>
-                                        </tr>
-                                    )}
-                                </React.Fragment>
-                            );
-                        })}
-                    </tbody>
-                </table>
-            )}
-        </ExpandedRowPanel>
-    );
-});
-ItemEventLogPanel.displayName = 'ItemEventLogPanel';
-
 // Memoized Row Component
-const InventoryRow = memo(({ item, rowIndex, isEditing, isSelected, isExpanded, onToggleSelect, onToggleExpand, onMenu, historyState, userNameById }: any) => {
+const InventoryRow = memo(({ item, rowIndex, isEditing, isSelected, isExpanded, onToggleSelect, onToggleExpand, onMenu, attributes, uoms, onEdit }: any) => {
     // Selected and being-edited are the two shared row states — same fills as
     // every other list (see rowStateBg). This row used to invert to XP selection
     // blue with white text, which meant re-colouring the code chip, the category
@@ -164,7 +82,7 @@ const InventoryRow = memo(({ item, rowIndex, isEditing, isSelected, isExpanded, 
             <ExpanderCell
                 expanded={!!isExpanded}
                 onToggle={() => onToggleExpand(item)}
-                label="event log"
+                label="item details"
                 tdStyle={tdBase}
             />
             <td style={{ ...tdBase, width: '110px' }}>
@@ -231,7 +149,7 @@ const InventoryRow = memo(({ item, rowIndex, isEditing, isSelected, isExpanded, 
         {isExpanded && (
             <tr>
                 <td colSpan={ITEM_COL_SPAN} style={{ padding: 0 }}>
-                    <ItemEventLogPanel state={historyState} userNameById={userNameById} />
+                    <ItemDetailPanel item={item} attributes={attributes} uoms={uoms} onEdit={onEdit && (() => onEdit(item))} />
                 </td>
             </tr>
         )}
@@ -270,7 +188,7 @@ export default function InventoryView({
   const router = useRouter();
 
   const { authFetch, categories, locations, loading: dataLoading, filters: { categoryL1, setCategoryL1, categoryL2, setCategoryL2, categoryL3, setCategoryL3, itemSearch, setItemSearch } } = useData();
-  const { hasPermission, hasAnyPermission, users, refreshUsers } = useUser();
+  const { hasPermission } = useUser();
   const canCreate = hasPermission('item.create');
   const canEdit = hasPermission('item.edit');
   const canDelete = hasPermission('item.delete');
@@ -282,13 +200,7 @@ export default function InventoryView({
   // away and the upload starts on pick, so the only UI it owns is the result
   // strip above the table. The old BulkImportModal was a dialog that did
   // nothing but hold a file input and echo the same result.
-  // Row expansion carries the item's audit trail, fetched lazily on open and
-  // cached per item — the list itself never loads it.
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
-  const [itemHistory, setItemHistory] = useState<Record<string, ItemHistoryState>>({});
-  const userNameById = useMemo(() => Object.fromEntries(
-      (users || []).map((u: any) => [u.id, u.full_name || u.username])
-  ), [users]);
   const importInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<{ status?: string; imported?: number; errors?: string[] } | null>(null);
@@ -647,27 +559,7 @@ export default function InventoryView({
       }
   };
 
-  const toggleItemRow = (item: any) => {
-      const id = String(item.id);
-      if (expandedItemId === id) { setExpandedItemId(null); return; }
-      setExpandedItemId(id);
-      // Names for the "Performed by" column arrive with the users master list,
-      // which the items page has no other reason to load.
-      if (!users || users.length === 0) refreshUsers();
-      const cached = itemHistory[id];
-      if (cached && !cached.error) return;
-      setItemHistory(prev => ({ ...prev, [id]: { loading: true, logs: [] } }));
-      (async () => {
-          try {
-              const res = await authFetch(`${API_BASE}/audit-logs?entity_type=Item&entity_id=${id}&limit=50`);
-              if (!res.ok) throw new Error('failed');
-              const data = await res.json();
-              setItemHistory(prev => ({ ...prev, [id]: { loading: false, logs: data.items || [] } }));
-          } catch {
-              setItemHistory(prev => ({ ...prev, [id]: { loading: false, logs: [], error: true } }));
-          }
-      })();
-  };
+  const toggleItemRow = (item: any) => setExpandedItemId(cur => (cur === String(item.id) ? null : String(item.id)));
 
   const handleImportPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -1244,8 +1136,9 @@ export default function InventoryView({
                         onToggleSelect={sel.toggleKey}
                         onToggleExpand={toggleItemRow}
                         onMenu={toggleMenu}
-                        historyState={expandedItemId === String(item.id) ? itemHistory[String(item.id)] : undefined}
-                        userNameById={userNameById}
+                        attributes={attributes}
+                        uoms={uoms}
+                        onEdit={canEdit ? handleEdit : undefined}
                     />
                   ))}
                   {filteredItems.length === 0 && dataLoading.items && (

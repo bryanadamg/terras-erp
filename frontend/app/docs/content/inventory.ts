@@ -22,7 +22,7 @@ export const inventoryPage: DocPage = {
         },
         {
             heading: 'Item Inventory',
-            body: 'One row per item, with code, name, category, UOM, source sample, type and weight per unit. Tabs across the top filter by top-level category (the tab you last used is remembered); the Category picker narrows to any sub-category. Click a row\'s expander to see its change history in place: date and time, action, who did it, and each changed field as old → new. Edit and Delete are in the row\'s ⋯ menu, and ticked rows can be deleted together.',
+            body: 'One row per item, with code, name, category, UOM, source sample, type and weight per unit. Tabs across the top filter by top-level category (the tab you last used is remembered); the Category picker narrows to any sub-category. Click a row to open its details in place: the settings made on its form (with an Edit button), its stock lot by lot, the open sales, manufacturing and purchase orders for it, the BOMs that make it or use it, and its Event Log (each changed field as old → new). Order and BOM codes open that order or BOM. Orders, stock and BOMs show only if your role can view those pages. Edit and Delete are in the row\'s ⋯ menu, and ticked rows can be deleted together.',
         },
         {
             heading: 'Creating or editing an item',
