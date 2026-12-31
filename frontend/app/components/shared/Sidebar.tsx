@@ -2,7 +2,7 @@ import { useState, useRef, useLayoutEffect, useEffect } from 'react';
 import TerrasSidebar, { IdentityCard, SidebarAction } from '@bryanadamg/terras-ui/components/Sidebar';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
-import { NAV_SECTIONS, navLabel, leafPermissions } from './navConfig';
+import { visibleSections, navLabel } from './navConfig';
 import { xpFont } from './xpTheme';
 import PixelAvatar from './PixelAvatar';
 import { SIDEBAR_PIN_KEY } from './sidebarPin';
@@ -113,17 +113,11 @@ export default function Sidebar({ activeTab, setActiveTab, onTabHover, appName, 
     ...prefetch(tab),
   });
 
-  const sections = NAV_SECTIONS.flatMap((section) => {
-    if (section.permissions && !section.permissions.some((p) => hasPermission(p))) return [];
-    const visibleItems = section.items.filter((i) => {
-      const codes = leafPermissions(i);
-      return codes.length === 0 || codes.some((p) => hasPermission(p));
-    });
-    if (visibleItems.length === 0) return [];
+  const sections = visibleSections(hasPermission).map((section) => {
     // The band navigates to the section's home mini-dashboard. It lights when
     // that page is open; the package also lights it while any child row is.
     const navKey = `sections/${section.key}`;
-    return [{
+    return {
       key: section.key,
       label: navLabel(t, section),
       // erp's band reads "<i/> LABEL": an inline icon and a space, not the
@@ -139,8 +133,8 @@ export default function Sidebar({ activeTab, setActiveTab, onTabHover, appName, 
       active: activeTab === `sections-${section.key}`,
       onClick: () => setActiveTab(navKey),
       ...prefetch(navKey),
-      items: visibleItems.map((i) => navItem(i.tab, navLabel(t, i), i.icon, true)),
-    }];
+      items: section.items.map((i) => navItem(i.tab, navLabel(t, i), i.icon, true)),
+    };
   });
 
   return (

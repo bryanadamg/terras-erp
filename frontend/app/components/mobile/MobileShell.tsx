@@ -6,10 +6,11 @@ import { MobileShell as Shell } from '@bryanadamg/terras-ui/components/MobileShe
 import { MobileHeader, type MobileHeaderProps } from '@bryanadamg/terras-ui/components/MobileHeader';
 import { HeaderButton, HeaderSelect } from '@bryanadamg/terras-ui/components/HeaderButton';
 import LogoutButton from '@bryanadamg/terras-ui/components/LogoutButton';
+import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { routeTitle } from '../shared/navConfig';
+import { navLabel, routeTitle, visibleSections } from '../shared/navConfig';
 import AppLoadBar from '../shared/AppLoadBar';
 import PixelAvatar from '../shared/PixelAvatar';
 import LiveFeedIndicator from '../shared/LiveFeedIndicator';
@@ -64,18 +65,37 @@ export default function MobileShell({
 }) {
     const router = useRouter();
     const pathname = usePathname();
-    const { currentUser, logout } = useUser();
+    const { currentUser, logout, hasPermission } = useUser();
     const { language, setLanguage, t } = useLanguage();
     const { uiStyle } = useTheme();
     const activeTab = getActiveTab(pathname);
+    const [menuOpen, setMenuOpen] = React.useState(false);
+    // The desktop loads a page's data when its sidebar link is hovered. A finger
+    // never hovers, so here arriving is what loads it (the first page is loaded
+    // by DataContext itself).
+    const { fetchData } = useData();
+    const loadedPath = React.useRef(pathname);
+    React.useEffect(() => {
+        if (loadedPath.current === pathname) return;
+        loadedPath.current = pathname;
+        fetchData(pathname.slice(1));
+    }, [pathname, fetchData]);
     const [screen, setScreen] = React.useState<ScreenHeaderSpec | null>(null);
 
     const routeKey = !pathname || pathname === '/' ? 'dashboard' : pathname.substring(1).replace(/\//g, '-');
 
+    const menuItem = (tab: string, label: string, icon: string) => ({
+        key: tab,
+        label,
+        icon: <i className={`bi ${icon}`} style={{ fontSize: 16 }} aria-hidden="true" />,
+        active: routeKey === tab,
+        onClick: () => router.push(`/${tab}`),
+    });
+
     const header = (
         <>
             <MobileHeader
-                title={screen?.title ?? routeTitle(routeKey, t)}
+                title={menuOpen ? t('menu') : screen?.title ?? routeTitle(routeKey, t)}
                 subtitle={screen?.subtitle ?? (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         <img className="app-brand-icon" src="/icons/icon-192.png" alt="" data-no-tip
@@ -115,6 +135,22 @@ export default function MobileShell({
                 className={`terras-touch ui-style-${uiStyle}`}
                 header={header}
                 pageKey={pathname}
+                // Everything the desktop sidebar lists, under a Menu tab.
+                menu={[
+                    ...visibleSections(hasPermission).map(section => ({
+                        key: section.key,
+                        label: navLabel(t, section),
+                        items: section.items.map(i => menuItem(i.tab, navLabel(t, i), i.icon)),
+                    })),
+                    { key: 'more', label: t('more'), items: [
+                        menuItem('feedback', t('feedback_board'), 'bi-kanban'),
+                        menuItem('settings', t('settings'), 'bi-gear'),
+                    ] },
+                ]}
+                menuOpen={menuOpen}
+                onMenuOpenChange={setMenuOpen}
+                menuLabel={t('menu')}
+                menuIcon={<i className="bi bi-list" style={{ fontSize: 20 }} aria-hidden="true" />}
                 tabs={TABS.map(tab => ({
                     key: tab.id,
                     label: tab.label,

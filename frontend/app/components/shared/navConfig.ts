@@ -164,6 +164,17 @@ export const NAV_SECTIONS: NavSection[] = [
     },
 ];
 
+/** The sections and leaves this user may open; a section left with none is dropped. */
+export function visibleSections(hasPermission: (code: string) => boolean): NavSection[] {
+    return NAV_SECTIONS
+        .filter(s => !s.permissions || s.permissions.some(hasPermission))
+        .map(s => ({ ...s, items: s.items.filter(i => {
+            const codes = leafPermissions(i);
+            return codes.length === 0 || codes.some(hasPermission);
+        }) }))
+        .filter(s => s.items.length > 0);
+}
+
 /** Resolve a nav entry's display label: i18n when the key exists, else the English fallback. */
 export const navLabel = (t: (k: string) => string, entry: { label: string; i18nKey?: string }) =>
     entry.i18nKey && t(entry.i18nKey) !== entry.i18nKey ? t(entry.i18nKey) : entry.label;
