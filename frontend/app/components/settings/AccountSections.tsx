@@ -3,12 +3,14 @@
 import { useState, useEffect } from 'react';
 import { useToast } from '../shared/Toast';
 import { useUser } from '../../context/UserContext';
-import { xpBtn, xpFont, XP_BTN } from '../shared/xpTheme';
+import { Chip, xpBtn, xpFont, XP_BTN } from '../shared/xpTheme';
 import { AvatarFrame } from '@bryanadamg/terras-ui/components/Sidebar';
+import { BROWSER_TONES } from '../shared/columnBrowser';
 import PixelAvatar from '../shared/PixelAvatar';
+import { resolveRecipe } from '../shared/avatarRecipe';
 import { field as xpInput, BTN_TONES } from '@bryanadamg/terras-ui/styles';
 import { FieldLabel } from '@bryanadamg/terras-ui/components/Field';
-import { settingsActions, settingsGrid } from './settingsStyles';
+import { settingsActions, settingsGrid, settingsHint } from './settingsStyles';
 import AvatarPicker from '../shared/AvatarPicker';
 import { useData } from '../../context/DataContext';
 import { API_BASE } from '../shared/apiBase';
@@ -60,6 +62,10 @@ export function ProfileSection() {
     // name, so it opens on request instead of taking the top half of the page.
     const [pickerOpen, setPickerOpen] = useState(false);
 
+    const template = currentUser?.role?.default_avatar_id;
+    // The strap matches the shirt where its colour is pinned; a seed's own is not known.
+    const shirt = resolveRecipe(avatarId, username, template).colors.clothingColor;
+
     useEffect(() => {
         if (!currentUser) return;
         setUsername(currentUser.username);
@@ -75,51 +81,53 @@ export function ProfileSection() {
     };
 
     return (
-        <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div style={{
-                display: 'flex', alignItems: 'center', gap: 16, padding: 12, maxWidth: 760,
-                border: '1px solid #c8c4b6', background: '#faf9f4', fontFamily: xpFont,
-            }}>
-                <AvatarFrame size={72}>
-                    <PixelAvatar avatarId={avatarId} seed={username} template={currentUser?.role?.default_avatar_id} size={64} />
-                </AvatarFrame>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 16, fontWeight: 'bold' }}>{fullName || '—'}</div>
-                    <div style={{ fontFamily: 'Consolas, "Courier New", monospace', fontSize: 11, color: '#666' }}>@{username}</div>
-                    {currentUser?.role && (
-                        <div style={{ fontSize: 10, color: '#666', marginTop: 4 }}>
-                            Role: <b style={{ color: '#333' }}>{currentUser.role.name}</b> · set by an administrator
-                        </div>
-                    )}
+        <form onSubmit={submit} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '14px 24px', fontFamily: xpFont }}>
+            {/* Your staff ID badge, changing as you type, beside the fields it shows. */}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, width: 160 }}>
+                <div className="staff-badge">
+                    <span className="staff-badge-strap" style={shirt ? { background: `#${shirt}` } : undefined} aria-hidden="true" />
+                    <span className="staff-badge-card">
+                        <span className="staff-badge-slot" aria-hidden="true" />
+                        <AvatarFrame size={104}>
+                            <PixelAvatar avatarId={avatarId} seed={username} template={template} size={96} />
+                        </AvatarFrame>
+                        <span className="staff-badge-name">{fullName.trim() || '—'}</span>
+                        <span className="staff-badge-user">@{username}</span>
+                        {currentUser?.role && <Chip tone={BROWSER_TONES.count} truncate title={currentUser.role.name}>{currentUser.role.name}</Chip>}
+                    </span>
                 </div>
-                <button type="button" className={XP_BTN} style={xpBtn({ padding: '2px 10px' })} onClick={() => setPickerOpen(o => !o)}>
+                <button type="button" className={XP_BTN} style={xpBtn({ padding: '2px 10px' })} aria-expanded={pickerOpen} onClick={() => setPickerOpen(o => !o)}>
                     <i className={`bi ${pickerOpen ? 'bi-check-lg' : 'bi-palette'}`} style={{ marginRight: 4 }} />{pickerOpen ? 'Done' : 'Change Avatar'}
                 </button>
+                <div style={{ ...settingsHint(), marginTop: 0, textAlign: 'center' }}>An administrator sets your role.</div>
             </div>
-            {pickerOpen && (
-                <DetailSection title="Avatar">
-                    {/* AvatarPicker owns the preview: one outside it can't show the
-                        candidate you are hovering. */}
-                    <FieldLabel hint="Hover an option to try it on; Shuffle rolls a whole new face. Save Profile keeps it.">Choose Avatar</FieldLabel>
-                    <AvatarPicker value={avatarId} onChange={setAvatarId} seed={username} template={currentUser?.role?.default_avatar_id} />
+            {/* The basis is what drops the fields under the badge on a phone. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, flex: '1 1 320px', minWidth: 0, maxWidth: 760 }}>
+                {pickerOpen && (
+                    <DetailSection title="Avatar">
+                        {/* AvatarPicker owns the preview: one outside it can't show the
+                            candidate you are hovering. */}
+                        <FieldLabel hint="Hover an option to try it on; Shuffle rolls a whole new face. Save Profile keeps it.">Choose Avatar</FieldLabel>
+                        <AvatarPicker value={avatarId} onChange={setAvatarId} seed={username} template={template} />
+                    </DetailSection>
+                )}
+                <DetailSection title="Name">
+                    <div style={settingsGrid(220)}>
+                        <div>
+                            <FieldLabel hint="What you sign in with.">Username</FieldLabel>
+                            <input style={xpInput({ width: '100%' })} value={username} onChange={e => setUsername(e.target.value)} required />
+                        </div>
+                        <div>
+                            <FieldLabel hint="Shown on documents you create and in activity logs.">Full Name</FieldLabel>
+                            <input style={xpInput({ width: '100%' })} value={fullName} onChange={e => setFullName(e.target.value)} required />
+                        </div>
+                    </div>
                 </DetailSection>
-            )}
-            <DetailSection title="Name">
-                <div style={{ ...settingsGrid(220), maxWidth: 760 }}>
-                    <div>
-                        <FieldLabel hint="What you sign in with.">Username</FieldLabel>
-                        <input style={xpInput({ width: '100%' })} value={username} onChange={e => setUsername(e.target.value)} required />
-                    </div>
-                    <div>
-                        <FieldLabel hint="Shown on documents you create and in activity logs.">Full Name</FieldLabel>
-                        <input style={xpInput({ width: '100%' })} value={fullName} onChange={e => setFullName(e.target.value)} required />
-                    </div>
+                <div style={{ ...settingsActions(), marginTop: 0 }}>
+                    <button type="submit" disabled={saving} style={xpBtn({ ...BTN_TONES.primary, padding: '3px 14px' })} className={XP_BTN}>
+                        <i className="bi bi-save" style={{ marginRight: 4 }} />Save Profile
+                    </button>
                 </div>
-            </DetailSection>
-            <div style={{ ...settingsActions(), marginTop: 0, maxWidth: 760 }}>
-                <button type="submit" disabled={saving} style={xpBtn({ ...BTN_TONES.primary, padding: '3px 14px' })} className={XP_BTN}>
-                    <i className="bi bi-save" style={{ marginRight: 4 }} />Save Profile
-                </button>
             </div>
         </form>
     );

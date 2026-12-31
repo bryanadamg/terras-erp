@@ -29,7 +29,7 @@ export const SETTINGS_FIELD_GAP = 10;
  */
 export const settingsGrid = (min = 220): React.CSSProperties => ({
     display: 'grid',
-    gridTemplateColumns: `repeat(auto-fit, minmax(${min}px, 1fr))`,
+    gridTemplateColumns: `repeat(auto-fit, minmax(min(${min}px, 100%), 1fr))`,
     gap: SETTINGS_FIELD_GAP,
     alignItems: 'start',
 });

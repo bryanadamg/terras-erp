@@ -1336,6 +1336,72 @@ textarea {
   .av-stage-live { box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.34); }
 }
 
+/* ── STAFF BADGE (components/settings/AccountSections.tsx) ────────────────────
+   Your own profile as the sidebar's ID card on a strap. Same badge as
+   terras-crm's profile page. */
+.staff-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 160px;
+  transform-origin: top center;
+}
+.staff-badge-strap {
+  position: relative;
+  z-index: 1;
+  width: 18px;
+  height: 30px;
+  margin-bottom: -9px;
+  background: var(--terras-win-highlight, #316ac5);
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-top: 0;
+}
+.staff-badge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  padding: 6px 10px 12px;
+  background: linear-gradient(to bottom, #f7f9ff, #dde4f4);
+  border: 1px solid #7b86a8;
+  border-radius: 6px;
+}
+.staff-badge-slot {
+  width: 36px;
+  height: 6px;
+  margin-bottom: 4px;
+  background: var(--terras-win-bg, #ece9d8);
+  border: 1px solid #7b86a8;
+  border-radius: 3px;
+}
+.staff-badge-name {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.staff-badge-user {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  color: #666;
+}
+.staff-badge:hover .staff-badge-card { background: linear-gradient(to bottom, #ffffff, #e6ecfa); }
+.staff-badge:hover { animation: staff-badge-sway 600ms ease-out; }
+@keyframes staff-badge-sway {
+  25% { transform: rotate(2.5deg); }
+  55% { transform: rotate(-1.5deg); }
+  80% { transform: rotate(0.6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .staff-badge:hover { animation: none; }
+}
+
 /* ── READ / UNREAD DOT (components/samples/SampleRequestView.tsx) ─────────────
    A 10px circle sharing a cell with two real buttons, so hover has to announce
    "this is a control" without nudging the row. Same rule as the BUTTONS and
