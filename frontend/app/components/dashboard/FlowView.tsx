@@ -35,18 +35,21 @@ type Station = {
 };
 type Flow = {
     stations: Station[];
-    links: { from: string; to: string; weight: number }[];
+    links: Edge[];
     orders: { open: number; late: number; ready: number } | null;
     dispatch: { packing_open: number; shipments_staged: number } | null;
 };
-type Edge = { from: string; to: string; weight: number };
-type Placed = { boxes: Map<string, { x: number; y: number }>; paths: { d: string; w: number; head: string; from: string; to: string }[]; height: number; width: number; room: number };
+/** `weight`: BOM lines that make the route. `orders`: open orders taking it now. */
+type Edge = { from: string; to: string; weight: number; orders: number };
+type Pt = { x: number; y: number };
+type Placed = { boxes: Map<string, { x: number; y: number }>; paths: { d: string; w: number; head: string; from: string; to: string; orders: number; badge: Pt | null }[]; height: number; width: number; room: number };
 
 // Same order as the Work Queue's verdict chips.
 const VERDICTS = ['RUNNING', 'STAGED', 'READY', 'PARTIAL', 'WAITING_UPSTREAM', 'SHORT', 'NO_MATERIALS', 'NOT_RELEASED'];
 // TintCard's body has no side padding of its own; the chips need room off the edge.
 const BODY: React.CSSProperties = { padding: '8px 10px 10px' };
-const LINK = 'color-mix(in srgb, var(--terras-status-gray) 70%, var(--terras-table-bg, #fff))';
+const LINK = 'var(--terras-status-gray)';
+const LINK_IDLE = 'color-mix(in srgb, var(--terras-status-gray) 35%, var(--terras-table-bg, #fff))';
 const LINK_HOT = 'var(--terras-status-blue)';
 const LAYER_GAP = 48, NODE_GAP = 22, MAX_NODE_GAP = 120, PAD = 16, GAP = 12;
 const MIN_CARD = 140, MAX_CARD = 300;
@@ -99,8 +102,6 @@ function runDagre(nodes: string[], edges: Edge[], size: (id: string) => { width:
     return g;
 }
 
-type Pt = { x: number; y: number };
-
 /**
  * Right-angled links: each hop runs out horizontally, turns down/up in its own
  * vertical lane inside the gap, and runs in horizontally, with rounded corners.
@@ -108,7 +109,7 @@ type Pt = { x: number; y: number };
  * a shared run is what makes right angles unreadable. A route may run either way;
  * `pitch` (card + gap) tells which gap a hop is in, so both ways share its lanes.
  */
-function orthogonalPaths(routes: Pt[][], pitch: number): string[] {
+function orthogonalPaths(routes: Pt[][], pitch: number): { d: string; pts: Pt[] }[] {
     const segs = routes.flatMap((pts, r) => pts.slice(1).map((q, i) => ({ r, p: pts[i], q, lane: 0 })));
     const gaps = new Map<number, typeof segs>();
     for (const sg of segs) {
@@ -122,12 +123,29 @@ function orthogonalPaths(routes: Pt[][], pitch: number): string[] {
         // A return link's head sits at the gap's left edge: only that link has to turn clear of it.
         list.forEach((sg, i) => { sg.lane = Math.max(lo + (hi - lo) * (i + 1) / (list.length + 1), Math.min(sg.p.x, sg.q.x) + 4); });
     }
-    return routes.map((pts, r) => segs.filter(sg => sg.r === r).reduce((d, { p, q, lane }) => {
+    return routes.map((pts, r) => ({
+        // The corners it turns at, for placing its count.
+        pts: segs.filter(sg => sg.r === r).flatMap(({ p, q, lane }) => Math.abs(q.y - p.y) < 1 ? [p, q] : [p, { x: lane, y: p.y }, { x: lane, y: q.y }, q]),
+        d: segs.filter(sg => sg.r === r).reduce((d, { p, q, lane }) => {
         if (Math.abs(q.y - p.y) < 1) return `${d} L${q.x},${q.y}`;
         const dx = Math.sign(q.x - p.x), dy = Math.sign(q.y - p.y);
         const c = Math.min(6, Math.abs(q.y - p.y) / 2, Math.abs(lane - p.x), Math.abs(q.x - lane));
         return `${d} L${lane - dx * c},${p.y} Q${lane},${p.y} ${lane},${p.y + dy * c} L${lane},${q.y - dy * c} Q${lane},${q.y} ${lane + dx * c},${q.y} L${q.x},${q.y}`;
-    }, `M${pts[0].x},${pts[0].y}`));
+        }, `M${pts[0].x},${pts[0].y}`),
+    }));
+}
+
+/** Where each link's count sits: the middle of its longest run, moved along if another count is there. */
+function badgeSpots(lines: (Pt[] | null)[]): (Pt | null)[] {
+    const taken: Pt[] = [];
+    return lines.map(pts => {
+        if (!pts) return null;
+        const runs = pts.slice(1).map((q, i) => ({ p: pts[i], q, len: Math.hypot(q.x - pts[i].x, q.y - pts[i].y) })).sort((a, b) => b.len - a.len);
+        const spots = runs.flatMap(({ p, q }) => [0.5, 0.3, 0.7].map(k => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k })));
+        const spot = spots.find(s => taken.every(o => Math.abs(o.x - s.x) > 22 || Math.abs(o.y - s.y) > 16)) ?? spots[0];
+        taken.push(spot);
+        return spot;
+    });
 }
 
 // Cards per layer for the loading canvas — a typical mill's left-to-right
@@ -224,7 +242,7 @@ export default function FlowView() {
             const mid = (lo + hi) / 2, h = runDagre(graph.nodes, graph.edges, size, mid);
             if ((h.graph().height ?? 0) <= room) { g = h; lo = mid; } else hi = mid;
         }
-        const maxW = Math.max(1, ...graph.edges.map(e => e.weight));
+        const maxOrders = Math.max(1, ...graph.edges.map(e => e.orders));
         const boxes = new Map(graph.nodes.map(id => {
             const n = g.node(id);
             return [id, { x: n.x - n.width! / 2, y: n.y - n.height! / 2 }] as const;
@@ -242,7 +260,7 @@ export default function FlowView() {
             return n.y - span / 2 + (mine.length > 1 ? span * i / (mine.length - 1) : 0);
         };
         const layerXs = [...new Set(graph.nodes.map(id => g.node(id).x))];
-        const widths = graph.edges.map(e => 1.5 + 3.5 * Math.log(e.weight) / Math.log(maxW + 1));
+        const widths = graph.edges.map(e => e.orders ? 2 + 3 * Math.log(e.orders) / Math.log(maxOrders + 1) : 1.5);
         // The head grows with its line, and the line stops where the head starts,
         // so a thick line never pokes through its own tip.
         const headOf = (w: number) => ({ len: 6 + 1.6 * w, half: 3 + 1.2 * w });
@@ -264,10 +282,12 @@ export default function FlowView() {
             if (!bends.length && Math.abs(y2 - y1) < 12 && y1 > b.y - b.height! / 2 + 8 && y1 < b.y + b.height! / 2 - 8) y2 = y1;
             return [{ x: start, y: y1 }, ...bends, { x: end - dir * headOf(widths[i]).len, y: y2 }];
         });
-        const paths = orthogonalPaths(routes, cardW + LAYER_GAP).map((d, i) => {
+        const lines = orthogonalPaths(routes, cardW + LAYER_GAP);
+        const badges = badgeSpots(lines.map((l, i) => graph.edges[i].orders ? l.pts : null));
+        const paths = lines.map(({ d }, i) => {
             const end = routes[i][routes[i].length - 1], { len, half } = headOf(widths[i]);
             const dir = Math.sign(end.x - routes[i][0].x);
-            return { d, w: widths[i], head: `${end.x - dir},${end.y - half} ${end.x + dir * len},${end.y} ${end.x - dir},${end.y + half}`, from: graph.edges[i].from, to: graph.edges[i].to };
+            return { d, w: widths[i], head: `${end.x - dir},${end.y - half} ${end.x + dir * len},${end.y} ${end.x - dir},${end.y + half}`, from: graph.edges[i].from, to: graph.edges[i].to, orders: graph.edges[i].orders, badge: badges[i] };
         });
         setPlaced({ boxes, paths, height: g.graph().height ?? 0, width: g.graph().width ?? 0, room });
     }, [graph, cardW, pane, measured]);
@@ -332,7 +352,11 @@ export default function FlowView() {
                     {flow.orders.late > 0 && <> · <b>{flow.orders.late}</b> {t('late_orders').toLowerCase()}</>}
                     {' · '}<b>{flow.orders.ready}</b> {t('ready_to_ship').toLowerCase()}
                 </>)}
-                <div style={{ flex: 1, alignSelf: 'center', borderTop: '2px dashed var(--terras-status-gray)', opacity: 0.4 }} />
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: GAP, fontSize: 11 }}>
+                    <div style={{ flex: 1, borderTop: '2px dashed var(--terras-status-gray)', opacity: 0.4 }} />
+                    {graph!.edges.length > 0 && <span style={{ opacity: 0.75, minWidth: 0 }}>{t('flow_legend')}</span>}
+                    <div style={{ flex: 1, borderTop: '2px dashed var(--terras-status-gray)', opacity: 0.4 }} />
+                </div>
                 {flow.dispatch && bookend('/dispatch', 'bi-truck', t('flow_dispatch'), 'blue', <>
                     <b>{flow.dispatch.packing_open}</b> {t('flow_packing_open')} · <b>{flow.dispatch.shipments_staged}</b> {t('flow_shipments_staged')}
                 </>)}
@@ -347,14 +371,22 @@ export default function FlowView() {
                     <svg aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
                         {/* Opaque, not faded: a translucent line darkens wherever it overlaps its own head or another line. */}
                         {placed && [...placed.paths]
-                            // Lit links last, so they draw over the ones they cross.
+                            // Lit links last, then live ones, so they draw over the idle ones they cross.
                             .map((p, i) => ({ ...p, i, lit: hot != null && (p.from === hot || p.to === hot) }))
-                            .sort((a, b) => Number(a.lit) - Number(b.lit))
+                            .sort((a, b) => Number(a.lit) - Number(b.lit) || a.orders - b.orders)
                             .map(p => (
-                            <g key={p.i} fill={p.lit ? LINK_HOT : LINK} stroke={p.lit ? LINK_HOT : LINK}
+                            <g key={p.i} fill={p.lit ? LINK_HOT : p.orders ? LINK : LINK_IDLE} stroke={p.lit ? LINK_HOT : p.orders ? LINK : LINK_IDLE}
                                 opacity={hot != null && !p.lit ? 0.3 : 1} style={{ transition: 'opacity 120ms ease-out' }}>
                                 <path d={p.d} fill="none" strokeWidth={p.w} strokeLinejoin="round" />
                                 <polygon points={p.head} strokeWidth={1} strokeLinejoin="round" />
+                            </g>
+                        ))}
+                        {/* Counts after every line, so no line runs through a number. */}
+                        {placed?.paths.map(({ badge, orders, from, to }, i) => badge && (
+                            <g key={`n${i}`} opacity={hot != null && from !== hot && to !== hot ? 0.3 : 1} style={{ transition: 'opacity 120ms ease-out' }}>
+                                <rect x={badge.x - 5 - 3.5 * String(orders).length} y={badge.y - 8} width={10 + 7 * String(orders).length} height={16} rx={8}
+                                    fill="var(--terras-table-bg, #fff)" stroke={from === hot || to === hot ? LINK_HOT : LINK} />
+                                <text x={badge.x} y={badge.y} textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight={700} fill="var(--terras-win-text, #000)">{orders}</text>
                             </g>
                         ))}
                     </svg>

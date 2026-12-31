@@ -15,7 +15,7 @@ from app.models.stock_ledger import StockLedger
 from app.models.item import Item
 from app.models.location import Location
 from app.models.sales import SalesOrder, SalesOrderLine
-from app.models.manufacturing import ManufacturingOrder
+from app.models.manufacturing import ManufacturingOrder, MOPlannedComponent
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -281,6 +281,38 @@ async def _types_with_machines(db: AsyncSession, wcs, type_of) -> list[dict]:
     return sorted(types.values(), key=lambda t: t["code"])
 
 
+def _bom_line_centers():
+    """(line id, component, its step's work center, its BOM's) for every active BOM line."""
+    from app.models.bom import BOM, BOMLine, BOMOperation
+    return (
+        select(BOMLine.id, BOMLine.item_id, BOMOperation.work_center_id, BOM.work_center_id)
+        .join(BOM, BOM.id == BOMLine.bom_id)
+        .outerjoin(BOMOperation, BOMOperation.id == BOMLine.bom_operation_id)
+        .where(BOM.active)
+    )
+
+
+async def _made_at(db: AsyncSession, type_id) -> dict:
+    """item -> the stations whose active BOMs make it."""
+    from app.models.bom import BOM
+    made_at: dict = {}
+    for item_id, wc in (await db.execute(
+        select(BOM.item_id, BOM.work_center_id).where(BOM.active, BOM.work_center_id.isnot(None))
+    )).all():
+        made_at.setdefault(item_id, set()).add(type_id(wc))
+    return made_at
+
+
+def _routes(rows, made_at: dict, type_id):
+    """(key, (from station, to station)) for each (key, component, step center, BOM
+    center): from where the component is made to where it is consumed."""
+    for key, item_id, line_wc, bom_wc in rows:
+        dst = type_id(line_wc or bom_wc) if (line_wc or bom_wc) else None
+        for src in made_at.get(item_id, ()):
+            if src is not None and dst is not None and src != dst:
+                yield key, (src, dst)
+
+
 @router.get("/flow")
 async def get_flow(
     db: AsyncSession = Depends(get_async_db),
@@ -294,10 +326,11 @@ async def get_flow(
     planned date and not started (the queue's own `is_overdue`).
     `links`: which station feeds which, read from active BOMs (a component made
     by a BOM at A, consumed by a BOM step at B), with how many BOM lines say so —
-    the layout follows the client's real routes instead of a hard-coded line.
+    the layout follows the client's real routes instead of a hard-coded line — and
+    how many open `orders` take that route now.
     `orders` / `dispatch`: the two bookends, counts only.
     """
-    from app.models.bom import BOM, BOMLine, BOMOperation
+    from app.models.bom import BOM, BOMOperation
     from app.models.shipment import Shipment
     from app.models.packing import PackingOrder
     from app.services import work_queue_service
@@ -329,27 +362,22 @@ async def get_flow(
                 s["counts"] = dict(counts.get(s["id"], {})) if in_scope else {}
                 s["late"] = late[s["id"]] if in_scope else 0
 
-        made_at = {}
-        for item_id, wc in (await db.execute(
-            select(BOM.item_id, BOM.work_center_id).where(BOM.active, BOM.work_center_id.isnot(None))
-        )).all():
-            made_at.setdefault(item_id, set()).add(type_id(wc))
-        links: Counter = Counter()
-        for item_id, line_wc, bom_wc in (await db.execute(
-            select(BOMLine.item_id, BOMOperation.work_center_id, BOM.work_center_id)
-            .join(BOM, BOM.id == BOMLine.bom_id)
-            .outerjoin(BOMOperation, BOMOperation.id == BOMLine.bom_operation_id)
-            .where(BOM.active)
-        )).all():
-            dst = type_id(line_wc or bom_wc) if (line_wc or bom_wc) else None
-            for src in made_at.get(item_id, ()):
-                if src is not None and dst is not None and src != dst:
-                    links[(src, dst)] += 1
+        made_at = await _made_at(db, type_id)
+        links = Counter(route for _, route in _routes(
+            (await db.execute(_bom_line_centers())).all(), made_at, type_id))
+        # Same rule over what open orders still have to make, each order once per route.
+        orders = Counter(route for _, route in set(_routes((await db.execute(
+            select(MOPlannedComponent.mo_id, MOPlannedComponent.item_id, BOMOperation.work_center_id, BOM.work_center_id)
+            .join(ManufacturingOrder, ManufacturingOrder.id == MOPlannedComponent.mo_id)
+            .join(BOM, BOM.id == ManufacturingOrder.bom_id)
+            .outerjoin(BOMOperation, BOMOperation.id == MOPlannedComponent.bom_operation_id)
+            .where(ManufacturingOrder.status.in_(work_queue_service.QUEUE_STATUSES))
+        )).all(), made_at, type_id)))
         out["stations"] = stations
         # A link to a TYPE with no machines has no card to point at.
         on_canvas = {s["id"] for s in stations}
         out["links"] = [
-            {"from": str(a), "to": str(b), "weight": n} for (a, b), n in links.items()
+            {"from": str(a), "to": str(b), "weight": n, "orders": orders[(a, b)]} for (a, b), n in links.items()
             if str(a) in on_canvas and str(b) in on_canvas
         ]
 

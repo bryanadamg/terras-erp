@@ -90,7 +90,7 @@ def test_flow_links_stations_by_bom_and_gates_by_role(client, auth_headers, user
     client.portal.call(_seed)
 
     body = client.get("/api/dashboard/flow", headers=auth_headers).json()
-    assert {"from": str(a.id), "to": str(b.id), "weight": 1} in body["links"]
+    assert {"from": str(a.id), "to": str(b.id), "weight": 1, "orders": 0} in body["links"]
     st = next(s for s in body["stations"] if s["id"] == str(a.id))
     assert [m["code"] for m in st["machines"]] == [f"FAM-{tag}"] and "counts" in st
 
@@ -183,3 +183,23 @@ def test_a_flow_pill_opens_exactly_the_orders_it_counted(user_factory, client, a
     # A role held to another floor can't read this station by its id either.
     _, dyer = user_factory(["work_order.view"], "flow-dyer", allowed_work_center_types=["DYEING"])
     assert total(dyer, station_id=ids["L1"], center_type="") == 403
+
+
+def test_flow_links_count_the_open_orders_on_the_route(client, auth_headers, async_db_session):
+    import uuid
+    from sqlalchemy import update
+    from app.models.manufacturing import ManufacturingOrder
+    tag = uuid.uuid4().hex[:6].upper()
+    ids = _flow_mill(client, async_db_session, tag)
+
+    def link():
+        links = client.get("/api/dashboard/flow", headers=auth_headers).json()["links"]
+        return next(x for x in links if x["from"] == ids["W"] and x["to"] == ids["L1"])
+    assert (link()["weight"], link()["orders"]) == (1, 2)
+
+    async def _finish():
+        await async_db_session.execute(update(ManufacturingOrder).where(ManufacturingOrder.code == f"MO1-{tag}")
+                                       .values(status="COMPLETED"))
+        await async_db_session.flush()
+    client.portal.call(_finish)
+    assert (link()["weight"], link()["orders"]) == (1, 1), "the route stays, the finished order leaves it"
