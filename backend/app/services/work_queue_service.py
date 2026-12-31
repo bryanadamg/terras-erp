@@ -53,7 +53,7 @@ from app.models.stock_balance import StockBalance
 from app.models.stock_ledger import StockLedger
 from app.models.batch import BeamMount
 from app.models.attribute import AttributeValue
-from app.services import beam_service, netting_service, mo_variant_service
+from app.services import beam_service, netting_service, mo_variant_service, work_center_service
 from app.services.stock_service import _generate_variant_key, variant_matches
 
 EPS = 1e-6
@@ -575,6 +575,19 @@ async def _beams_in_store(db: AsyncSession, item_ids: set) -> dict[str, list[flo
     return out
 
 
+async def row_work_centers(db: AsyncSession, rows: list[dict]) -> list:
+    """Work center each row sits at, in row order: its work order's, or, for an
+    order with no work order yet, the one its BOM is made at (None if unset)."""
+    from app.models.bom import BOM
+    mo_ids = [r["mo_id"] for r in rows if not r["work_center_id"]]
+    made_at = dict((await db.execute(
+        select(ManufacturingOrder.id, BOM.work_center_id)
+        .join(BOM, BOM.id == ManufacturingOrder.bom_id)
+        .where(ManufacturingOrder.id.in_(mo_ids))
+    )).all()) if mo_ids else {}
+    return [r["work_center_id"] or made_at.get(r["mo_id"]) for r in rows]
+
+
 async def build_queue(
     db: AsyncSession,
     center_type: str = "",
@@ -584,6 +597,7 @@ async def build_queue(
     sort_dir: str = "asc",
     include_unreleased: bool = True,
     now: Optional[datetime] = None,
+    station_id: Optional[uuid.UUID] = None,
 ) -> tuple[list[dict], list[dict]]:
     """(dispatch rows, gating-material summary). Plain dicts, serialized upstream."""
     now = now or datetime.utcnow()
@@ -868,6 +882,12 @@ async def build_queue(
             "chemical_shortfall_count": len(chem_short),
             "materials": materials_out,
         })
+
+    if station_id:
+        # Filtered after the walk, not in the load: stock is shared plant-wide, so a
+        # station's verdicts must be the ones the dashboard's flow counted for it.
+        under = {station_id, *await work_center_service.descendant_ids(db, station_id)}
+        rows = [r for r, wc_id in zip(rows, await row_work_centers(db, rows)) if wc_id in under]
 
     if search:
         term = search.strip().lower()

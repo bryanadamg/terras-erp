@@ -90,7 +90,7 @@ def test_flow_links_stations_by_bom_and_gates_by_role(client, auth_headers, user
     client.portal.call(_seed)
 
     body = client.get("/api/dashboard/flow", headers=auth_headers).json()
-    assert {"from": str(a.id), "to": str(b.id), "weight": 1} in body["links"]
+    assert {"from": str(a.id), "to": str(b.id), "weight": 1, "orders": 0} in body["links"]
     st = next(s for s in body["stations"] if s["id"] == str(a.id))
     assert [m["code"] for m in st["machines"]] == [f"FAM-{tag}"] and "counts" in st
 
@@ -120,3 +120,102 @@ def test_flow_counts_an_order_late_from_the_day_after_it_was_due(client, auth_he
     }, headers=auth_headers)
     assert res.status_code == 200, res.text
     assert (late(due_day), late(day_after)) == (before[0], before[1] + 1)
+
+
+def _flow_mill(client, db, tag):
+    """Two WEAVING stations: L1 weaves cloth from beams warped at W; L2 shares L1's type.
+    Two open cloth orders at L1 (one planned for 2020), one at L2."""
+    import uuid
+    from datetime import datetime
+    from app.models.routing import WorkCenter
+    from app.models.item import Item
+    from app.models.bom import BOM, BOMLine
+    from app.models.manufacturing import ManufacturingOrder, MOPlannedComponent
+
+    def wc(code, ct, parent=None):
+        return WorkCenter(id=uuid.uuid4(), code=f"{code}-{tag}", name=f"{code} {tag}", center_type=ct,
+                          node_type="MACHINE" if parent else "TYPE", parent_id=parent and parent.id)
+    w, l1, l2 = wc("W", "BEAMING"), wc("L1", "WEAVING"), wc("L2", "WEAVING")
+    machines = [wc("WM", "BEAMING", w), wc("L1M", "WEAVING", l1), wc("L2M", "WEAVING", l2)]
+    beam, cloth, tape = (Item(id=uuid.uuid4(), code=f"{c}-{tag}", name=c, uom="kg") for c in ("BEAM", "CLOTH", "TAPE"))
+    boms = {c: BOM(id=uuid.uuid4(), code=f"BOM-{c}-{tag}", item_id=i.id, work_center_id=m.id, active=True)
+            for c, i, m in (("beam", beam, machines[0]), ("cloth", cloth, machines[1]), ("tape", tape, machines[2]))}
+
+    def mo(n, item, bom, start=None):
+        return ManufacturingOrder(id=uuid.uuid4(), code=f"MO{n}-{tag}", bom_id=boms[bom].id, item_id=item.id,
+                                  qty=10, status="PENDING", target_start_date=start)
+    mos = [mo(1, cloth, "cloth", datetime(2020, 1, 1)), mo(2, cloth, "cloth"), mo(3, tape, "tape")]
+
+    async def _seed():
+        for batch in ([w, l1, l2], [*machines, beam, cloth, tape], list(boms.values()), mos,
+                      [BOMLine(bom_id=boms["cloth"].id, item_id=beam.id, qty=1)],
+                      [MOPlannedComponent(mo_id=m.id, item_id=beam.id, qty=1) for m in mos[:2]]):
+            db.add_all(batch)
+            await db.flush()
+    client.portal.call(_seed)
+    return {"W": str(w.id), "L1": str(l1.id), "L2": str(l2.id)}
+
+
+def test_flow_counts_late_orders_at_their_station(client, auth_headers, async_db_session):
+    import uuid
+    ids = _flow_mill(client, async_db_session, uuid.uuid4().hex[:6].upper())
+    stations = {s["id"]: s for s in client.get("/api/dashboard/flow", headers=auth_headers).json()["stations"]}
+    assert sum(stations[ids["L1"]]["counts"].values()) == 2 and stations[ids["L1"]]["late"] == 1
+    assert sum(stations[ids["L2"]]["counts"].values()) == 1 and stations[ids["L2"]]["late"] == 0
+
+
+def test_a_flow_pill_opens_exactly_the_orders_it_counted(user_factory, client, auth_headers, async_db_session):
+    """L1 and L2 are both WEAVING, so the type filter alone would mix them."""
+    import uuid
+    ids = _flow_mill(client, async_db_session, uuid.uuid4().hex[:6].upper())
+    stations = {s["id"]: s for s in client.get("/api/dashboard/flow", headers=auth_headers).json()["stations"]}
+
+    def total(headers=auth_headers, **params):
+        res = client.get("/api/work-queue", params={"center_type": "WEAVING", **params}, headers=headers)
+        return res.json()["total"] if res.status_code == 200 else res.status_code
+
+    for sid in (ids["L1"], ids["L2"]):
+        assert total(station_id=sid, overdue_only=True) == stations[sid]["late"]
+        for verdict, n in stations[sid]["counts"].items():
+            assert total(station_id=sid, verdict=verdict) == n
+    assert total() >= 3
+    assert total(station_id=str(uuid.uuid4())) == 404
+    # A role held to another floor can't read this station by its id either.
+    _, dyer = user_factory(["work_order.view"], "flow-dyer", allowed_work_center_types=["DYEING"])
+    assert total(dyer, station_id=ids["L1"], center_type="") == 403
+
+
+def test_flow_links_count_the_open_orders_on_the_route(client, auth_headers, async_db_session):
+    import uuid
+    from sqlalchemy import update
+    from app.models.manufacturing import ManufacturingOrder
+    tag = uuid.uuid4().hex[:6].upper()
+    ids = _flow_mill(client, async_db_session, tag)
+
+    def link():
+        links = client.get("/api/dashboard/flow", headers=auth_headers).json()["links"]
+        return next(x for x in links if x["from"] == ids["W"] and x["to"] == ids["L1"])
+    assert (link()["weight"], link()["orders"]) == (1, 2)
+
+    async def _finish():
+        await async_db_session.execute(update(ManufacturingOrder).where(ManufacturingOrder.code == f"MO1-{tag}")
+                                       .values(status="COMPLETED"))
+        await async_db_session.flush()
+    client.portal.call(_finish)
+    assert (link()["weight"], link()["orders"]) == (1, 1), "the route stays, the finished order leaves it"
+
+
+def test_a_flow_link_lists_the_bom_lines_behind_it(user_factory, client, auth_headers, async_db_session):
+    import uuid
+    tag = uuid.uuid4().hex[:6].upper()
+    ids = _flow_mill(client, async_db_session, tag)
+
+    def lines(src, dst, headers=auth_headers):
+        return client.get("/api/dashboard/flow/link", params={"src": ids[src], "dst": ids[dst]}, headers=headers)
+    assert lines("W", "L1").json()["lines"] == [{
+        "item_code": f"BEAM-{tag}", "item_name": "BEAM", "bom_code": f"BOM-cloth-{tag}",
+        "product_code": f"CLOTH-{tag}", "product_name": "CLOTH"}]
+    assert lines("L1", "W").json()["lines"] == []
+
+    _, headers = user_factory(["sample_request.view"], "flow-link-reader")
+    assert lines("W", "L1", headers).status_code == 403

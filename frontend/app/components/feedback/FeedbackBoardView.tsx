@@ -117,7 +117,7 @@ export default function FeedbackBoardView() {
                                                 {Array.from({ length: SKELETON_ROWS[col.key] }, (_, i) => <CardSkeleton key={i} idx={i} />)}
                                             </tbody>
                                         </table>
-                                    ) : items.length === 0 ? <XPEmptyState message={t('feedback_board_empty')} /> : (
+                                    ) : items.length === 0 ? <XPEmptyState flat message={t('feedback_board_empty')} /> : (
                                         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                                             <tbody>
                                                 {items.map((item, idx) => (

@@ -5,13 +5,16 @@ material-readiness verdict — the screen a Dyeing/Weaving/Beaming PIC keeps ope
 All the logic lives in services/work_queue_service.py; this file is scoping,
 paging and RBAC only.
 """
-from fastapi import APIRouter, Depends, Query
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from collections import Counter
 
 from app.core.pagination import PageParams, PageWindow
 from app.db.session import get_async_db
 from app.models.auth import User
+from app.models.routing import WorkCenter
 from app.api.auth import require_any_permission, require_wo_scope
 from app.schemas import WorkQueueResponse
 from app.services import work_queue_service
@@ -23,6 +26,7 @@ router = APIRouter()
 async def get_work_queue(
     center_type: str = Query("", description="DYEING / WEAVING / BEAMING / ... (aliases resolved)"),
     work_center_id: str = Query("", description="Narrow to a single machine"),
+    station_id: uuid.UUID | None = Query(None, description="Narrow to one station: a TYPE/GROUP and all under it, unreleased orders placed by their BOM"),
     verdict: str = Query("", description="Filter to one verdict, or READY_ONLY for startable rows"),
     search: str = Query(""),
     sort: str = Query("date", description="date (scheduled order), readiness (verdict first) or have (substrate coverage)"),
@@ -42,11 +46,18 @@ async def get_work_queue(
     # A PIC restricted to their own operations (Role.allowed_work_center_types)
     # must not read another floor's queue — the same gate the WO actions use.
     require_wo_scope(current_user, center_type)
+    if station_id:
+        station = await db.get(WorkCenter, station_id)
+        if station is None:
+            raise HTTPException(status_code=404, detail="Station not found")
+        require_wo_scope(current_user, station.center_type)
+        # The station decides the rows, from the whole plant's allocation walk.
+        center_type = ""
 
     rows, materials = await work_queue_service.build_queue(
         db, center_type=center_type, work_center_id=work_center_id, search=search,
         sort=(sort or "date").lower(), sort_dir=(sort_dir or "asc").lower(),
-        include_unreleased=include_unreleased,
+        include_unreleased=include_unreleased, station_id=station_id,
     )
     # Counts are taken before the row filters so the tab badges keep showing the
     # whole queue while the list shows one slice of it.

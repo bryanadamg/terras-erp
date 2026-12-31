@@ -1173,10 +1173,17 @@ table {
   transition: transform 110ms ease-out, box-shadow 110ms ease-out, filter 110ms ease-out;
 }
 .tile-hover:hover,
-.tile-hover:focus-visible {
+.tile-hover:focus-visible,
+.tile-hover:has(> a:focus-visible) {
   transform: translateY(-2px);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.20);
   z-index: 1;
+}
+/* A count pill on a dashboard flow card: its own link, inside the card's. */
+.flow-pill:hover,
+.flow-pill:focus-visible {
+  outline: 2px solid var(--terras-status-blue);
+  outline-offset: 1px;
 }
 .tile-hover:active {
   transform: translateY(0);

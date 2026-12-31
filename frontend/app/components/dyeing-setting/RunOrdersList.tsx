@@ -401,7 +401,7 @@ export default function RunOrdersList<S extends RunSummary>({
                         ) : (
                             <tr>
                                 <td colSpan={colCount} style={{ padding: 0 }}>
-                                    <XPEmptyState message={`No ${noun} work orders found.`} icon={icon} />
+                                    <XPEmptyState flat message={`No ${noun} work orders found.`} icon={icon} />
                                 </td>
                             </tr>
                         ))}

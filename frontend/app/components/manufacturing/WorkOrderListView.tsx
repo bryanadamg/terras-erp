@@ -821,7 +821,7 @@ export default function WorkOrderListView({
                                 ) : (
                                     <tr>
                                         <td colSpan={COLS} style={{ padding: 0 }}>
-                                            {<XPEmptyState message="No work orders found." icon="bi-tools" />}
+                                            {<XPEmptyState flat message="No work orders found." icon="bi-tools" />}
                                         </td>
                                     </tr>
                                 ))}
