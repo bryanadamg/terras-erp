@@ -1,10 +1,10 @@
-name: Deploy to bie-prod
+name: Deploy to bie-prod and bie-temp
 
 on:
   push:
     branches: [main]
 
-# Two quick pushes must not build and `up` over each other on the one host.
+# Two quick pushes must not build and `up` over each other on the same host.
 concurrency:
   group: deploy-bie-prod
   cancel-in-progress: false
@@ -17,11 +17,18 @@ jobs:
   deploy:
     needs: test
     runs-on: ubuntu-latest
+    strategy:
+      # The test server being off or broken must never cancel a production deploy.
+      fail-fast: false
+      matrix:
+        # bie-temp is the client's test server: same release, its own data.
+        target: [bie-prod, bie-temp]
+    name: deploy (${{ matrix.target }})
     steps:
-      - name: Deploy to bie-prod
+      - name: Deploy to ${{ matrix.target }}
         uses: appleboy/ssh-action@v1.2.5
         with:
-          host: ${{ secrets.DEPLOY_HOST }}
+          host: ${{ matrix.target == 'bie-prod' && secrets.DEPLOY_HOST || '10.0.0.3' }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           proxy_host: ${{ secrets.PROXY_HOST }}
@@ -32,6 +39,8 @@ jobs:
             # and report the old code as deployed.
             set -eu
             cd /home/bie-admin/terras-erp
+            # bie-temp may have been left on dev after manual testing.
+            git checkout main
             git pull --ff-only origin main
             # The deploy user is in the docker group, so no sudo.
             # `up --build` never re-pulls: registry images (db/redis) and
