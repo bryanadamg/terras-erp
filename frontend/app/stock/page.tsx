@@ -19,11 +19,6 @@ export default function StockPage() {
     // past the 50-row page DataContext holds.
     const { results: selectItems, onSearch: handleItemSearch } = useItemSearch({ seed: items });
 
-    // The phone's tab bar doesn't prefetch the way the sidebar does, so arriving
-    // from a page that never read items has to ask here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => { if (isMobile && loading.items) fetchData('stock'); }, [isMobile]);
-
     // The mobile browse list shows stock for the items on its page only. Ready once
     // the first ask has settled: `loading.stockBalance` is still false in the render
     // between the items landing and that ask going out.

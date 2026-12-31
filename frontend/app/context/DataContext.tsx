@@ -550,6 +550,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     ]);
 
     const inFlightRef = useRef<Record<string, Promise<any>>>({});
+    // When each target was last asked for; read by the load-on-arrival effect.
+    const askedAtRef = useRef<Record<string, number>>({});
     // Mirror itemIndex into a ref so fetchData can check "do we already have the
     // full item index?" without taking itemIndex as a dependency (which would
     // rebuild the callback on every index update).
@@ -586,6 +588,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         if (!currentUser) return Promise.resolve();
         // In the new routing system, we can use the pathname or a passed target
         const fetchTarget = target || (typeof window !== 'undefined' ? window.location.pathname.substring(1) : 'dashboard') || 'dashboard';
+
+        askedAtRef.current[fetchTarget] = Date.now();
 
         // Dedupe: if an identical fetch for this target is already running, reuse it.
         // Collapses the sidebar-click + destination-page-mount double fetch, and the
@@ -1226,7 +1230,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // useData() consumer re-rendered on unrelated provider state changes.
     const handleTabHover = useCallback((tab: string) => fetchData(tab), [fetchData]);
 
-    useEffect(() => { if (currentUser) fetchData(); }, [currentUser, itemPage, woPage, prPage, auditPage, reportPage, soPage, poPage, itemSearch, moFilterQuery, prFilterQuery, soSearch, soCustomerSearch, soStatusFilter, soSort, poSearch, poStatusFilter, categoryL1, categoryL2, categoryL3, auditType, fetchData]);
+    // Not on /login: sign-in sets currentUser there, just before the push to the page
+    // that has something to load.
+    useEffect(() => { if (currentUser && window.location.pathname !== '/login') fetchData(); }, [currentUser, itemPage, woPage, prPage, auditPage, reportPage, soPage, poPage, itemSearch, moFilterQuery, prFilterQuery, soSearch, soCustomerSearch, soStatusFilter, soSort, poSearch, poStatusFilter, categoryL1, categoryL2, categoryL3, auditType, fetchData]);
 
     // When the manufacturing PR filter is CLEARED (e.g. leaving /production-runs
     // after a deep-link PR-badge click narrowed the shared list to one PR), the
@@ -1289,6 +1295,19 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     // everything on mount anyway, so it has nothing to catch up on.
     const lastSeqRef = useRef<number>(0);
     const pathname = usePathname();
+
+    // Load a route's data on arrival, however the user got there: a sidebar click has
+    // already asked (handleTabHover), but a link inside a page, the back button and the
+    // phone menu have not, and their tables sat on skeletons. The short wait lets a deep
+    // link (?so=) commit its search first, so one filtered request goes out, not two.
+    useEffect(() => {
+        const target = (pathname || '/').slice(1) || 'dashboard';
+        if (!currentUser || target === 'login') return;
+        const id = setTimeout(() => {
+            if (Date.now() - (askedAtRef.current[target] || 0) > 10_000) fetchData(target);
+        }, 50);
+        return () => clearTimeout(id);
+    }, [pathname, currentUser, fetchData]);
 
     // Pages that own their data (e.g. /work-orders fetches its own list) subscribe
     // here to be told when a debounced batch of live events has arrived.

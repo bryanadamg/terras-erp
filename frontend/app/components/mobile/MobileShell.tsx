@@ -6,7 +6,6 @@ import { MobileShell as Shell } from '@bryanadamg/terras-ui/components/MobileShe
 import { MobileHeader, type MobileHeaderProps } from '@bryanadamg/terras-ui/components/MobileHeader';
 import { HeaderButton, HeaderSelect } from '@bryanadamg/terras-ui/components/HeaderButton';
 import LogoutButton from '@bryanadamg/terras-ui/components/LogoutButton';
-import { useData } from '../../context/DataContext';
 import { useUser } from '../../context/UserContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -72,16 +71,6 @@ export default function MobileShell({
     const activeTab = getActiveTab(pathname);
     const [menuOpen, setMenuOpen] = React.useState(false);
     useTableCards();
-    // The desktop loads a page's data when its sidebar link is hovered. A finger
-    // never hovers, so here arriving is what loads it (the first page is loaded
-    // by DataContext itself).
-    const { fetchData } = useData();
-    const loadedPath = React.useRef(pathname);
-    React.useEffect(() => {
-        if (loadedPath.current === pathname) return;
-        loadedPath.current = pathname;
-        fetchData(pathname.slice(1));
-    }, [pathname, fetchData]);
     const [screen, setScreen] = React.useState<ScreenHeaderSpec | null>(null);
 
     const routeKey = !pathname || pathname === '/' ? 'dashboard' : pathname.substring(1).replace(/\//g, '-');
