@@ -117,7 +117,7 @@ export default function MobileShell({
                         </HeaderSelect>
                         <HeaderButton data-testid="user-dropdown" onClick={() => router.push('/settings')} title="Settings" style={TOUCH_BTN}
                             icon={<PixelAvatar avatarId={currentUser?.avatar_id} seed={currentUser?.username} template={currentUser?.role?.default_avatar_id} size={16} />}>
-                            <span data-testid="username-display">{currentUser?.username}</span>
+                            <span className="phone-hide" data-testid="username-display">{currentUser?.username}</span>
                         </HeaderButton>
                         <LogoutButton onClick={logout} aria-label="Logout" style={TOUCH_BTN}
                             icon={<i className="bi bi-box-arrow-right" aria-hidden="true" />}>{null}</LogoutButton>

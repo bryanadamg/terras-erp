@@ -340,6 +340,8 @@ export default function TreeSelect({
         ref={triggerRef}
         type="button"
         style={xpTrigger}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         onClick={() => !disabled && setOpen(v => !v)}
         disabled={disabled}
       >

@@ -1127,11 +1127,11 @@ export default function BatchesView({ items, locations, categories, workCenters,
           {/* ── Filter/search bar + actions ── */}
           <div style={xpToolbar({ padding: '6px 8px' })}>
             <SearchField value={searchInput} onChange={setSearch} placeholder="Search lot, item, WO/MO/PR, SO..." width={240} />
-            <span style={{ fontFamily: xpFont, fontSize: 11 }}>Item:</span>
+            <span className="phone-hide" style={{ fontFamily: xpFont, fontSize: 11 }}>Item:</span>
             <div style={{ width: 200, flexShrink: 0 }}>
               <SearchableSelect options={itemFilterOptions} value={itemFilter} onChange={setItemFilter} placeholder="All Items" size="sm" />
             </div>
-            <span style={{ fontFamily: xpFont, fontSize: 11 }}>Category:</span>
+            <span className="phone-hide" style={{ fontFamily: xpFont, fontSize: 11 }}>Category:</span>
             <TreeSelect
               options={catTreeOptions}
               value={selectedCat}
@@ -1140,7 +1140,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
               emptyLabel="All Categories"
               style={{ width: 180 }}
             />
-            <span style={{ fontFamily: xpFont, fontSize: 11 }}>Location:</span>
+            <span className="phone-hide" style={{ fontFamily: xpFont, fontSize: 11 }}>Location:</span>
             <TreeSelect
               options={locationTree}
               value={locationFilter}
@@ -1150,7 +1150,7 @@ export default function BatchesView({ items, locations, categories, workCenters,
               placeholder="All Locations"
               style={{ width: 200 }}
             />
-            <span style={{ fontFamily: xpFont, fontSize: 11 }}>Status:</span>
+            <span className="phone-hide" style={{ fontFamily: xpFont, fontSize: 11 }}>Status:</span>
             <FilterChipBar
               options={LOT_STATUS_FILTERS}
               value={statusFilter}

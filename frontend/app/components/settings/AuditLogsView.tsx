@@ -132,7 +132,7 @@ export default function AuditLogsView({ auditLogs, currentPage, totalItems, page
           {(
               <div style={xpToolbar}>
                   <i className="bi bi-funnel" style={{ fontSize: '11px', color: '#666' }}></i>
-                  <span style={{ fontFamily: xpFont, fontSize: '11px', color: '#444' }}>Entity:</span>
+                  <span className="phone-hide" style={{ fontFamily: xpFont, fontSize: '11px', color: '#444' }}>Entity:</span>
                   <select style={{ ...xpSelect, width: 150 }} value={filterType} onChange={e => onFilterChange(e.target.value)}>
                       {entityFilterOptions}
                   </select>

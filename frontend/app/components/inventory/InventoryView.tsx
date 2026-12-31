@@ -971,7 +971,7 @@ export default function InventoryView({
               <SearchField value={searchTerm} onChange={onSearchChange} placeholder={`${t('search')} items…`} width={200} />
               {!forcedCategory && (
                 <>
-                  <span style={{ fontSize: 10, color: '#555', whiteSpace: 'nowrap', fontFamily: xpFont }}>Category:</span>
+                  <span className="phone-hide" style={{ fontSize: 10, color: '#555', whiteSpace: 'nowrap', fontFamily: xpFont }}>Category:</span>
                   <TreeSelect
                     options={catTreeOptions}
                     value={categoryL3 || categoryL2 || categoryL1}

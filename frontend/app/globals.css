@@ -1417,6 +1417,33 @@ textarea {
   .terras-touch .phone-stack [style*='max-height: 200px'] { max-height: none !important; }
   .terras-touch .phone-short { max-height: 35vh; }
 
+  /* Toolbars: the search takes a row, chip strips scroll in place rather than
+     clip, and the hairline separators, which only wrap to a line's end, go. */
+  .terras-touch .terras-search { flex: 1 1 100% !important; width: 100% !important; max-width: none !important; }
+  .terras-touch [role='group'] { max-width: 100%; overflow-x: auto; }
+  .terras-touch [role='group'] > .terras-toggle { flex: 1 0 auto; }
+  .terras-touch [style*='width: 1px'][style*='rgb(160, 152, 140)'] { display: none !important; }
+
+  .terras-touch section, .terras-touch .terras-page-in { min-width: 0; max-width: 100%; }
+  .terras-touch .row.fade-in { margin-inline: 0; }
+  .terras-touch .row.fade-in > * { padding-inline: 0; }
+  .terras-touch .phone-hide { display: none !important; }
+  .terras-touch [style*='flex-wrap: nowrap'][style*='overflow-x: auto'] { flex-wrap: wrap !important; }
+  .terras-touch [style*='margin-left: auto'][style*='flex; '] { flex-wrap: wrap; justify-content: flex-end; }
+  /* terras-ui leaves the tab strip unscrollable so no XP scrollbar shows in its
+     corner; a phone shows none, and needs to reach the tabs past the edge. */
+  .terras-touch [role='tablist'] { overflow: auto hidden; }
+  .terras-touch [role='tablist'] > * { flex-shrink: 0; }
+
+  /* Finger-sized controls. 16px text or larger keeps iOS from zooming in on focus. */
+  .terras-touch input:not([type='checkbox']):not([type='radio']),
+  .terras-touch select,
+  .terras-touch textarea,
+  .terras-touch [role='combobox'],
+  .terras-touch button[aria-haspopup='listbox'] span { font-size: 16px !important; }
+  .terras-touch [role='combobox'] { min-height: 44px; align-items: center; }
+  .terras-touch input[type='checkbox'] { width: 20px; height: 20px; }
+
   /* ── PHONE CARDS: tables (components/mobile/useTableCards.ts) ───────────────
      Each row is a card: its name and buttons across the top, the other columns as
      labelled values two to a line. */

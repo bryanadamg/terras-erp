@@ -1027,7 +1027,7 @@ export default function MachineOutputReportView() {
                 <>
                         {/* Line 1: scope + mode */}
                         <div style={toolbarTop}>
-                            <span style={lbl}>Work center:</span>
+                            <span className="phone-hide" style={lbl}>Work center:</span>
                             <TreeSelect
                                 options={wcTreeOptions}
                                 value={scope}
@@ -1038,7 +1038,7 @@ export default function MachineOutputReportView() {
                                 disabled={isPackingSource || isPrep || isTuning}
                             />
                             <div style={xpSep} />
-                            <span style={lbl}>View:</span>
+                            <span className="phone-hide" style={lbl}>View:</span>
                             <FilterChipBar options={modeTabs} value={mode} onChange={v => setMode(v as Mode)} />
                             <div style={xpSep} />
                             {isWoMode && (
@@ -1085,7 +1085,7 @@ export default function MachineOutputReportView() {
                 {/* Summary strip — one map, per-tile markup differs by theme */}
                 <div
                     className={undefined}
-                    style={{ display: 'flex', gap: 5, padding: '3px 6px', background: '#ece9d8', borderBottom: '1px solid #b0a898' }}
+                    style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '3px 6px', background: '#ece9d8', borderBottom: '1px solid #b0a898' }}
                 >
                     {statTiles.map((s, i) => <div key={s.label} style={{
                             flex: 1, minWidth: 96, background: '#ffffff',

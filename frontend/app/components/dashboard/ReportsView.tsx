@@ -424,7 +424,7 @@ export default function ReportsView(_props: any) {
                 {toolbarRow2}
 
                 {/* Summary strip */}
-                <div className={'no-print'} style={{ display: 'flex', gap: 5, padding: '3px 6px', background: '#ece9d8', borderBottom: '1px solid #b0a898' }}>
+                <div className={'no-print'} style={{ display: 'flex', flexWrap: 'wrap', gap: 5, padding: '3px 6px', background: '#ece9d8', borderBottom: '1px solid #b0a898' }}>
                     {stats.map((s, i) => <div key={s.label}>{statTile(s.label, s.value, s.color)}</div>)}
                 </div>
 

@@ -333,7 +333,7 @@ export default function WorkQueueView() {
     // Material under the search box, then the filters (verdicts, overdue, no date).
     const toolbarRow: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' };
     const Toolbar = (
-        <div style={xpToolbar({ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6 })}>
+        <div style={xpToolbar({ display: 'flex', flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch', gap: 6 })}>
             <div style={toolbarRow}>
                 <SearchField value={search} onChange={onSearch}
                     placeholder="WO, order, item, variant..." width={220}
