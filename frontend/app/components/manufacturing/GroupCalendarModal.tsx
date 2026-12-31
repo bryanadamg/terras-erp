@@ -225,7 +225,7 @@ export default function GroupCalendarModal({ isOpen, onClose, group, authFetch, 
                     </div>
 
                     <div style={{ maxHeight: 190, overflow: 'auto', border: '1px solid #808080', background: '#fff' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <table data-no-cards style={{ width: '100%', borderCollapse: 'collapse' }}>
                             <thead style={LV_STICKY_THEAD}>
                                 <tr style={{ background: '#d4d0c8' }}>
                                     <th style={{ ...lvTh(), width: 110 }}>{t('date')}</th>

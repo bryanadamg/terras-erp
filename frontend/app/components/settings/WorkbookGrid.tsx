@@ -64,7 +64,7 @@ export default function WorkbookGrid({ sheets, showProblemColumn, active: shown,
                 </div>
             )}
             <div style={{ overflow: 'auto', flex: 1, minHeight: 200, background: '#fff' }}>
-                <table style={{ borderCollapse: 'collapse', tableLayout: 'auto' }}>
+                <table data-no-cards style={{ borderCollapse: 'collapse', tableLayout: 'auto' }}>
                     <thead style={{ position: 'sticky', top: 0, zIndex: 2 }}>
                         <tr>
                             <th style={gutter({ zIndex: 3 })} />

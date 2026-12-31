@@ -382,7 +382,7 @@ function KeyValueBandView({ band, ctx, docType, selectedId, onSelect }: {
     };
 
     return (
-        <table style={{
+        <table data-no-cards style={{
             width: band.width ?? (plain ? undefined : '100%'), borderCollapse: 'collapse',
             marginLeft: band.width && band.blockAlign !== 'left' && band.blockAlign ? 'auto' : undefined,
             marginRight: band.width && band.blockAlign === 'center' ? 'auto' : undefined,
@@ -428,7 +428,7 @@ function TableBandView({ band, ctx, rows, onSelect }: {
     let dataIndex = 0;
 
     return (
-        <table style={{
+        <table data-no-cards style={{
             width: '100%', borderCollapse: 'collapse', fontSize,
             // A `width` on a th is only a suggestion under the auto table algorithm —
             // the browser widens the column anyway once the content doesn't fit, which
@@ -557,7 +557,7 @@ function TallyBandView({ band }: { band: TallyBand }) {
     const fontSize = band.fontSize ?? 9;
 
     return (
-        <table style={{
+        <table data-no-cards style={{
             width: '100%', borderCollapse: 'collapse', fontSize,
             // Same reason as the data table: a set column width has to be honoured, or
             // the designer's column-border drag doesn't survive the print. Empty

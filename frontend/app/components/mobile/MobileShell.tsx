@@ -11,6 +11,7 @@ import { useUser } from '../../context/UserContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
 import { navLabel, routeTitle, visibleSections } from '../shared/navConfig';
+import { useTableCards } from './useTableCards';
 import AppLoadBar from '../shared/AppLoadBar';
 import PixelAvatar from '../shared/PixelAvatar';
 import LiveFeedIndicator from '../shared/LiveFeedIndicator';
@@ -70,6 +71,7 @@ export default function MobileShell({
     const { uiStyle } = useTheme();
     const activeTab = getActiveTab(pathname);
     const [menuOpen, setMenuOpen] = React.useState(false);
+    useTableCards();
     // The desktop loads a page's data when its sidebar link is hovered. A finger
     // never hovers, so here arriving is what loads it (the first page is loaded
     // by DataContext itself).
