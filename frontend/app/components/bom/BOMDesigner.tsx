@@ -1432,10 +1432,10 @@ export default function BOMDesigner({
                 onClose={() => setIsConfirmOpen(false)}
             />
 
-            <div style={{ display: 'flex', flex: 1, overflow: 'hidden', background: 'var(--terras-table-bg, #fff)' }}>
+            <div className="phone-stack" style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden', background: 'var(--terras-table-bg, #fff)' }}>
 
                 {/* ===== LEFT PANEL: Tree ===== */}
-                <div style={{ width: 220, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 0 10px 10px' }}>
+                <div className="phone-short" style={{ width: 220, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 0 10px 10px' }}>
                     <FormSection
                         tone="blue"
                         title={<><i className="bi bi-diagram-3" style={{ marginRight: 4 }} />Structure</>}
@@ -1718,7 +1718,7 @@ export default function BOMDesigner({
 
                                 {/* Sizes + Detail Teknis + Measurements row */}
                                 {(
-                                    <div style={{ display: 'flex', gap: 10 }}>
+                                    <div className="phone-stack" style={{ display: 'flex', gap: 10 }}>
 
                                         {/* Left: Size Measurements */}
                                         <TintCard
@@ -1738,7 +1738,7 @@ export default function BOMDesigner({
                                                     }}
                                                     title={selectedNode.sizeMode === 'sized' ? 'Switch to free labels' : 'Switch to size labels'}
                                                     style={{
-                                                        width: 32, height: 14, padding: 0, cursor: 'pointer', flexShrink: 0,
+                                                        width: 32, height: 14, minHeight: 14, padding: 0, cursor: 'pointer', flexShrink: 0,
                                                         border: '1px solid #7f9db9', borderRadius: 3,
                                                         background: selectedNode.sizeMode === 'sized' ? '#316ac5' : '#aca899',
                                                         position: 'relative',

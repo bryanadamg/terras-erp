@@ -498,7 +498,7 @@ export default function WorkOrderListView({
             <tr key={`${wo.id}-detail`}>
                 <td colSpan={COLS} style={{ padding: 0 }}>
                     <ExpandedRowPanel>
-                    <div style={panelStyle}>
+                    <div className="phone-stack" style={panelStyle}>
                         {/* QR Code */}
                         <div style={{ borderRight: '1px solid #c0bdb5', padding: '6px 6px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, background: '#f5f4ef' }}>
                             <div style={{ ...colHeaderStyle, alignSelf: 'flex-start' }}>QR</div>
@@ -736,7 +736,7 @@ export default function WorkOrderListView({
 
                     {/* Filter bar */}
                     <div style={filterBarStyle}>
-                        <label style={{ fontSize: 10, color: '#000', whiteSpace: 'nowrap' }}>Filter:</label>
+                        <label className="phone-hide" style={{ fontSize: 10, color: '#000', whiteSpace: 'nowrap' }}>Filter:</label>
                         <SearchField value={woSearch} onChange={onSearch} placeholder="Search WO / MO..." width={160} />
                         <select value={filterStatus} onChange={e => onFilterStatus(e.target.value)}
                             style={{ ...xpInput, width: 110 }}>

@@ -560,7 +560,7 @@ export default function PrintDesignerView() {
                         )}
                     </div>
 
-                    <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                         <ToolbarButton icon="bi-arrow-90deg-left"
                             onClick={undo} disabled={past.current.length === 0}
                         >
@@ -612,7 +612,7 @@ export default function PrintDesignerView() {
                 )}
             </div>
 
-            <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            <div className="phone-stack" style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
                 {/* ── Left: bands ─────────────────────────────────────────── */}
                 <div style={{
                     width: 210, minWidth: 210, borderRight: paneBorder,

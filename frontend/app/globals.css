@@ -1411,6 +1411,12 @@ textarea {
   .terras-touch { --page-fill-h: auto; }
   .terras-touch ::-webkit-scrollbar { width: 0; height: 0; }
 
+  /* Side-by-side panes of fixed width go one under the other. */
+  .terras-touch .phone-stack { display: flex !important; flex-direction: column; align-items: stretch !important; height: auto !important; }
+  .terras-touch .phone-stack > * { width: auto !important; min-width: 0 !important; border-right: 0 !important; }
+  .terras-touch .phone-stack [style*='max-height: 200px'] { max-height: none !important; }
+  .terras-touch .phone-short { max-height: 35vh; }
+
   /* ── PHONE CARDS: tables (components/mobile/useTableCards.ts) ───────────────
      Each row is a card: its name and buttons across the top, the other columns as
      labelled values two to a line. */

@@ -324,7 +324,7 @@ export default function PickListView() {
             <tr key={`${pl.id}-detail`}>
                 <td colSpan={PL_COLS} style={{ padding: 0 }}>
                     <ExpandedRowPanel>
-                        <div style={{
+                        <div className="phone-stack" style={{
                             display: 'grid', gridTemplateColumns: '250px minmax(280px, 1fr) 260px',
                             border: '1px solid #7f9db9', fontFamily: xpFont, fontSize: 10,
                         }}>

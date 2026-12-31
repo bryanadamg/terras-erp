@@ -287,7 +287,7 @@ export default function ItemDetailPanel({ item, attributes, uoms, onEdit }: { it
 
     return (
         <ExpandedRowPanel style={{ padding: 8, whiteSpace: 'normal' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(0, 2.4fr)', gap: 8, alignItems: 'start', marginBottom: 8 }}>
+            <div className="phone-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(0, 2.4fr)', gap: 8, alignItems: 'start', marginBottom: 8 }}>
                 <div style={column}>
                     <Settings item={item} attributes={attributes} uoms={uoms} onEdit={onEdit} />
                     {usage && <Recipes usage={usage} />}

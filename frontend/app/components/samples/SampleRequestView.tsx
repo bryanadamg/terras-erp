@@ -897,7 +897,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                {/* ══ Materials ══ */}
                <FormSection title="Materials">
                <>
-                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px 12px', marginBottom: 8 }}>
+                           <div className="phone-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px 12px', marginBottom: 8 }}>
                                {[
                                    { key: 'main_material', label: 'Main Material' },
                                    { key: 'middle_material', label: 'Middle Material' },
@@ -916,7 +916,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                                ))}
                            </div>
                            <hr style={{ border: 'none', borderTop: '1px solid #d0cdc8', margin: '4px 0 8px' }} />
-                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 12px' }}>
+                           <div className="phone-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 12px' }}>
                                <div>
                                    <label style={xpLbl}>Weft</label>
                                    <SearchableSelect

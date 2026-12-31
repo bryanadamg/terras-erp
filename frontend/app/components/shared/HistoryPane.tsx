@@ -31,6 +31,7 @@ const S = {
         right: 0,
         bottom: 0,
         width: 460,
+        maxWidth: '100%',
         display: 'flex',
         flexDirection: 'column' as const,
         fontFamily: xpFont,

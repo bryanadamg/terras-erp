@@ -89,7 +89,7 @@ export function TintCard({ title, right, tone = 'blue', style, bodyStyle, childr
 /** Label beside value, `columns` pairs per line; '—' / empty renders as a muted dash. */
 export function FieldList({ fields, columns = 2, labelWidth = 110 }: { fields: DetailField[]; columns?: number; labelWidth?: number }) {
     return (
-        <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: '4px 20px', fontFamily: 'var(--terras-font-classic)' }}>
+        <dl className="phone-stack" style={{ margin: 0, display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: '4px 20px', fontFamily: 'var(--terras-font-classic)' }}>
             {fields.map((f, fi) => {
                 const empty = f.value == null || f.value === '' || f.value === '—';
                 return (
@@ -119,7 +119,7 @@ export default function RequestDetailPanel({
     const last = columns.length - 1;
 
     return (
-        <div style={outer}>
+        <div className="phone-stack" style={outer}>
             <FormSection tone="blue" title={leftTitle} style={{ ...CARD, width: leftWidth, flexShrink: 0, ...(fixed ? { maxHeight: '100%' } : {}) }} bodyStyle={{ padding: 0, ...scroll }}>
                 <Table style={{ tableLayout: 'fixed', borderLeft: 'none', borderTop: 'none' }}>
                     <colgroup>

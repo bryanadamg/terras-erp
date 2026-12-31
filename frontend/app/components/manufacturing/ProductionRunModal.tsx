@@ -600,7 +600,7 @@ export default function ProductionRunModal({
             }
         >
             {/* Two-panel layout: left = form, right = live netting preview */}
-            <div style={{ display: 'flex', gap: 0, alignItems: 'flex-start', fontFamily: xpFont }}>
+            <div className="phone-stack" style={{ display: 'flex', gap: 0, alignItems: 'flex-start', fontFamily: xpFont }}>
 
                 {/* ── LEFT: form ── */}
                 <div style={{ width: 420, minWidth: 420, flexShrink: 0, paddingRight: 18, borderRight: '1px solid var(--terras-table-line, #d6d3ce)' }}>

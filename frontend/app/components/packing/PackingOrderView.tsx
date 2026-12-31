@@ -497,7 +497,7 @@ export default function PackingOrderView({ initialCreateState, onClearInitialSta
             <tr key={`${po.id}-detail`}>
                 <td colSpan={PO_COLS} style={{ padding: 0 }}>
                     <ExpandedRowPanel>
-                        <div style={{
+                        <div className="phone-stack" style={{
                             display: 'grid', gridTemplateColumns: '320px 250px minmax(360px, 1fr)',
                             border: '1px solid #7f9db9', fontFamily: xpFont, fontSize: 10,
                         }}>
@@ -1683,7 +1683,7 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
                     {/* Fixed columns, and no per-field hints in this row: FieldLabel puts a
                         hint between the label and the input, so hinting only one field of a
                         row pushes that input a line below its neighbours. */}
-                    <div style={{ ...fieldGrid, gridTemplateColumns: 'minmax(200px, 1fr) 100px 100px 120px' }}>
+                    <div className="phone-stack" style={{ ...fieldGrid, gridTemplateColumns: 'minmax(200px, 1fr) 100px 100px 120px' }}>
                         <div>
                             <FieldLabel>Finished good</FieldLabel>
                             <SearchableSelect options={fgOptions} value={itemId} onChange={setItemId} onSearch={fgSearch} placeholder="Search item..." size="sm" />
@@ -1733,7 +1733,7 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
                     {/* Alt (selling) unit. Its own row because the control is a compound
                         one (count + unit + factor), and because it drives the two fields
                         above rather than sitting beside them. */}
-                    <div style={{ ...fieldGrid, gridTemplateColumns: 'minmax(220px, 1fr) 130px', marginTop: 8 }}>
+                    <div className="phone-stack" style={{ ...fieldGrid, gridTemplateColumns: 'minmax(220px, 1fr) 130px', marginTop: 8 }}>
                         <div>
                             <FieldLabel>Alt unit</FieldLabel>
                             <div style={{ display: 'flex' }}>
@@ -1786,7 +1786,7 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
                     {/* The measured weight of the goods being packed. Sits under the alt
                         unit because it is the other half of the same conversion: the unit
                         says how many yards a piece is, this says what a yard weighs. */}
-                    <div style={{ ...fieldGrid, gridTemplateColumns: 'minmax(220px, 1fr) 130px', marginTop: 8 }}>
+                    <div className="phone-stack" style={{ ...fieldGrid, gridTemplateColumns: 'minmax(220px, 1fr) 130px', marginTop: 8 }}>
                         <div>
                             <FieldLabel
                                 title={useSample
@@ -1868,7 +1868,7 @@ function PackingOrderForm({ locPickerTreeOptions, machineOptions, defaultSourceL
                 </FormSection>
 
                 <FormSection title={<SectionTitle icon="bi-geo-alt"><span title="The variant is not asked for here — the packer picks the source lots at pack time, and each lot's own stock row states its variant">Locations &amp; Machine</span></SectionTitle>}>
-                    <div style={{ ...fieldGrid, gridTemplateColumns: '1fr 1fr 1fr' }}>
+                    <div className="phone-stack" style={{ ...fieldGrid, gridTemplateColumns: '1fr 1fr 1fr' }}>
                         <div>
                             <FieldLabel title="Bulk finished goods are drawn from here">Pack from</FieldLabel>
                             <TreeSelect options={locPickerTreeOptions} value={sourceLoc} onChange={setSourceLoc} allowEmpty emptyLabel="— select —" size="sm" style={{ width: '100%' }} />

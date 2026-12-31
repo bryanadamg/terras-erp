@@ -508,7 +508,7 @@ export default function BOMView({
                     the request detail panels. */}
                 <td colSpan={9} style={{ padding: 0 }}>
                     <div style={{ ...expandedRowFrame(), padding: '8px 8px 8px 12px', background: 'var(--terras-table-bg, #fff)' }}>
-                    <div style={{ display: 'flex', gap: 8, height: PANE_H, fontFamily: xpFont, fontSize: 11 }}>
+                    <div className="phone-stack" style={{ display: 'flex', gap: 8, height: PANE_H, fontFamily: xpFont, fontSize: 11 }}>
 
                         {/* LEFT: Tree */}
                         <FormSection

@@ -463,7 +463,7 @@ export default function DyeRecipeTab({ items, attributes, authFetch, initialColo
         );
         const emptyStyle: React.CSSProperties = { color: '#aaa', fontStyle: 'italic', fontSize: 9 };
         return (
-            <div style={panelStyle}>
+            <div className="phone-stack" style={panelStyle}>
 
                 {/* Recipe Info */}
                 <div style={{ borderRight: '1px solid #c0bdb5', padding: '6px 8px', background: '#f5f4ef' }}>

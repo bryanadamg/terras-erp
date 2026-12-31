@@ -1690,7 +1690,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
 
                        {/* 2-column qty / dates grid */}
                        <div className="col-12">
-                           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6}}>
+                           <div className="phone-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6}}>
 
                                {/* Left: Qty inputs panel — locked once production is behind the line being edited */}
                                <fieldset disabled={editLineIdx !== null && !!(newLine as any).qty_locked}

@@ -807,7 +807,7 @@ export default function WorkCenterMonitorModal({ isOpen, onClose, workCenter, au
                     subsections nested inside it, so they stay visually lighter
                     rather than repeating that same blue bar three more times. */}
                 <LegendPanel title={<><i className="bi bi-speedometer2 me-1" />{t('performance')}</>} style={{ marginBottom: 10 }}>
-                <div style={{ padding: '4px 8px 8px', display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: 8 }}>
+                <div className="phone-stack" style={{ padding: '4px 8px 8px', display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: 8 }}>
                     {/* Efficiency hero */}
                     <CardBox pad="8px 12px">
                         <div style={{ fontFamily: xpFont, fontSize: 10, color: '#777', textTransform: 'uppercase', letterSpacing: 0.3 }}>{t('efficiency')}</div>

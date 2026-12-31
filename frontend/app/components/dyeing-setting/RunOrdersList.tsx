@@ -281,7 +281,7 @@ export default function RunOrdersList<S extends RunSummary>({
         <tr key={`${wo.id}-detail`}>
             <td colSpan={colCount} style={{ padding: 0 }}>
                 <ExpandedRowPanel>
-                    <div style={{
+                    <div className="phone-stack" style={{
                         display: 'grid', gridTemplateColumns: '270px minmax(0, 1fr)',
                         border: '1px solid #7f9db9',
                         fontFamily: xpFont, fontSize: 10,
@@ -353,7 +353,7 @@ export default function RunOrdersList<S extends RunSummary>({
         <>
             {/* Filter bar */}
             <div style={xpToolbar({ padding: '4px 8px', gap: 8 })}>
-                <label style={{ fontSize: 10, color: '#000', whiteSpace: 'nowrap' }}>Filter:</label>
+                <label className="phone-hide" style={{ fontSize: 10, color: '#000', whiteSpace: 'nowrap' }}>Filter:</label>
                 <SearchField value={searchInput} onChange={setSearch} placeholder="Search WO / MO..." width={160} />
                 <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
                     style={{ ...formInput, width: 110 }}>

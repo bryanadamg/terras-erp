@@ -850,7 +850,7 @@ export default function DyeingOrdersTab({ items, authFetch }: DyeingOrdersTabPro
                                 </div>
                             </TintCard>
                         )}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px 12px' }}>
+                        <div className="phone-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '4px 12px' }}>
                             <label style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                                 <span style={{ fontSize: 10, color: 'var(--terras-win-text-2, #444)' }}>Recipe</span>
                                 <SearchableSelect

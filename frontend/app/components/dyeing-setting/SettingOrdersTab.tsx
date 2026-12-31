@@ -452,7 +452,7 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
                                 </div>
                             </div>
                         )}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0 12px' }}>
+                        <div className="phone-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0 12px' }}>
                             <div>
                                 {/* Both are per-ORDER, so a shared setup has no single
                                     answer for either. */}
@@ -532,7 +532,7 @@ export default function SettingOrdersTab({ items, authFetch }: Props) {
                             onChange={e => setCompleteForm(f => ({ ...f, output_batch_number: e.target.value }))}
                         />
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0 8px' }}>
+                    <div className="phone-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0 8px' }}>
                         <div>
                             <label style={labelStyle}>Actual Width (cm)</label>
                             <input
