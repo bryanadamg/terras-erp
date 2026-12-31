@@ -1,13 +1,16 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import dagre from '@dagrejs/dagre';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useUser } from '../../context/UserContext';
 import { API_BASE } from '../shared/apiBase';
-import { StatusCountPill, XPEmptyState } from '../shared/xpTheme';
+import ModalWrapper from '../shared/ModalWrapper';
+import { lvTh, lvThead, lvTd, lvRow, LV_XP_FONT, TableEmpty } from '../shared/listViewTheme';
+import { CodeChip, StatusCountPill, TableSkeleton, XPEmptyState } from '../shared/xpTheme';
 import { TintCard } from '../shared/RequestDetailPanel';
 import { SkeletonBar } from '@bryanadamg/terras-ui/components/Skeleton';
 import { centerTypeRank, isLoomType } from '../shared/workCenterTree';
@@ -184,6 +187,56 @@ function FlowSkeleton({ rootRef, height }: { rootRef: React.RefObject<HTMLDivEle
     );
 }
 
+type RouteLine = { item_code: string; item_name: string; bom_code: string; product_code: string; product_name: string };
+
+/** What an arrow stands for: the BOM lines that send a component from one station to the other. */
+function RouteWindow({ link, from, to, onClose }: { link: Edge; from: string; to: string; onClose: () => void }) {
+    const { authFetch } = useData();
+    const { hasPermission } = useUser();
+    const { t } = useLanguage();
+    const router = useRouter();
+    const [lines, setLines] = useState<RouteLine[] | 'error' | null>(null);
+    useEffect(() => {
+        let live = true;
+        authFetch(`${API_BASE}/dashboard/flow/link?src=${link.from}&dst=${link.to}`)
+            .then(async (res: Response) => { const body = res.ok ? (await res.json()).lines : 'error'; if (live) setLines(body); })
+            .catch(() => { if (live) setLines('error'); });
+        return () => { live = false; };
+    }, [authFetch, link.from, link.to]);
+    const canOpen = hasPermission('bom.view');
+    const pair = (code: string, name: string) => <><strong>{code}</strong>{name !== code && <span style={{ color: '#666', marginLeft: 6 }}>{name}</span>}</>;
+    return (
+        <ModalWrapper isOpen modeless size="lg" onClose={onClose} title={`${from} → ${to}`}>
+            <div style={{ fontFamily: LV_XP_FONT, fontSize: 11, marginBottom: 8 }}>
+                <b>{link.weight}</b> {t('flow_route_lines')} · <b>{link.orders}</b> {t('flow_route_orders')}
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: LV_XP_FONT, fontSize: 11, background: '#ffffff' }}>
+                <thead style={lvThead()}>
+                    <tr>
+                        <th style={lvTh()}>{t('flow_route_component')}</th>
+                        <th style={lvTh()}>{t('flow_route_bom')}</th>
+                        <th style={lvTh()}>{t('flow_route_product')}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {lines === null && <TableSkeleton rows={Math.min(link.weight, 8)} cols={3} />}
+                    {(lines === 'error' || lines?.length === 0) && <TableEmpty colSpan={3} message={t(lines === 'error' ? 'flow_route_error' : 'flow_route_none')} tdStyle={lvTd()} />}
+                    {Array.isArray(lines) && lines.map((l, i) => (
+                        <tr key={i} style={lvRow(i)}>
+                            <td style={lvTd()}>{pair(l.item_code, l.item_name)}</td>
+                            <td style={lvTd()}>
+                                <CodeChip code={l.bom_code} link={canOpen}
+                                    onClick={canOpen ? () => router.push(`/bom?bom=${encodeURIComponent(l.bom_code)}`) : undefined} />
+                            </td>
+                            <td style={lvTd()}>{pair(l.product_code, l.product_name)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </ModalWrapper>
+    );
+}
+
 export default function FlowView() {
     const { authFetch, subscribeLiveEvents } = useData();
     const { currentUser } = useUser();
@@ -192,8 +245,10 @@ export default function FlowView() {
     const [pane, setPane] = useState({ w: 0, h: 0 });
     const [placed, setPlaced] = useState<Placed | null>(null);
     const [measured, setMeasured] = useState(0);
-    // The card under the pointer (or keyboard focus): its links light up, the rest fade.
+    // The card or link under the pointer (or keyboard focus): its links light up, the rest fade.
     const [hot, setHot] = useState<string | null>(null);
+    // The link whose BOM lines are open.
+    const [picked, setPicked] = useState<string | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
     const trayRef = useRef<HTMLDivElement>(null);
     const stripRef = useRef<HTMLDivElement>(null);
@@ -343,6 +398,9 @@ export default function FlowView() {
         </Link>
     );
     const byId = new Map(flow.stations.map(s => [s.id, s]));
+    const keyOf = (l: { from: string; to: string }) => `${l.from}>${l.to}`;
+    const isLit = (l: { from: string; to: string }) => hot != null && [l.from, l.to, keyOf(l)].includes(hot) || picked === keyOf(l);
+    const pickedLink = flow.links.find(l => keyOf(l) === picked);
 
     return (
         <div ref={rootRef} style={{ padding: 12 }}>
@@ -368,11 +426,11 @@ export default function FlowView() {
                 backgroundSize: '14px 14px',
             }}>
                 <div style={{ position: 'relative', height: placed?.height ?? '100%', width: placed?.width || '100%', margin: '0 auto' }}>
-                    <svg aria-hidden="true" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
+                    <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' }}>
                         {/* Opaque, not faded: a translucent line darkens wherever it overlaps its own head or another line. */}
                         {placed && [...placed.paths]
                             // Lit links last, then live ones, so they draw over the idle ones they cross.
-                            .map((p, i) => ({ ...p, i, lit: hot != null && (p.from === hot || p.to === hot) }))
+                            .map((p, i) => ({ ...p, i, lit: isLit(p) }))
                             .sort((a, b) => Number(a.lit) - Number(b.lit) || a.orders - b.orders)
                             .map(p => (
                             <g key={p.i} fill={p.lit ? LINK_HOT : p.orders ? LINK : LINK_IDLE} stroke={p.lit ? LINK_HOT : p.orders ? LINK : LINK_IDLE}
@@ -382,17 +440,36 @@ export default function FlowView() {
                             </g>
                         ))}
                         {/* Counts after every line, so no line runs through a number. */}
-                        {placed?.paths.map(({ badge, orders, from, to }, i) => badge && (
-                            <g key={`n${i}`} opacity={hot != null && from !== hot && to !== hot ? 0.3 : 1} style={{ transition: 'opacity 120ms ease-out' }}>
+                        {placed?.paths.map(({ badge, orders, ...l }, i) => badge && (
+                            <g key={`n${i}`} opacity={hot != null && !isLit(l) ? 0.3 : 1} style={{ transition: 'opacity 120ms ease-out' }}>
                                 <rect x={badge.x - 5 - 3.5 * String(orders).length} y={badge.y - 8} width={10 + 7 * String(orders).length} height={16} rx={8}
-                                    fill="var(--terras-table-bg, #fff)" stroke={from === hot || to === hot ? LINK_HOT : LINK} />
+                                    fill="var(--terras-table-bg, #fff)" stroke={isLit(l) ? LINK_HOT : LINK} />
                                 <text x={badge.x} y={badge.y} textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight={700} fill="var(--terras-win-text, #000)">{orders}</text>
                             </g>
                         ))}
+                        {/* What the pointer and keyboard reach: a wider, unseen line over each link and its count. */}
+                        {placed?.paths.map((p, i) => {
+                            const open = () => setPicked(keyOf(p));
+                            return (
+                                <g key={`h${i}`} role="button" tabIndex={0} pointerEvents="all" style={{ cursor: 'pointer', outline: 'none' }}
+                                    aria-label={`${byId.get(p.from)?.name} → ${byId.get(p.to)?.name}`}
+                                    onClick={open} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }}
+                                    onMouseEnter={() => setHot(keyOf(p))} onMouseLeave={() => setHot(null)} onFocus={() => setHot(keyOf(p))} onBlur={() => setHot(null)}>
+                                    <title>{t('flow_route_hint')}</title>
+                                    <path d={p.d} fill="none" stroke="transparent" strokeWidth={10} pointerEvents="stroke" />
+                                    <polygon points={p.head} fill="transparent" />
+                                    {p.badge && <circle cx={p.badge.x} cy={p.badge.y} r={11} fill="transparent" />}
+                                </g>
+                            );
+                        })}
                     </svg>
                     {graph!.nodes.map(id => card(byId.get(id)!, spot(id)))}
                 </div>
             </div>
+            {pickedLink && (
+                <RouteWindow key={picked} link={pickedLink} onClose={() => setPicked(null)}
+                    from={byId.get(pickedLink.from)?.name ?? ''} to={byId.get(pickedLink.to)?.name ?? ''} />
+            )}
             {graph!.tray.length > 0 && (
                 <div ref={trayRef} style={{ marginTop: GAP }}>
                     <div style={{ fontSize: 11, opacity: 0.75, margin: '0 0 6px 4px' }}>{t('flow_unlinked')}</div>

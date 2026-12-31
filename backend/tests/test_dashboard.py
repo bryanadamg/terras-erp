@@ -203,3 +203,19 @@ def test_flow_links_count_the_open_orders_on_the_route(client, auth_headers, asy
         await async_db_session.flush()
     client.portal.call(_finish)
     assert (link()["weight"], link()["orders"]) == (1, 1), "the route stays, the finished order leaves it"
+
+
+def test_a_flow_link_lists_the_bom_lines_behind_it(user_factory, client, auth_headers, async_db_session):
+    import uuid
+    tag = uuid.uuid4().hex[:6].upper()
+    ids = _flow_mill(client, async_db_session, tag)
+
+    def lines(src, dst, headers=auth_headers):
+        return client.get("/api/dashboard/flow/link", params={"src": ids[src], "dst": ids[dst]}, headers=headers)
+    assert lines("W", "L1").json()["lines"] == [{
+        "item_code": f"BEAM-{tag}", "item_name": "BEAM", "bom_code": f"BOM-cloth-{tag}",
+        "product_code": f"CLOTH-{tag}", "product_name": "CLOTH"}]
+    assert lines("L1", "W").json()["lines"] == []
+
+    _, headers = user_factory(["sample_request.view"], "flow-link-reader")
+    assert lines("W", "L1", headers).status_code == 403

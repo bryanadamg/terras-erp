@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, time
 
 from fastapi import APIRouter, Depends
@@ -8,7 +9,7 @@ from app.core.plant_day import plant_today
 from app.db.session import get_db, get_async_db
 from app.services import kpi_service, so_fulfilment_service
 from app.services.netting_service import OPEN_SO_STATUSES
-from app.api.auth import get_current_user, user_has_permission, wo_scope_ok
+from app.api.auth import get_current_user, require_any_permission, user_has_permission, wo_scope_ok
 from app.models.auth import User
 from app.models.stock_balance import StockBalance
 from app.models.stock_ledger import StockLedger
@@ -406,3 +407,37 @@ async def get_flow(
         }
 
     return out
+
+
+@router.get("/flow/link")
+async def get_flow_link(
+    src: uuid.UUID,
+    dst: uuid.UUID,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: User = Depends(require_any_permission(*MFG_PERMS)),
+):
+    """The BOM lines behind one arrow of the flow: a component made at `src`,
+    consumed by a BOM at `dst`. As many as the link's `weight`."""
+    from app.models.bom import BOM, BOMLine
+
+    wcs, type_of = await _work_center_tree(db)
+    by_id = {w.id: w for w in wcs}
+
+    def type_id(wc_id):
+        t = type_of(by_id.get(wc_id))
+        return t.id if t is not None else None
+
+    rows = (await db.execute(_bom_line_centers())).all()
+    line_ids = [key for key, route in _routes(rows, await _made_at(db, type_id), type_id) if route == (src, dst)]
+    product = aliased(Item)
+    found = (await db.execute(
+        select(Item.code, Item.name, BOM.code, product.code, product.name)
+        .select_from(BOMLine)
+        .join(BOM, BOM.id == BOMLine.bom_id)
+        .join(Item, Item.id == BOMLine.item_id)
+        .join(product, product.id == BOM.item_id)
+        .where(BOMLine.id.in_(line_ids))
+        .order_by(BOM.code, Item.code)
+    )).all() if line_ids else []
+    keys = ("item_code", "item_name", "bom_code", "product_code", "product_name")
+    return {"lines": [dict(zip(keys, r)) for r in found]}
