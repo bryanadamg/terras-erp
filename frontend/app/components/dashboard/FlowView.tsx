@@ -51,6 +51,10 @@ const LINK_HOT = 'var(--terras-status-blue)';
 const LAYER_GAP = 48, NODE_GAP = 22, MAX_NODE_GAP = 120, PAD = 16, GAP = 12;
 const MIN_CARD = 140, MAX_CARD = 300;
 
+/** This station's slice of the Work Queue: the type picks the tab, the id the station. */
+const queueHref = (s: Station, filter = '') =>
+    `/work-queue?center_type=${encodeURIComponent((s.center_type || '').toUpperCase())}&station=${s.id}${filter}`;
+
 /** Station → the page its people already live on. */
 function hrefOf(s: Station): string {
     const ct = (s.center_type || '').toUpperCase();
@@ -58,7 +62,7 @@ function hrefOf(s: Station): string {
     if (ct === 'DYEING' || ct === 'CELUP') return '/dyeing-monitor';
     // ponytail: packing is a GENERAL type with no center_type of its own; matched by name.
     if (/pack/i.test(s.name)) return '/packing';
-    return `/work-queue?center_type=${encodeURIComponent(ct)}`;
+    return queueHref(s);
 }
 
 function toneOf(s: Station): 'red' | 'amber' | 'green' | 'gray' {
@@ -291,19 +295,24 @@ export default function FlowView() {
         const running = s.machines.filter(m => m.running).length;
         const c = s.counts || {};
         const you = mine.includes(s.center_type);
+        const pillLink = (pill: React.ReactNode, filter: string, hint = t('flow_open_orders')) => (
+            <Link key={filter} href={queueHref(s, filter)} title={hint} className="flow-pill" style={{ position: 'relative', zIndex: 2, display: 'inline-flex', borderRadius: 3, textDecoration: 'none' }}>{pill}</Link>
+        );
         return (
-            <Link key={s.id} href={hrefOf(s)} ref={ref(s.id)} title={t('flow_open_station')} className="tile-hover"
+            <div key={s.id} ref={ref(s.id)} className="tile-hover"
                 onMouseEnter={() => setHot(s.id)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(s.id)} onBlur={() => setHot(null)}
                 style={{ ...linkStyle, ...style, outline: you ? '2px solid var(--terras-status-blue)' : undefined, outlineOffset: 2 }}>
+                {/* The whole card is this link, laid under the pills: each pill is a link of its own. */}
+                <Link href={hrefOf(s)} title={t('flow_open_station')} aria-label={s.name} style={{ position: 'absolute', inset: 0, zIndex: 1, borderRadius: 6 }} />
                 <TintCard tone={toneOf(s)} bodyStyle={BODY} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
                     right={<span style={{ fontSize: 11, whiteSpace: 'nowrap', color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                        {!!s.late && <StatusCountPill solid status="LATE" label={t('flow_late')} count={s.late} title={t('flow_late_hint')} />}
-                        {VERDICTS.filter(v => c[v]).map(v => <StatusCountPill key={v} status={v} count={c[v]} />)}
+                        {!!s.late && pillLink(<StatusCountPill solid status="LATE" label={t('flow_late')} count={s.late} />, '&overdue=1', t('flow_late_hint'))}
+                        {VERDICTS.filter(v => c[v]).map(v => pillLink(<StatusCountPill status={v} count={c[v]} />, `&verdict=${v}`))}
                         {!VERDICTS.some(v => c[v]) && <span style={{ fontSize: 11, opacity: 0.7 }}>{t('flow_no_open_work')}</span>}
                     </div>
                 </TintCard>
-            </Link>
+            </div>
         );
     };
     const bookend = (href: string, icon: string, title: string, tone: 'red' | 'blue', lines: React.ReactNode) => (

@@ -162,3 +162,24 @@ def test_flow_counts_late_orders_at_their_station(client, auth_headers, async_db
     stations = {s["id"]: s for s in client.get("/api/dashboard/flow", headers=auth_headers).json()["stations"]}
     assert sum(stations[ids["L1"]]["counts"].values()) == 2 and stations[ids["L1"]]["late"] == 1
     assert sum(stations[ids["L2"]]["counts"].values()) == 1 and stations[ids["L2"]]["late"] == 0
+
+
+def test_a_flow_pill_opens_exactly_the_orders_it_counted(user_factory, client, auth_headers, async_db_session):
+    """L1 and L2 are both WEAVING, so the type filter alone would mix them."""
+    import uuid
+    ids = _flow_mill(client, async_db_session, uuid.uuid4().hex[:6].upper())
+    stations = {s["id"]: s for s in client.get("/api/dashboard/flow", headers=auth_headers).json()["stations"]}
+
+    def total(headers=auth_headers, **params):
+        res = client.get("/api/work-queue", params={"center_type": "WEAVING", **params}, headers=headers)
+        return res.json()["total"] if res.status_code == 200 else res.status_code
+
+    for sid in (ids["L1"], ids["L2"]):
+        assert total(station_id=sid, overdue_only=True) == stations[sid]["late"]
+        for verdict, n in stations[sid]["counts"].items():
+            assert total(station_id=sid, verdict=verdict) == n
+    assert total() >= 3
+    assert total(station_id=str(uuid.uuid4())) == 404
+    # A role held to another floor can't read this station by its id either.
+    _, dyer = user_factory(["work_order.view"], "flow-dyer", allowed_work_center_types=["DYEING"])
+    assert total(dyer, station_id=ids["L1"], center_type="") == 403

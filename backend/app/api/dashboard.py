@@ -317,18 +317,9 @@ async def get_flow(
 
         if can(current_user, "work_order.view", "manufacturing_order.view"):
             rows, _ = await work_queue_service.build_queue(db)
-            # An unreleased order has no work order, so no machine: place it at the
-            # station its BOM is made at.
-            mo_ids = [r["mo_id"] for r in rows if not r["work_center_id"]]
-            mo_wc = dict((await db.execute(
-                select(ManufacturingOrder.id, BOM.work_center_id)
-                .join(BOM, BOM.id == ManufacturingOrder.bom_id)
-                .where(ManufacturingOrder.id.in_(mo_ids))
-            )).all()) if mo_ids else {}
             counts: dict = {}
             late: Counter = Counter()
-            for r in rows:
-                wc = r["work_center_id"] or mo_wc.get(r["mo_id"])
+            for r, wc in zip(rows, await work_queue_service.row_work_centers(db, rows)):
                 t = type_id(wc) if wc else None
                 if t is not None:
                     counts.setdefault(str(t), Counter())[r["verdict"]] += 1

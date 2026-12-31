@@ -242,10 +242,12 @@ export default function WorkQueueView() {
     const { t } = useLanguage();
 
     const [showMaterials, setShowMaterials] = useState(false);
-    // The dashboard's flow canvas deep-links a station here as ?center_type=.
+    // The dashboard's flow canvas deep-links here: ?center_type= for the tab, ?station=
+    // for the one station under it (several share a type), ?verdict= / ?overdue=1 for a pill.
     const searchParams = useSearchParams();
     const [centerType, setCenterType] = useState(() => (searchParams.get('center_type') || '').toUpperCase());
-    const [verdict, setVerdict] = useState('');
+    const [stationId, setStationId] = useState(() => searchParams.get('station') || '');
+    const [verdict, setVerdict] = useState(() => (searchParams.get('verdict') || '').toUpperCase());
     // Two sort affordances, one wire param. The chips own the two orderings that
     // have a single honest direction (date, readiness); the Have column header owns
     // the numeric one, where asc/desc are both meaningful. Whichever was touched
@@ -255,7 +257,7 @@ export default function WorkQueueView() {
     const { sort: colSort, setSort: setColSort, toggleSort } = useServerSort();
     const sort = colSort ? 'have' : chipSort;
     const sortDir = colSort?.dir === -1 ? 'desc' : 'asc';
-    const [overdueOnly, setOverdueOnly] = useState(false);
+    const [overdueOnly, setOverdueOnly] = useState(() => searchParams.get('overdue') === '1');
     const [undatedOnly, setUndatedOnly] = useState(false);
     const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -279,6 +281,7 @@ export default function WorkQueueView() {
             sort,
             sort_dir: sortDir,
             center_type: centerType,
+            station_id: stationId,
             verdict,
             overdue_only: overdueOnly,
             undated_only: undatedOnly,
@@ -310,6 +313,7 @@ export default function WorkQueueView() {
     // changes, which is also what keeps the two from drifting out of step.
     const onCenterType = (v: string) => {
         setCenterType(v === 'ALL' ? '' : v);
+        setStationId('');
         setExpanded(null);
     };
     const onVerdict = (v: string) => setVerdict(v === verdict ? '' : v);
@@ -367,6 +371,12 @@ export default function WorkQueueView() {
                     title="Orders ready to start at each work centre. Material is allocated in scheduled order, so two orders never claim the same stock." />
             </div>
             <div style={toolbarRow}>
+                {stationId && (
+                    <ToggleChip on onClick={() => setStationId('')} title={t('wq_station_clear')}>
+                        {workCenters.find((w: any) => String(w.id) === stationId)?.name || t('wq_station')}
+                        <i className="bi bi-x-lg" aria-hidden="true" style={{ marginLeft: 4, fontSize: 9 }} />
+                    </ToggleChip>
+                )}
                 {materials.length > 0 && (
                     <ToggleChip on={showMaterials} onClick={() => setShowMaterials(v => !v)}
                         title="Stock behind this queue: on hand, claimed by orders, free and short, per gating material">
