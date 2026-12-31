@@ -589,10 +589,11 @@ export function StagingIcon({ status }: { status?: string | null }) {
 // separated by "|". For status-bar tallies where the reader scans for a status and
 // wants its number, not a sentence. Uses the same 5-family tint palette as
 // StatusChip, so a status reads the same color wherever it appears.
-export function StatusCountPill({ status, count, label, title }: {
-    status: string; count: number; label?: string; title?: string;
+// `solid` fills it with the family's full color, for the one count that must be seen first.
+export function StatusCountPill({ status, count, label, title, solid }: {
+    status: string; count: number; label?: string; title?: string; solid?: boolean;
 }) {
-    const c = statusTint(status);
+    const c = solid ? FAMILY_CHIP[familyOf(status)] : statusTint(status);
     const pill = (
         <span
             style={{

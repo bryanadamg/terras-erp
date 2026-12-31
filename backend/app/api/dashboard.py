@@ -290,7 +290,8 @@ async def get_flow(
 
     `stations`: every TYPE with machines — machines running/total and its open
     work counted per Work Queue verdict (`counts`, empty for a station outside the
-    caller's role scope or without work-order view).
+    caller's role scope or without work-order view), of which `late` are past their
+    planned date and not started (the queue's own `is_overdue`).
     `links`: which station feeds which, read from active BOMs (a component made
     by a BOM at A, consumed by a BOM step at B), with how many BOM lines say so —
     the layout follows the client's real routes instead of a hard-coded line.
@@ -325,13 +326,17 @@ async def get_flow(
                 .where(ManufacturingOrder.id.in_(mo_ids))
             )).all()) if mo_ids else {}
             counts: dict = {}
+            late: Counter = Counter()
             for r in rows:
                 wc = r["work_center_id"] or mo_wc.get(r["mo_id"])
                 t = type_id(wc) if wc else None
                 if t is not None:
                     counts.setdefault(str(t), Counter())[r["verdict"]] += 1
+                    late[str(t)] += r["is_overdue"]
             for s in stations:
-                s["counts"] = dict(counts.get(s["id"], {})) if wo_scope_ok(current_user, s["center_type"]) else {}
+                in_scope = wo_scope_ok(current_user, s["center_type"])
+                s["counts"] = dict(counts.get(s["id"], {})) if in_scope else {}
+                s["late"] = late[s["id"]] if in_scope else 0
 
         made_at = {}
         for item_id, wc in (await db.execute(

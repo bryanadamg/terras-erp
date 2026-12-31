@@ -31,6 +31,7 @@ type Station = {
     id: string; code: string; name: string; center_type: string;
     machines: { id: string; running: boolean }[];
     counts?: Record<string, number>;
+    late?: number;
 };
 type Flow = {
     stations: Station[];
@@ -297,6 +298,7 @@ export default function FlowView() {
                 <TintCard tone={toneOf(s)} bodyStyle={BODY} title={<>{s.name}{you && <> · {t('flow_you')}</>}</>}
                     right={<span style={{ fontSize: 11, whiteSpace: 'nowrap', color: `var(--terras-chip-${toneOf(s)}-text)` }}><i className="bi bi-gear-fill" aria-hidden="true" /> {running}/{s.machines.length}</span>}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        {!!s.late && <StatusCountPill solid status="LATE" label={t('flow_late')} count={s.late} title={t('flow_late_hint')} />}
                         {VERDICTS.filter(v => c[v]).map(v => <StatusCountPill key={v} status={v} count={c[v]} />)}
                         {!VERDICTS.some(v => c[v]) && <span style={{ fontSize: 11, opacity: 0.7 }}>{t('flow_no_open_work')}</span>}
                     </div>

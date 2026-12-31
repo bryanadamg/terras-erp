@@ -120,3 +120,45 @@ def test_flow_counts_an_order_late_from_the_day_after_it_was_due(client, auth_he
     }, headers=auth_headers)
     assert res.status_code == 200, res.text
     assert (late(due_day), late(day_after)) == (before[0], before[1] + 1)
+
+
+def _flow_mill(client, db, tag):
+    """Two WEAVING stations: L1 weaves cloth from beams warped at W; L2 shares L1's type.
+    Two open cloth orders at L1 (one planned for 2020), one at L2."""
+    import uuid
+    from datetime import datetime
+    from app.models.routing import WorkCenter
+    from app.models.item import Item
+    from app.models.bom import BOM, BOMLine
+    from app.models.manufacturing import ManufacturingOrder, MOPlannedComponent
+
+    def wc(code, ct, parent=None):
+        return WorkCenter(id=uuid.uuid4(), code=f"{code}-{tag}", name=f"{code} {tag}", center_type=ct,
+                          node_type="MACHINE" if parent else "TYPE", parent_id=parent and parent.id)
+    w, l1, l2 = wc("W", "BEAMING"), wc("L1", "WEAVING"), wc("L2", "WEAVING")
+    machines = [wc("WM", "BEAMING", w), wc("L1M", "WEAVING", l1), wc("L2M", "WEAVING", l2)]
+    beam, cloth, tape = (Item(id=uuid.uuid4(), code=f"{c}-{tag}", name=c, uom="kg") for c in ("BEAM", "CLOTH", "TAPE"))
+    boms = {c: BOM(id=uuid.uuid4(), code=f"BOM-{c}-{tag}", item_id=i.id, work_center_id=m.id, active=True)
+            for c, i, m in (("beam", beam, machines[0]), ("cloth", cloth, machines[1]), ("tape", tape, machines[2]))}
+
+    def mo(n, item, bom, start=None):
+        return ManufacturingOrder(id=uuid.uuid4(), code=f"MO{n}-{tag}", bom_id=boms[bom].id, item_id=item.id,
+                                  qty=10, status="PENDING", target_start_date=start)
+    mos = [mo(1, cloth, "cloth", datetime(2020, 1, 1)), mo(2, cloth, "cloth"), mo(3, tape, "tape")]
+
+    async def _seed():
+        for batch in ([w, l1, l2], [*machines, beam, cloth, tape], list(boms.values()), mos,
+                      [BOMLine(bom_id=boms["cloth"].id, item_id=beam.id, qty=1)],
+                      [MOPlannedComponent(mo_id=m.id, item_id=beam.id, qty=1) for m in mos[:2]]):
+            db.add_all(batch)
+            await db.flush()
+    client.portal.call(_seed)
+    return {"W": str(w.id), "L1": str(l1.id), "L2": str(l2.id)}
+
+
+def test_flow_counts_late_orders_at_their_station(client, auth_headers, async_db_session):
+    import uuid
+    ids = _flow_mill(client, async_db_session, uuid.uuid4().hex[:6].upper())
+    stations = {s["id"]: s for s in client.get("/api/dashboard/flow", headers=auth_headers).json()["stations"]}
+    assert sum(stations[ids["L1"]]["counts"].values()) == 2 and stations[ids["L1"]]["late"] == 1
+    assert sum(stations[ids["L2"]]["counts"].values()) == 1 and stations[ids["L2"]]["late"] == 0
