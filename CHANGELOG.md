@@ -15,6 +15,18 @@ on `main`:
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-31
+
+### Added
+- Dashboard flow cards show in red how many orders are late: past their planned date and not started
+- Clicking the count on a dashboard flow card opens the Work Queue on exactly the orders it counted, at that station
+- Dashboard flow lines show how many open orders take each route, and routes with none are paled out
+- Clicking a dashboard flow line lists the BOMs behind that route, and each one opens in Bill of Materials
+
+### Fixed
+- Two stations that feed each other are joined by a clean return arrow on the dashboard flow instead of giant loops
+- An empty or short list is white down to the bottom of its window instead of leaving a beige area under it
+
 ## [1.36.0] - 2026-12-30
 
 ### Added
