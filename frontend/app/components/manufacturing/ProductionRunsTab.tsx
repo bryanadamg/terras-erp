@@ -336,7 +336,7 @@ export default function ProductionRunsTab({
                 real header and inherits its columns instead of standing in for
                 the whole table. */}
             {(productionRuns && productionRuns.length > 0) || dataLoading.productionRuns ? (
-                <div className="table-responsive" style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
+                <div className="table-responsive" style={{ flex: 1, overflowY: 'auto', minHeight: 0, background: 'var(--terras-table-bg, #fff)' }}>
                     <ResizableTable data-cols="production-runs" style={{
                         width: '100%', borderCollapse: 'collapse',
                         // Fixed layout: column widths come from the header row only, so an
@@ -777,6 +777,7 @@ export default function ProductionRunsTab({
                 </div>
             ) : (
                 <div style={{
+                    flex: 1, minHeight: 0, background: 'var(--terras-table-bg, #fff)',
                     padding: '32px', textAlign: 'center',
                     fontFamily: xpFont,
                     fontSize: '11px',

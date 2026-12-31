@@ -748,7 +748,7 @@ export default function BOMView({
                     {/* `overflow: auto` here, and no `.table-responsive` inside: a nested overflow
                         wrapper is its own scroll container, so a sticky header in it pins to a box
                         that never scrolls vertically. */}
-                    <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+                    <div style={{ flex: 1, overflow: 'auto', minHeight: 0, background: 'var(--terras-table-bg, #fff)' }}>
                         <div>
                             <ResizableTable data-cols="boms" 
                                 style={{ width: '100%', borderCollapse: 'collapse', fontFamily: xpFont, fontSize: '11px', background: '#fff' }}

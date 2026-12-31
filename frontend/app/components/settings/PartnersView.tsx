@@ -238,7 +238,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
                 <div
                     style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
                 >
-                    <UIWindow.Body className="table-responsive">
+                    <UIWindow.Body className="table-responsive" style={{ background: 'var(--terras-table-bg, #fff)' }}>
                         <ResizableTable data-cols={`${permPrefix}s`} 
                             style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}
                         >
@@ -295,7 +295,7 @@ export default function PartnersView({ type }: PartnersViewProps) {
                                     <tr>
                                         <td
                                             colSpan={7}
-                                            style={{ ...tdBase, borderRight: 'none', textAlign: 'center', padding: '24px 8px', color: '#888', fontStyle: 'italic' }}
+                                            style={{ ...tdBase, border: 'none', textAlign: 'center', padding: '24px 8px', color: '#888', fontStyle: 'italic' }}
                                         >
                                             {searchTerm
                                                 ? `No ${typeLabel.toLowerCase()}s match "${searchTerm}"`

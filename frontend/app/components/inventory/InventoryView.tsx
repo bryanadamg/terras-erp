@@ -1094,7 +1094,7 @@ export default function InventoryView({
           })()}
 
           {/* ── Table ── */}
-          <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
+          <div style={{ flex: 1, overflowY: 'auto', minHeight: 0, background: 'var(--terras-table-bg, #fff)' }}>
             <div>
               <ResizableTable data-cols="items" 
                 style={{
@@ -1150,7 +1150,7 @@ export default function InventoryView({
                         colSpan={ITEM_COL_SPAN}
                         style={{ padding: 0, background: '#ffffff' }}
                       >
-                        <XPEmptyState message="No items found" icon="bi-box-seam">
+                        <XPEmptyState flat message="No items found" icon="bi-box-seam">
                             <button className={XP_BTN} style={{ ...xpBtn(), marginTop: 10 }} onClick={openCreateModal}>
                               <i className="bi bi-plus-lg" style={{ marginRight: 4 }} />{t('create')}
                             </button>

@@ -359,7 +359,7 @@ export default function AttemptReportView({ config }: { config: AttemptReportCon
                         ))}
                         {!sorted.length && !loading && (
                             <tr><td colSpan={variantCols} style={{ padding: 0 }}>
-                                <XPEmptyState message={`No ${noun} activity in this date range`} icon="bi-graph-up" />
+                                <XPEmptyState flat message={`No ${noun} activity in this date range`} icon="bi-graph-up" />
                             </td></tr>
                         )}
                     </tbody>

@@ -212,6 +212,7 @@ export function TableEmpty({ colSpan, message, icon, tdStyle }: {
                 colSpan={colSpan}
                 style={{
                     ...tdStyle,
+                    border: 'none', // the list's gridline would stop short below this one row
                     textAlign: 'center', padding: '20px 8px', fontStyle: 'italic',
                     color: '#666',
                     fontFamily: LV_XP_FONT,

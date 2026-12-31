@@ -387,8 +387,8 @@ export default function ReportsView(_props: any) {
 
     // ── Table body — shared error/empty/rows ternary, per-branch chrome ──────
     const tableBody = error ? (
-        <XPEmptyState icon="bi-exclamation-triangle" message={`Could not load ledger — ${error}`} />) : !loading && rows.length === 0 ? (
-        <XPEmptyState icon="bi-journal-x" message={hasFilters ? 'No movements match these filters' : 'No stock movements recorded yet'}>
+        <XPEmptyState flat icon="bi-exclamation-triangle" message={`Could not load ledger — ${error}`} />) : !loading && rows.length === 0 ? (
+        <XPEmptyState flat icon="bi-journal-x" message={hasFilters ? 'No movements match these filters' : 'No stock movements recorded yet'}>
                 {hasFilters && <button className={XP_BTN} style={{ ...xpBtn(), marginTop: 10 }} onClick={clearFilters}>Clear filters</button>}
             </XPEmptyState>) : (
         <div className={undefined} style={undefined}>

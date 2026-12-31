@@ -675,7 +675,7 @@ export default function WorkQueueView() {
                         {loading && rows.length === 0 && <TableSkeleton rows={SKEL_PAGE_ROWS} cols={12} />}
                         {!loading && rows.length === 0 && (
                             <tr><td colSpan={12}>
-                                <XPEmptyState
+                                <XPEmptyState flat
                                     icon="bi-list-ol"
                                     message={centerType
                                         ? `No open work orders at ${centerType}.`

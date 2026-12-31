@@ -347,7 +347,7 @@ export default function DispatchView() {
                 </div>
             )}
 
-            <UIWindow.Body>
+            <UIWindow.Body style={{ background: 'var(--terras-table-bg, #fff)' }}>
                 <ResizableTable data-cols="shipments" style={{ width: '100%', borderCollapse: 'collapse', fontFamily: xpFont, fontSize: 11 }}>
                     <thead>
                         <tr>
@@ -370,7 +370,7 @@ export default function DispatchView() {
                             <TableSkeleton rows={SKEL_PAGE_ROWS} cols={skel.cols ?? COLS} tdStyle={td} rowHeight={skel.rowHeight} fillHeight={skel.fillHeight} />
                         ) : (
                             <tr><td colSpan={COLS} style={{ padding: 0 }}>
-                                <XPEmptyState icon="bi-truck" message={statusFilter === DECK_FILTER
+                                <XPEmptyState flat icon="bi-truck" message={statusFilter === DECK_FILTER
                                     ? 'Deck is clear. Pick lists appear here once the floor has confirmed every carton.'
                                     : 'Nothing here yet. Pick lists land on the deck once the floor has confirmed every carton — select them to raise a Surat Jalan.'} />
                             </td></tr>

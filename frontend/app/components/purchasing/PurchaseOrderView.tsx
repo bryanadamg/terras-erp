@@ -920,7 +920,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                {/* vertical scroll must live on the same element as overflow-x,
                    otherwise sticky headers bind to the inner wrapper and never stick */}
-               <div className="table-responsive" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+               <div className="table-responsive" style={{ flex: 1, minHeight: 0, overflowY: 'auto', background: 'var(--terras-table-bg, #fff)' }}>
                    <ResizableTable data-cols="purchase-orders" 
                        style={{ width: '100%', borderCollapse: 'collapse', background: '#fff' }}
                    >
@@ -1136,7 +1136,7 @@ export default function PurchaseOrderView({ items, itemResults, onSearchItems, a
                                <tr>
                                    <td
                                        colSpan={9}
-                                       style={{ ...tdBase, borderRight: 'none', textAlign: 'center', padding: '24px 8px', color: '#888', fontStyle: 'italic' }}
+                                       style={{ ...tdBase, border: 'none', textAlign: 'center', padding: '24px 8px', color: '#888', fontStyle: 'italic' }}
                                    >
                                        {searchTerm || statusFilter !== 'ALL'
                                            ? 'No orders match the current filter.'

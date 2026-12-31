@@ -1105,9 +1105,9 @@ export default function MachineOutputReportView() {
                     {/* +1 for the leading expander column the real table renders. */}
                     {loading ? <TableBlockSkeleton cols={columns.length + 1} rows={14} />
                     : error ? (
-                        <XPEmptyState icon="bi-exclamation-triangle" message={`Could not load report — ${error}`} />)
+                        <XPEmptyState flat icon="bi-exclamation-triangle" message={`Could not load report — ${error}`} />)
                     : sorted.length === 0 ? (
-                        <XPEmptyState icon={emptyIcon} message={emptyMessage} />)
+                        <XPEmptyState flat icon={emptyIcon} message={emptyMessage} />)
                     : (
                         <div className={undefined} style={undefined}>
                             <table className={undefined} style={{ width: '100%', borderCollapse: 'collapse' }}>

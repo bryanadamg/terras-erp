@@ -1169,7 +1169,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                // `overflow: auto` (not overflowY) with no inner `.table-responsive`: a nested
                // overflow wrapper is its own scroll container, and a sticky header inside one
                // pins to a box that never scrolls vertically -- i.e. not at all.
-               style={{ flex: 1, minHeight: 0, overflow: 'auto', scrollbarGutter: 'stable', paddingLeft: 5 }}
+               style={{ flex: 1, minHeight: 0, overflow: 'auto', scrollbarGutter: 'stable', paddingLeft: 5, background: 'var(--terras-table-bg, #fff)' }}
            >
                <div>
                    <ResizableTable data-cols="sample-requests" 
@@ -1533,7 +1533,7 @@ export default function SampleRequestView({ samples, customers, onCreateSample, 
                                <tr>
                                    <td
                                        colSpan={9}
-                                       style={{ ...tdBase, borderRight: 'none', textAlign: 'center', padding: '24px 8px', color: '#555', fontStyle: 'italic' }}
+                                       style={{ ...tdBase, border: 'none', textAlign: 'center', padding: '24px 8px', color: '#555', fontStyle: 'italic' }}
                                    >
                                        {hasActiveFilter
                                            ? 'No requests match the current filter.'

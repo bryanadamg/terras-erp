@@ -1196,7 +1196,7 @@ export default function ManufacturingOrdersTab({
                         </>}
                         actions={moActions}
                     />
-                    <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+                    <div className="table-responsive" style={{ flex: 1, overflow: 'auto', minHeight: 0, background: 'var(--terras-table-bg, #fff)' }}>
                     <ResizableTable data-cols="manufacturing-orders" defaults={MO_COL_W} style={{
                         width: '100%',
                         tableLayout: 'fixed',

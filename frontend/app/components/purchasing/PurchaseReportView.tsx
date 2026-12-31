@@ -177,9 +177,9 @@ export default function PurchaseReportView() {
                 {canPrint && <button className={XP_BTN} style={xpBtn({ padding: '1px 6px' })} onClick={() => setPrintOpen(true)} disabled={!rows.length} title="Print"><i className="bi bi-printer" /></button>}
             </div>
 
-            <UIWindow.Body style={{ display: 'flex', flexDirection: 'column' }}>
+            <UIWindow.Body style={{ display: 'flex', flexDirection: 'column', background: 'var(--terras-table-bg, #fff)' }}>
                 {!loading && rows.length === 0 ? (
-                    <XPEmptyState icon="bi-bag-x" message="Nothing matches these filters" />
+                    <XPEmptyState flat icon="bi-bag-x" message="Nothing matches these filters" />
                 ) : (
                     <ResizableTable data-cols="purchase-report" style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', fontFamily: xpFont, fontSize: 11 }}>
                         <thead>

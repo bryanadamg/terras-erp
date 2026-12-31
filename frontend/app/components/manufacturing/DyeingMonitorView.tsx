@@ -291,7 +291,7 @@ export default function DyeingMonitorView() {
                             {loading && runs.length === 0 && <TableSkeleton rows={8} cols={COLS} tdStyle={tdBase} />}
                             {!loading && shown.length === 0 && (
                                 <tr><td colSpan={COLS} style={{ padding: 0 }}>
-                                    <XPEmptyState icon="bi-droplet" message={t('no_dye_batches')} />
+                                    <XPEmptyState flat icon="bi-droplet" message={t('no_dye_batches')} />
                                 </td></tr>
                             )}
                             {shown.map((r, i) => {

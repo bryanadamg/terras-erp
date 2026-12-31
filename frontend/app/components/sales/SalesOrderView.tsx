@@ -2232,7 +2232,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                {/* vertical scroll must live on the same element as overflow-x,
                    otherwise sticky headers bind to the inner wrapper and never stick */}
-               <div className="table-responsive" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'auto' }}>
+               <div className="table-responsive" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'auto', background: 'var(--terras-table-bg, #fff)' }}>
                    {/* `tableLayout: fixed` + minWidth is what keeps the columns at the
                        widths SO_COL_WIDTHS declares: under the default auto layout the
                        browser treats them as hints and reflows every column to fit the
@@ -2525,7 +2525,7 @@ In stock ${fmtQty(f.baseAvailable)}${bu} · Shipped ${fmtQty(f.baseShipped)}${bu
                                <tr>
                                    <td
                                        colSpan={13}
-                                       style={{ ...tdBase, borderRight: 'none', textAlign: 'center', padding: '24px 8px', color: '#888', fontStyle: 'italic' }}
+                                       style={{ ...tdBase, border: 'none', textAlign: 'center', padding: '24px 8px', color: '#888', fontStyle: 'italic' }}
                                    >
                                        {searchTerm || customerSearch || statusFilter !== 'ALL'
                                            ? 'No orders match the current filter.'

@@ -1397,12 +1397,14 @@ export function XPStatusBar({ children, right, style }: { children: React.ReactN
     );
 }
 
-export function XPEmptyState({ message, icon = 'bi-inbox', children }: { message: string; icon?: string; children?: React.ReactNode }) {
+/** `flat` drops the well's border, for a list pane: the pane is already white, so
+ *  a bordered well reads as a half-filled strip. Leave it off in modals and panels. */
+export function XPEmptyState({ message, icon = 'bi-inbox', flat, children }: { message: string; icon?: string; flat?: boolean; children?: React.ReactNode }) {
     // terras-ui's EmptyState was extracted from this one. Its icon slot sets
     // line-height 1; the glyph here sat at Bootstrap's 1.5, so put that back or
     // the well comes out ~8px shorter.
     return (
-        <UIEmptyState message={message} icon={<i className={`bi ${icon}`} style={{ display: 'block', lineHeight: 1.5 }} />}>
+        <UIEmptyState message={message} style={flat ? { border: 'none' } : undefined} icon={<i className={`bi ${icon}`} style={{ display: 'block', lineHeight: 1.5 }} />}>
             {children}
         </UIEmptyState>
     );
