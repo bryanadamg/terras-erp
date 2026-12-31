@@ -83,7 +83,9 @@ function graphOf(flow: Flow) {
 
 function runDagre(nodes: string[], edges: Edge[], size: (id: string) => { width: number; height: number }, nodesep = NODE_GAP) {
     const g = new dagre.graphlib.Graph();
-    g.setGraph({ rankdir: 'LR', ranksep: LAYER_GAP, nodesep, edgesep: 12, marginx: 0, marginy: 0 });
+    // Stations can feed each other (dyed yarn to the loom, greige back to dyeing), and one
+    // link of such a loop must run right to left: 'greedy' picks the lightest by weight.
+    g.setGraph({ rankdir: 'LR', acyclicer: 'greedy', ranksep: LAYER_GAP, nodesep, edgesep: 12, marginx: 0, marginy: 0 });
     g.setDefaultEdgeLabel(() => ({}));
     nodes.forEach(id => g.setNode(id, size(id)));
     // A heavier route pulls harder to stay short and straight — the main line reads as a line.
@@ -98,20 +100,28 @@ type Pt = { x: number; y: number };
  * Right-angled links: each hop runs out horizontally, turns down/up in its own
  * vertical lane inside the gap, and runs in horizontally, with rounded corners.
  * Lanes are spread across each gap so two links never share a vertical run —
- * a shared run is what makes right angles unreadable.
+ * a shared run is what makes right angles unreadable. A route may run either way;
+ * `pitch` (card + gap) tells which gap a hop is in, so both ways share its lanes.
  */
-function orthogonalPaths(routes: Pt[][]): string[] {
+function orthogonalPaths(routes: Pt[][], pitch: number): string[] {
     const segs = routes.flatMap((pts, r) => pts.slice(1).map((q, i) => ({ r, p: pts[i], q, lane: 0 })));
     const gaps = new Map<number, typeof segs>();
-    for (const sg of segs) if (Math.abs(sg.q.y - sg.p.y) >= 1) (gaps.get(Math.round(sg.p.x)) ?? gaps.set(Math.round(sg.p.x), []).get(Math.round(sg.p.x))!).push(sg);
+    for (const sg of segs) {
+        if (Math.abs(sg.q.y - sg.p.y) < 1) continue;
+        const gap = Math.floor((sg.p.x + sg.q.x) / 2 / pitch);
+        gaps.set(gap, [...(gaps.get(gap) ?? []), sg]);
+    }
     for (const list of gaps.values()) {
         list.sort((a, b) => (a.p.y + a.q.y) - (b.p.y + b.q.y));
-        list.forEach((sg, i) => { sg.lane = sg.p.x + (sg.q.x - sg.p.x) * (i + 1) / (list.length + 1); });
+        const lo = Math.min(...list.map(sg => Math.min(sg.p.x, sg.q.x))), hi = Math.min(...list.map(sg => Math.max(sg.p.x, sg.q.x)));
+        // A return link's head sits at the gap's left edge: only that link has to turn clear of it.
+        list.forEach((sg, i) => { sg.lane = Math.max(lo + (hi - lo) * (i + 1) / (list.length + 1), Math.min(sg.p.x, sg.q.x) + 4); });
     }
     return routes.map((pts, r) => segs.filter(sg => sg.r === r).reduce((d, { p, q, lane }) => {
         if (Math.abs(q.y - p.y) < 1) return `${d} L${q.x},${q.y}`;
-        const dy = Math.sign(q.y - p.y), c = Math.min(6, Math.abs(q.y - p.y) / 2, lane - p.x, q.x - lane);
-        return `${d} L${lane - c},${p.y} Q${lane},${p.y} ${lane},${p.y + dy * c} L${lane},${q.y - dy * c} Q${lane},${q.y} ${lane + c},${q.y} L${q.x},${q.y}`;
+        const dx = Math.sign(q.x - p.x), dy = Math.sign(q.y - p.y);
+        const c = Math.min(6, Math.abs(q.y - p.y) / 2, Math.abs(lane - p.x), Math.abs(q.x - lane));
+        return `${d} L${lane - dx * c},${p.y} Q${lane},${p.y} ${lane},${p.y + dy * c} L${lane},${q.y - dy * c} Q${lane},${q.y} ${lane + dx * c},${q.y} L${q.x},${q.y}`;
     }, `M${pts[0].x},${pts[0].y}`));
 }
 
@@ -214,13 +224,14 @@ export default function FlowView() {
             const n = g.node(id);
             return [id, { x: n.x - n.width! / 2, y: n.y - n.height! / 2 }] as const;
         }));
-        // Each link gets its own port on the source's right side and the target's
-        // left side, ordered by where its other end sits, so links fan out instead
-        // of piling onto one point and crossing at the card.
-        const port = (id: string, side: 'out' | 'in', e: Edge) => {
+        // Each link gets its own port on the side of the card that faces its other
+        // end, ordered by where that end sits, so links fan out instead of piling
+        // onto one point and crossing at the card.
+        const port = (id: string, e: Edge) => {
             const n = g.node(id);
-            const mine = graph.edges.filter(x => (side === 'out' ? x.from : x.to) === id)
-                .sort((a, b) => g.node(side === 'out' ? a.to : a.from).y - g.node(side === 'out' ? b.to : b.from).y);
+            const other = (x: Edge) => g.node(x.from === id ? x.to : x.from);
+            const mine = graph.edges.filter(x => (x.from === id || x.to === id) && (other(x).x > n.x) === (other(e).x > n.x))
+                .sort((a, b) => other(a).y - other(b).y);
             const span = Math.min(n.height! * 0.6, 14 * (mine.length - 1));
             const i = mine.indexOf(e);
             return n.y - span / 2 + (mine.length > 1 ? span * i / (mine.length - 1) : 0);
@@ -232,23 +243,26 @@ export default function FlowView() {
         const headOf = (w: number) => ({ len: 6 + 1.6 * w, half: 3 + 1.2 * w });
         const routes = graph.edges.map((e, i) => {
             const a = g.node(e.from), b = g.node(e.to);
-            const left = a.x + a.width! / 2, right = b.x - b.width! / 2;
+            // 1 runs rightwards; -1 is a loop's return link, leaving the left side for the target's right.
+            const dir = Math.sign(b.x - a.x);
+            const start = a.x + dir * a.width! / 2, end = b.x - dir * b.width! / 2;
             // A link that skips a layer keeps dagre's bend points in that layer: dagre
             // reserved a free slot there, so the link runs straight across the layer
             // through it and only turns in the gaps, never behind a card.
             const bends = (g.edge(e.from, e.to).points || []).slice(1, -1)
-                .filter(p => layerXs.some(x => Math.abs(x - p.x) < 2) && p.x > left && p.x < right)
-                .flatMap(p => [{ x: p.x - cardW / 2, y: p.y }, { x: p.x + cardW / 2, y: p.y }]);
-            const y1 = port(e.from, 'out', e);
-            let y2 = port(e.to, 'in', e);
+                .filter(p => layerXs.some(x => Math.abs(x - p.x) < 2) && (p.x - start) * dir > 0 && (end - p.x) * dir > 0)
+                .flatMap(p => [{ x: p.x - dir * cardW / 2, y: p.y }, { x: p.x + dir * cardW / 2, y: p.y }]);
+            const y1 = port(e.from, e);
+            let y2 = port(e.to, e);
             // Nearly level: arrive at the height it left, if that still lands on the
             // card — a few-pixel step would draw as a wiggle, not a turn.
             if (!bends.length && Math.abs(y2 - y1) < 12 && y1 > b.y - b.height! / 2 + 8 && y1 < b.y + b.height! / 2 - 8) y2 = y1;
-            return [{ x: left, y: y1 }, ...bends, { x: right - headOf(widths[i]).len, y: y2 }];
+            return [{ x: start, y: y1 }, ...bends, { x: end - dir * headOf(widths[i]).len, y: y2 }];
         });
-        const paths = orthogonalPaths(routes).map((d, i) => {
+        const paths = orthogonalPaths(routes, cardW + LAYER_GAP).map((d, i) => {
             const end = routes[i][routes[i].length - 1], { len, half } = headOf(widths[i]);
-            return { d, w: widths[i], head: `${end.x - 1},${end.y - half} ${end.x + len},${end.y} ${end.x - 1},${end.y + half}`, from: graph.edges[i].from, to: graph.edges[i].to };
+            const dir = Math.sign(end.x - routes[i][0].x);
+            return { d, w: widths[i], head: `${end.x - dir},${end.y - half} ${end.x + dir * len},${end.y} ${end.x - dir},${end.y + half}`, from: graph.edges[i].from, to: graph.edges[i].to };
         });
         setPlaced({ boxes, paths, height: g.graph().height ?? 0, width: g.graph().width ?? 0, room });
     }, [graph, cardW, pane, measured]);
