@@ -1631,6 +1631,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
                     refreshAccessToken(sentToken).then(t => {
                         if (disposed) return;
                         if (t) connect(); else logoutRef.current();
+                    }).catch(() => {
+                        // Couldn't ask (no network, server restarting): try again.
+                        retriedWithFresh = false;
+                        if (!disposed) reconnectTimer = setTimeout(connect, 5000);
                     });
                     return;
                 }

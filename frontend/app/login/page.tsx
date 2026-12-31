@@ -80,7 +80,7 @@ const SUITE_ICONS: Record<string, React.ReactNode> = {
 const ACTIVE_MODULES = ['mrp', 'inventory'];
 
 export default function LoginPage() {
-    const { currentUser, login, loading, bootPhase } = useUser();
+    const { currentUser, login, loading, bootPhase, serverDown } = useUser();
     const router = useRouter();
 
     const [mounted, setMounted] = useState(false);
@@ -91,7 +91,8 @@ export default function LoginPage() {
     // Boot gate: hydration, plus the /users/me round-trip when a token is
     // already stored (without it, a returning user sees the login form flash
     // before being bounced to the dashboard).
-    const booting = !mounted || loading;
+    // With the server down that check has no end in sight, so the form shows.
+    const booting = !mounted || (loading && !serverDown);
     const showBoot = useBootIndicator(booting);
 
     useEffect(() => {

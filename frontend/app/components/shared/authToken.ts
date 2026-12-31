@@ -18,28 +18,27 @@ let inflight: Promise<string | null> | null = null;
  * the second time it sees it, so two tabs rotating the same cookie at once would
  * sign one of them out. `stale` is the token the caller found wanting — if
  * another tab already replaced it, that one is used instead of rotating again.
+ * Null means the server refused (401): the session is over. Anything else that
+ * goes wrong (no network, server restarting) throws, so it can't pass for that.
  */
 export function refreshAccessToken(stale: string | null = getAccessToken()): Promise<string | null> {
     inflight ??= (async () => {
         const run = async () => {
             const current = getAccessToken();
             if (current && current !== stale) return current;
-            try {
-                const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
-                if (!res.ok) return null;
-                const { access_token } = await res.json();
-                setAccessToken(access_token);
-                return access_token as string;
-            } catch {
-                return null;
-            }
+            const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+            if (res.status === 401) return null;
+            if (!res.ok) throw new Error(`Session refresh failed (HTTP ${res.status})`);
+            const { access_token } = await res.json();
+            setAccessToken(access_token);
+            return access_token as string;
         };
         return navigator.locks ? navigator.locks.request('terras-auth-refresh', run) : run();
     })().finally(() => { inflight = null; });
     return inflight;
 }
 
-/** fetch with the bearer token; on a 401, refresh once and retry. */
+/** fetch with the bearer token; on a 401, refresh once and retry. A 401 returned from here means signed out. */
 export async function authedFetch(url: string, options: any = {}): Promise<Response> {
     const send = (token: string | null) =>
         fetch(url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } });

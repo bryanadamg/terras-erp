@@ -63,6 +63,8 @@ interface UserContextType {
     logout: () => void;
     loading: boolean;
     bootPhase: BootPhase;
+    /** A stored session is waiting for the server to answer; boot keeps retrying. */
+    serverDown: boolean;
 }
 
 
@@ -77,6 +79,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     const [users, setUsers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
     const [bootPhase, setBootPhase] = useState<BootPhase>('hydrating');
+    const [serverDown, setServerDown] = useState(false);
 
     const login = async (username, password): Promise<boolean | 'network_error' | 'locked'> => {
         const formData = new FormData();
@@ -95,8 +98,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
             const data = await res.json();
             setAccessToken(data.access_token);
-            await fetchCurrentUser();
-            return true;
+            return await fetchCurrentUser();
         } catch (e) {
             return 'network_error';
         }
@@ -111,18 +113,14 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         setCurrentUser(null);
     }, []);
 
-    const fetchCurrentUser = async () => {
-        try {
-            const res = await authedFetch(`${API_BASE}/users/me`);
-            if (res.ok) {
-                const user = await res.json();
-                setCurrentUser(user);
-            } else {
-                logout();
-            }
-        } catch (e) {
-            logout();
-        }
+    // False = the server refused the session, the only thing that signs anyone out.
+    // Throws when it couldn't be asked: that says nothing about the session.
+    const fetchCurrentUser = async (): Promise<boolean> => {
+        const res = await authedFetch(`${API_BASE}/users/me`);
+        if (res.status === 401) { logout(); return false; }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setCurrentUser(await res.json());
+        return true;
     };
 
     const refreshUsers = async () => {
@@ -148,9 +146,13 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         (async () => {
             // No stored access token but maybe a live refresh cookie — Safari
             // clears script storage after 7 idle days, the httpOnly cookie stays.
-            if (getAccessToken() || await refreshAccessToken(null)) {
+            if (getAccessToken() || await refreshAccessToken(null).catch(() => null)) {
                 setBootPhase('verifying');
-                await fetchCurrentUser();
+                for (let wait = 1000; ; wait = Math.min(wait * 2, 10_000)) {
+                    try { await fetchCurrentUser(); break; } catch { setServerDown(true); }
+                    await new Promise(r => setTimeout(r, wait));
+                }
+                setServerDown(false);
             }
             setBootPhase('ready');
             setLoading(false);
@@ -162,7 +164,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     // WebSocket handshake rarely meet an expired token in the first place.
     useEffect(() => {
         if (!currentUser) return;
-        const renew = () => { if (document.visibilityState === 'visible' && accessTokenTtl() < 120) refreshAccessToken(); };
+        const renew = () => { if (document.visibilityState === 'visible' && accessTokenTtl() < 120) refreshAccessToken().catch(() => {}); };
         const id = setInterval(renew, 60_000);
         document.addEventListener('visibilitychange', renew);
         return () => { clearInterval(id); document.removeEventListener('visibilitychange', renew); };
@@ -233,7 +235,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     };
 
     return (
-        <UserContext.Provider value={{ currentUser, users, setCurrentUser, hasPermission, hasAnyPermission, hasWorkCenterScope, hasCategoryScope, hasLocationScope, refreshUsers, login, logout, loading, bootPhase }}>
+        <UserContext.Provider value={{ currentUser, users, setCurrentUser, hasPermission, hasAnyPermission, hasWorkCenterScope, hasCategoryScope, hasLocationScope, refreshUsers, login, logout, loading, bootPhase, serverDown }}>
             {children}
         </UserContext.Provider>
     );

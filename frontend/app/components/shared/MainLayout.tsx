@@ -21,7 +21,7 @@ import LogoutButton from '@bryanadamg/terras-ui/components/LogoutButton';
 import { HeaderButton, HeaderSelect } from '@bryanadamg/terras-ui/components/HeaderButton';
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
-    const { currentUser, logout, loading, hasPermission, hasAnyPermission } = useUser();
+    const { currentUser, logout, loading, serverDown, hasPermission, hasAnyPermission } = useUser();
     const { handleTabHover } = useData();
     const { language, setLanguage, t } = useLanguage();
     const { uiStyle } = useTheme();
@@ -188,7 +188,14 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                         replaces the whole app shell. `null`: the page's own
                         skeleton is the only one, and this is gone by hydration. */}
                     <Suspense fallback={null}>
-                        {booting ? (canFetch ? children : <ListPageSkeleton />) : pageBody}
+                        {/* In place of the page, so the page mounts (and loads) afresh
+                            once the server answers. */}
+                        {serverDown ? (
+                            <div role="status" style={{ padding: '48px 16px', textAlign: 'center', fontSize: 14 }}>
+                                <i className="bi bi-wifi-off" style={{ display: 'block', fontSize: 28, marginBottom: 8 }} aria-hidden="true" />
+                                {t('server_down')}
+                            </div>
+                        ) : booting ? (canFetch ? children : <ListPageSkeleton />) : pageBody}
                     </Suspense>
                 </div>
             </div>
