@@ -17,7 +17,8 @@ import {
     CoverageStrip, CoveragePills,
     sectionCoverage, isAdminPerms, permissionOverlap, relativeTime,
 } from './settingsParts';
-import { MasterDetail, MasterDetailItem, DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { MasterDetail } from './MasterDetail';
+import { MasterDetailItem, DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 const hasScope = (r: RoleLike) =>
     !!(r.allowed_work_center_types?.length || r.allowed_categories?.length || r.allowed_locations?.length);

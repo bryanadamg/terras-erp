@@ -14,7 +14,8 @@ import { settingsActions, settingsGrid, settingsHint } from './settingsStyles';
 import CompanyProfileView from './CompanyProfileView';
 import QtyFormulaPanel from './QtyFormulaPanel';
 import { ProfileSection, PasswordSection } from './AccountSections';
-import { MasterDetail, MasterDetailItem, MasterDetailGroup, DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { MasterDetail } from './MasterDetail';
+import { MasterDetailItem, MasterDetailGroup, DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 type GeneralSection = 'profile' | 'password' | 'display' | 'company' | 'production';
 

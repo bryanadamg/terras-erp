@@ -20,7 +20,8 @@ import {
     CoveragePills, Flag,
     sectionCoverage, isAdminPerms, relativeTime, effectivePermissionList,
 } from './settingsParts';
-import { MasterDetail, MasterDetailItem, DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { MasterDetail } from './MasterDetail';
+import { MasterDetailItem, DetailSection, Callout } from '@bryanadamg/terras-ui/components/MasterDetail';
 
 type StatusFilter = 'all' | 'active' | 'inactive' | 'attention';
 

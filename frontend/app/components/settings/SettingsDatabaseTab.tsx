@@ -12,7 +12,8 @@ import {
     settingsActions, settingsHint, SETTINGS_FIELD_GAP,
 } from './settingsStyles';
 import { Flag, StatusDot, relativeTime } from './settingsParts';
-import { MasterDetail, MasterDetailItem, DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
+import { MasterDetail } from './MasterDetail';
+import { MasterDetailItem, DetailSection } from '@bryanadamg/terras-ui/components/MasterDetail';
 import { useRememberedTab } from '../../hooks/useRememberedTab';
 import ModalWrapper from '../shared/ModalWrapper';
 import { API_BASE } from '../shared/apiBase';
